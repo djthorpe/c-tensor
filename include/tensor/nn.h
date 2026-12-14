@@ -1,0 +1,71 @@
+#ifndef TENSOR_NN_H
+#define TENSOR_NN_H
+
+#include <stdbool.h>
+#include <stdint.h>
+#include "tensor.h"
+
+///////////////////////////////////////////////////////////////////////////////
+// A NETWORK OF LAYERS
+//
+// A small convenience layer, built only on the public tensor functions. A
+// network is a list of layers applied in order; it owns its parameters, so
+// training doesn't need to track each weight and bias by hand.
+//
+// Building a network can fail (pool full, or a layer's input size not
+// matching the previous layer's output). Rather than check each call, check
+// once: nn_forward returns NULL for a network that failed to build.
+
+// Maximum number of layers in a network
+#define NN_MAX_LAYERS 16
+
+// Opaque network
+typedef struct nn_instance nn_t;
+
+/**
+ * Create an empty network
+ *
+ * @param pool        The pool for the network and its parameters. It must
+ *                    last as long as the network.
+ * @param rng         Random number generator, to set the initial weights
+ * @return            The network, or NULL if the pool is full
+ */
+nn_t *nn_create(tensor_pool_t *pool, tensor_math_rand_generator_t *rng);
+
+/**
+ * Add a fully-connected layer: y = x . W + b
+ *
+ * W [in,out] starts with small random values (normal, with standard
+ * deviation 1/sqrt(in), so the outputs start at a similar scale to the
+ * inputs). b [out] starts at zero.
+ */
+void nn_linear(nn_t *nn, uint32_t in, uint32_t out);
+
+/**
+ * Add an activation layer, applied to each element
+ */
+void nn_tanh(nn_t *nn);
+void nn_sigmoid(nn_t *nn);
+void nn_relu(nn_t *nn);
+
+/**
+ * Run the network on a batch of inputs
+ *
+ * @param pool        The pool for this step's tensors
+ * @param nn          The network
+ * @param x           Inputs, one row per example: [batch, in]
+ * @return            Outputs, [batch, out], or NULL on error
+ */
+tensor_t *nn_forward(tensor_pool_t *pool, nn_t *nn, tensor_t *x);
+
+/**
+ * Gradient descent step on every parameter of the network
+ */
+void nn_sgd(nn_t *nn, float lr);
+
+/**
+ * Print the layers and their shapes
+ */
+void nn_print(nn_t *nn);
+
+#endif

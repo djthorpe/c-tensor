@@ -79,6 +79,12 @@ static tensor_t *fn_mean_square(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
     return tensor_mean(pool, tensor_mul(pool, p[0], p[0]));
 }
 
+static tensor_t *fn_mse(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    (void)c;
+    return tensor_mse(pool, p[0], p[1]);
+}
+
 // A two-layer network with a mean squared error loss
 static tensor_t *fn_mlp(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
 {
@@ -153,6 +159,7 @@ int main(void)
         {"sigmoid", {param(3, 2)}, {constant(3, 2)}, fn_sigmoid},
         {"relu", {param(3, 2)}, {constant(3, 2)}, fn_relu},
         {"mean", {param(3, 2)}, {NULL}, fn_mean_square},
+        {"mse", {param(3, 2), param(3, 2)}, {NULL}, fn_mse},
         {"mlp", {param(2, 3), param(0, 3), param(3, 1), param(0, 1)}, {constant(4, 2), constant(4, 1)}, fn_mlp},
     };
 
