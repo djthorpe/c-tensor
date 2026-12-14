@@ -85,6 +85,16 @@ static tensor_t *fn_mse(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
     return tensor_mse(pool, p[0], p[1]);
 }
 
+static tensor_t *fn_softmax(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_softmax(pool, p[0]), c[0]));
+}
+
+static tensor_t *fn_cross_entropy(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_cross_entropy(pool, p[0], c[0]);
+}
+
 // A two-layer network with a mean squared error loss
 static tensor_t *fn_mlp(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
 {
@@ -160,6 +170,8 @@ int main(void)
         {"relu", {param(3, 2)}, {constant(3, 2)}, fn_relu},
         {"mean", {param(3, 2)}, {NULL}, fn_mean_square},
         {"mse", {param(3, 2), param(3, 2)}, {NULL}, fn_mse},
+        {"softmax", {param(3, 4)}, {constant(3, 4)}, fn_softmax},
+        {"xentropy", {param(4, 3)}, {tensor_create_int32(fixed, (uint32_t[]){4, 0}, (int32_t[]){2, 0, 1, 2})}, fn_cross_entropy},
         {"mlp", {param(2, 3), param(0, 3), param(3, 1), param(0, 1)}, {constant(4, 2), constant(4, 1)}, fn_mlp},
     };
 

@@ -15,6 +15,8 @@ typedef enum
     OP_SUM,
     OP_MEAN,
     OP_MSE,
+    OP_SOFTMAX,
+    OP_CROSS_ENTROPY,
 } tensor_op_t;
 
 struct tensor_instance
@@ -31,8 +33,12 @@ struct tensor_instance
     uint32_t nelems;
 
     // Values, and d(loss)/d(value) for each one. grad is NULL when the tensor
-    // takes no part in backpropagation.
-    float *data;
+    // takes no part in backpropagation, which int32 tensors never do.
+    union
+    {
+        float *data;     // TENSOR_FLOAT32
+        int32_t *idata;  // TENSOR_INT32
+    };
     float *grad;
 
     // How the tensor was made, so backprop can run the operation in reverse
@@ -46,7 +52,10 @@ struct tensor_instance
 };
 
 // Allocate a tensor with a shape and no values set (zeroed)
-tensor_t *tensor_alloc(tensor_pool_t *pool, uint8_t ndims, const uint32_t *dims);
+tensor_t *tensor_alloc(tensor_pool_t *pool, tensor_dtype_t dtype, uint8_t ndims, const uint32_t *dims);
+
+// Count dims up to the zero terminator, or return -1 if there are too many
+int tensor_count_dims(const uint32_t *dims);
 
 // Allocate a zeroed gradient buffer for a tensor. Returns false if the pool
 // is full.

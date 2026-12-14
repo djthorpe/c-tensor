@@ -58,4 +58,19 @@ float cpu_mse(uint32_t n, const float *y, const float *t);
 // out[i] += scale * (y[i] - t[i])
 void cpu_diff_acc(uint32_t n, float scale, const float *y, const float *t, float *out);
 
+// Softmax of each row of a [rows, cols] matrix
+void cpu_softmax(uint32_t rows, uint32_t cols, const float *a, float *out);
+
+// Softmax gradient, using its output y: out += y * (g - sum(g * y)), per row
+void cpu_softmax_backward_acc(uint32_t rows, uint32_t cols, const float *y, const float *g, float *out);
+
+// Cross-entropy: mean over rows of -log(softmax(row)[label])
+float cpu_cross_entropy(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels);
+
+// Cross-entropy gradient: out += scale * (softmax(row) - onehot(label))
+void cpu_cross_entropy_backward_acc(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels, float scale, float *out);
+
+// Index of the largest value in each row
+void cpu_argmax(uint32_t rows, uint32_t cols, const float *a, int32_t *out);
+
 #endif

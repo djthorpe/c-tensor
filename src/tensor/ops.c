@@ -24,7 +24,12 @@
 // any of its inputs does.
 static tensor_t *tensor_result(tensor_pool_t *pool, tensor_op_t op, tensor_t *a, tensor_t *b, uint8_t ndims, const uint32_t *dims)
 {
-    tensor_t *t = tensor_alloc(pool, ndims, dims);
+    if ((a && a->dtype != TENSOR_FLOAT32) || (op != OP_CROSS_ENTROPY && b && b->dtype != TENSOR_FLOAT32))
+    {
+        debug("tensor: operation needs float32 inputs\n");
+        return NULL;
+    }
+    tensor_t *t = tensor_alloc(pool, TENSOR_FLOAT32, ndims, dims);
     if (t == NULL)
     {
         return NULL;
@@ -223,6 +228,75 @@ tensor_t *tensor_mse(tensor_pool_t *pool, tensor_t *y, tensor_t *target)
     return t;
 }
 
+// Rows and columns of a tensor seen as a matrix: the last dimension is the
+// columns, everything before it the rows
+static uint32_t tensor_cols(tensor_t *t)
+{
+    return t->ndims ? t->dims[t->ndims - 1] : 1;
+}
+
+tensor_t *tensor_softmax(tensor_pool_t *pool, tensor_t *logits)
+{
+    if (logits == NULL)
+    {
+        return NULL;
+    }
+    tensor_t *t = tensor_result(pool, OP_SOFTMAX, logits, NULL, logits->ndims, logits->dims);
+    if (t != NULL)
+    {
+        uint32_t cols = tensor_cols(logits);
+        cpu_softmax(logits->nelems / cols, cols, logits->data, t->data);
+    }
+    return t;
+}
+
+tensor_t *tensor_cross_entropy(tensor_pool_t *pool, tensor_t *logits, tensor_t *labels)
+{
+    if (logits == NULL || labels == NULL)
+    {
+        return NULL;
+    }
+    if (logits->ndims != 2 || labels->dtype != TENSOR_INT32 || labels->ndims != 1 || labels->dims[0] != logits->dims[0])
+    {
+        debug("tensor_cross_entropy: need logits [batch, classes] and int32 labels [batch]\n");
+        return NULL;
+    }
+    uint32_t rows = logits->dims[0], cols = logits->dims[1];
+    for (uint32_t i = 0; i < rows; i++)
+    {
+        if (labels->idata[i] < 0 || (uint32_t)labels->idata[i] >= cols)
+        {
+            debug("tensor_cross_entropy: label %d out of range\n", labels->idata[i]);
+            return NULL;
+        }
+    }
+    tensor_t *t = tensor_result(pool, OP_CROSS_ENTROPY, logits, labels, 0, NULL);
+    if (t != NULL)
+    {
+        t->data[0] = cpu_cross_entropy(rows, cols, logits->data, labels->idata);
+    }
+    return t;
+}
+
+tensor_t *tensor_argmax(tensor_pool_t *pool, tensor_t *a)
+{
+    if (a == NULL)
+    {
+        return NULL;
+    }
+    if (a->dtype != TENSOR_FLOAT32 || a->ndims != 2)
+    {
+        debug("tensor_argmax: need a float32 [rows, cols] matrix\n");
+        return NULL;
+    }
+    tensor_t *t = tensor_alloc(pool, TENSOR_INT32, 1, a->dims);
+    if (t != NULL)
+    {
+        cpu_argmax(a->dims[0], a->dims[1], a->data, t->idata);
+    }
+    return t;
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // BACKWARD
 //
@@ -308,6 +382,27 @@ void tensor_op_backward(tensor_t *t)
             cpu_diff_acc(a->nelems, scale, a->data, b->data, a->grad);
         if (b->grad)
             cpu_diff_acc(a->nelems, -scale, a->data, b->data, b->grad);
+        break;
+    }
+
+    case OP_SOFTMAX:
+    {
+        // Each output depends on every score in its row, so the local
+        // derivative is a matrix: dp[i]/dz[j] = p[i] * (1 if i == j else 0 - p[j]).
+        // Multiplying g through it gives p * (g - sum(g * p)), row by row.
+        uint32_t cols = tensor_cols(t);
+        cpu_softmax_backward_acc(n / cols, cols, t->data, g, a->grad);
+        break;
+    }
+
+    case OP_CROSS_ENTROPY:
+    {
+        // Softmax then -log(p[label]), averaged over the rows. Each part has a
+        // messy derivative, but together they cancel down to
+        //   d(loss)/d(logits) = (softmax(logits) - onehot(label)) / rows
+        // The labels are int32 data, with no gradient.
+        uint32_t rows = a->dims[0], cols = a->dims[1];
+        cpu_cross_entropy_backward_acc(rows, cols, a->data, b->idata, g[0] / rows, a->grad);
         break;
     }
 

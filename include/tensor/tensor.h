@@ -12,11 +12,13 @@
 // Maximum number of supported dimensions
 #define TENSOR_MAX_DIMS 4
 
-// Data types. Only float32 is implemented: gradients need floating point.
-// Integer types (labels, indices) come later, as data that isn't trained.
+// Data types. Only float32 tensors take part in arithmetic and gradients.
+// int32 tensors hold data that is used but never trained, such as class
+// labels.
 typedef enum
 {
     TENSOR_FLOAT32 = 0,
+    TENSOR_INT32,
 } tensor_dtype_t;
 
 // Opaque tensor
@@ -40,6 +42,11 @@ typedef struct tensor_instance tensor_t;
 tensor_t *tensor_create(tensor_pool_t *pool, const uint32_t *dims, const float *data);
 
 /**
+ * Create an int32 tensor, as tensor_create
+ */
+tensor_t *tensor_create_int32(tensor_pool_t *pool, const uint32_t *dims, const int32_t *data);
+
+/**
  * Create a scalar, a vector of n elements, or a rows x cols matrix
  */
 tensor_t *tensor_scalar(tensor_pool_t *pool, float value);
@@ -61,9 +68,10 @@ uint32_t tensor_dim(tensor_t *t, uint8_t i);
 uint32_t tensor_nelems(tensor_t *t);
 
 /**
- * Return the values, in row-major order
+ * Return the values, in row-major order, of a float32 or int32 tensor
  */
 float *tensor_data(tensor_t *t);
+int32_t *tensor_data_int32(tensor_t *t);
 
 /**
  * Return the gradients, the same shape as the values, or NULL when the
@@ -112,6 +120,20 @@ tensor_t *tensor_mean(tensor_pool_t *pool, tensor_t *a);
 // shape, mean((y - target)^2). The same as building it from sub, mul and
 // mean, but one operation with one backward step.
 tensor_t *tensor_mse(tensor_pool_t *pool, tensor_t *y, tensor_t *target);
+
+// Softmax along the last dimension: each row of scores ("logits") becomes
+// probabilities, all positive and adding up to 1. p[i] = exp(z[i]) / sum exp(z)
+tensor_t *tensor_softmax(tensor_pool_t *pool, tensor_t *logits);
+
+// Loss for classification: logits [batch, classes] and int32 labels [batch],
+// each a class index. The mean over the batch of -log(p[label]), where p is
+// the softmax of that row. Softmax happens inside, so the network's last
+// layer outputs raw logits.
+tensor_t *tensor_cross_entropy(tensor_pool_t *pool, tensor_t *logits, tensor_t *labels);
+
+// The index of the largest value in each row: [batch, classes] in, int32
+// [batch] out. The predicted class. No gradient.
+tensor_t *tensor_argmax(tensor_pool_t *pool, tensor_t *a);
 
 ///////////////////////////////////////////////////////////////////////////////
 // TRAINING

@@ -1,7 +1,7 @@
 BUILD_DIR := build
 CMAKE := $(shell which cmake)
 
-.PHONY: all config build test xor xor_nn clean
+.PHONY: all config build test xor xor_nn iris clean
 
 all: build
 
@@ -20,6 +20,9 @@ xor: build
 
 xor_nn: build
 	@$(BUILD_DIR)/xor_nn
+
+iris: build
+	@$(BUILD_DIR)/iris
 
 clean:
 	@rm -rf $(BUILD_DIR)
