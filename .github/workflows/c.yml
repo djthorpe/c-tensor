@@ -3,15 +3,17 @@ name: Run all tests
 on:
   push:
     branches: [ "main" ]
+  pull_request:
 
 jobs:
   build:
-
-    runs-on: ubuntu-latest
-
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
-    - uses: actions/checkout@v3
-    - name: make config
-      run: make config
-    - name: make tests
-      run: make tests
+    - uses: actions/checkout@v4
+    - name: make test
+      run: make test
+    - name: train xor
+      run: make xor

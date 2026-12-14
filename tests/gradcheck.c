@@ -1,0 +1,168 @@
+// Checks every operation's backward pass against a numerical estimate.
+//
+// For each parameter value x, nudge it by +eps and -eps and recompute the
+// loss. (loss(x+eps) - loss(x-eps)) / 2eps approximates d(loss)/dx, which is
+// what backprop should have put in the gradient.
+
+#include <stdio.h>
+#include <math.h>
+#include <tensor/tensor.h>
+
+#define MAX_TENSORS 4
+
+typedef struct
+{
+    const char *name;
+    tensor_t *p[MAX_TENSORS]; // parameters, checked
+    tensor_t *c[MAX_TENSORS]; // constants, not checked
+    tensor_t *(*fn)(tensor_pool_t *pool, tensor_t **p, tensor_t **c);
+} gradcheck_t;
+
+static tensor_math_rand_generator_t *rng;
+static tensor_pool_t *fixed;
+
+static tensor_t *param(uint32_t rows, uint32_t cols)
+{
+    uint32_t *dims = rows ? (uint32_t[]){rows, cols, 0} : (uint32_t[]){cols, 0};
+    return tensor_param(fixed, tensor_randn(fixed, rng, dims, 1.0f));
+}
+
+static tensor_t *constant(uint32_t rows, uint32_t cols)
+{
+    return tensor_randn(fixed, rng, (uint32_t[]){rows, cols, 0}, 1.0f);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// LOSS FUNCTIONS
+//
+// Multiplying by a random constant before summing makes every element's
+// gradient different, so a mix-up between elements would show.
+
+static tensor_t *fn_add(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_add(pool, p[0], p[1]), c[0]));
+}
+
+static tensor_t *fn_sub(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_sub(pool, p[0], p[1]), c[0]));
+}
+
+static tensor_t *fn_mul(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_mul(pool, p[0], p[1]), c[0]));
+}
+
+static tensor_t *fn_matmul(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_matmul(pool, p[0], p[1]), c[0]));
+}
+
+static tensor_t *fn_tanh(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_tanh(pool, p[0]), c[0]));
+}
+
+static tensor_t *fn_sigmoid(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_sigmoid(pool, p[0]), c[0]));
+}
+
+static tensor_t *fn_relu(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_relu(pool, p[0]), c[0]));
+}
+
+static tensor_t *fn_mean_square(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    (void)c;
+    return tensor_mean(pool, tensor_mul(pool, p[0], p[0]));
+}
+
+// A two-layer network with a mean squared error loss
+static tensor_t *fn_mlp(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    tensor_t *h = tensor_tanh(pool, tensor_add(pool, tensor_matmul(pool, c[0], p[0]), p[1]));
+    tensor_t *y = tensor_sigmoid(pool, tensor_add(pool, tensor_matmul(pool, h, p[2]), p[3]));
+    tensor_t *d = tensor_sub(pool, y, c[1]);
+    return tensor_mean(pool, tensor_mul(pool, d, d));
+}
+
+///////////////////////////////////////////////////////////////////////////////
+
+static int check(tensor_pool_t *pool, gradcheck_t *g)
+{
+    const float eps = 1e-2f, tol = 1e-2f;
+    int failures = 0;
+
+    // Analytic gradients, from backprop
+    tensor_pool_zero(pool);
+    if (!tensor_backward(g->fn(pool, g->p, g->c)))
+    {
+        printf("FAIL %s: backward failed\n", g->name);
+        return 1;
+    }
+
+    // Numerical gradients
+    float worst = 0;
+    for (int i = 0; i < MAX_TENSORS && g->p[i]; i++)
+    {
+        float *data = tensor_data(g->p[i]);
+        float *grad = tensor_grad(g->p[i]);
+        for (uint32_t j = 0; j < tensor_nelems(g->p[i]); j++)
+        {
+            float x = data[j];
+            data[j] = x + eps;
+            tensor_pool_zero(pool);
+            float up = tensor_item(g->fn(pool, g->p, g->c));
+            data[j] = x - eps;
+            tensor_pool_zero(pool);
+            float down = tensor_item(g->fn(pool, g->p, g->c));
+            data[j] = x;
+
+            float numeric = (up - down) / (2 * eps);
+            float err = fabsf(numeric - grad[j]) / fmaxf(1.0f, fabsf(numeric));
+            worst = fmaxf(worst, err);
+            if (err > tol)
+            {
+                printf("FAIL %s: param %d [%u] backprop=%f numeric=%f\n", g->name, i, j, grad[j], numeric);
+                failures++;
+            }
+        }
+        tensor_zero_grad(g->p[i]);
+    }
+    if (failures == 0)
+    {
+        printf("ok   %-12s worst error %.5f\n", g->name, worst);
+    }
+    return failures;
+}
+
+int main(void)
+{
+    fixed = tensor_pool_create(1 << 20);
+    tensor_pool_t *pool = tensor_pool_create(1 << 20);
+    rng = tensor_math_rand_generator_create(fixed, 42);
+
+    gradcheck_t checks[] = {
+        {"add", {param(3, 2), param(0, 2)}, {constant(3, 2)}, fn_add},
+        {"sub", {param(3, 2), param(0, 2)}, {constant(3, 2)}, fn_sub},
+        {"mul", {param(3, 2), param(0, 2)}, {constant(3, 2)}, fn_mul},
+        {"matmul", {param(3, 4), param(4, 2)}, {constant(3, 2)}, fn_matmul},
+        {"tanh", {param(3, 2)}, {constant(3, 2)}, fn_tanh},
+        {"sigmoid", {param(3, 2)}, {constant(3, 2)}, fn_sigmoid},
+        {"relu", {param(3, 2)}, {constant(3, 2)}, fn_relu},
+        {"mean", {param(3, 2)}, {NULL}, fn_mean_square},
+        {"mlp", {param(2, 3), param(0, 3), param(3, 1), param(0, 1)}, {constant(4, 2), constant(4, 1)}, fn_mlp},
+    };
+
+    int failures = 0;
+    for (size_t i = 0; i < sizeof(checks) / sizeof(checks[0]); i++)
+    {
+        failures += check(pool, &checks[i]);
+    }
+
+    tensor_pool_destroy(pool);
+    tensor_pool_destroy(fixed);
+    return failures ? 1 : 0;
+}

@@ -3,6 +3,8 @@
 #include <time.h>
 #include "tensor_private.h"
 
+#define TENSOR_PI 3.14159265358979323846
+
 ///////////////////////////////////////////////////////////////////////////////
 // PRIVATE METHODS
 
@@ -54,20 +56,15 @@ uint64_t tensor_math_rand_uint64(tensor_math_rand_generator_t *generator)
     return value;
 }
 
-// Generate a random number between 0 and INT64_MAX using a generator seed
-inline int64_t tensor_math_rand_int63(tensor_math_rand_generator_t *generator)
+// Generate a random number in the open interval (0.0, 1.0), using the top
+// 53 bits (a double's precision). Never 0, so log() in randn is safe.
+double tensor_math_rand_float64(tensor_math_rand_generator_t *generator)
 {
-    return (int64_t)(tensor_math_rand_uint64(generator) >> 1);
-}
-
-// Generate a float64 random number between 0.0 and 1.0 using a generator seed
-inline double tensor_math_rand_float64(tensor_math_rand_generator_t *generator)
-{
-    return (double)tensor_math_rand_uint64(generator) / (double)UINT64_MAX;
+    return ((double)(tensor_math_rand_uint64(generator) >> 11) + 0.5) / 9007199254740992.0;
 }
 
 // Generate a normalized random number using the box-muller method
-double tensor_math_randn_float64(tensor_math_rand_generator_t *generator, double mean, double variance)
+double tensor_math_randn_float64(tensor_math_rand_generator_t *generator, double mean, double stddev)
 {
     assert(generator);
 
@@ -82,10 +79,10 @@ double tensor_math_randn_float64(tensor_math_rand_generator_t *generator, double
         double x = tensor_math_rand_float64(generator);
         double y = tensor_math_rand_float64(generator);
         double r = sqrt(-2.0 * log(x));
-        double z1 = r * cos(2.0 * M_PI * y);
-        double z2 = r * sin(2.0 * M_PI * y);
+        double z1 = r * cos(2.0 * TENSOR_PI * y);
+        double z2 = r * sin(2.0 * TENSOR_PI * y);
         value = z1;
         generator->cached = z2;
     }
-    return value * variance + mean;
+    return value * stddev + mean;
 }

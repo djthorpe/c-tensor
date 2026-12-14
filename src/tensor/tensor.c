@@ -1,241 +1,203 @@
-#include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include "tensor_private.h"
 
-#define buf_size 80
-static char buf[buf_size];
-
 ///////////////////////////////////////////////////////////////////////////////
-// PUBLIC METHODS
+// PRIVATE METHODS
 
-// Unique identifier for a tensor
-inline uint32_t tensor_id(tensor_t *t)
+tensor_t *tensor_alloc(tensor_pool_t *pool, uint8_t ndims, const uint32_t *dims)
 {
-    assert(t != NULL);
-    return t->id;
-}
-
-size_t tensor_dtype_sizeof(tensor_dtype_t dtype)
-{
-    switch (dtype)
-    {
-    case UINT32_T:
-        return sizeof(uint32_t);
-    case INT32_T:
-        return sizeof(int32_t);
-    case UINT64_T:
-        return sizeof(uint64_t);
-    case INT64_T:
-        return sizeof(int64_t);
-    case FLOAT32_T:
-        return sizeof(float);
-    case FLOAT64_T:
-        return sizeof(double);
-    default:
-        return 0;
-    }
-}
-
-tensor_t *tensor_dtype_create(tensor_pool_t *pool, tensor_dtype_t dtype, uint32_t *dims, void *elems)
-{
-    assert(pool != NULL);
-    assert(tensor_dtype_sizeof(dtype) > 0);
-
-    // Check for scalar
-    size_t size = 0;
-    uint8_t ndims = -1;
-    if (dims == NULL || dims[0] == 0)
-    {
-        size = 1;
-        ndims = 0;
-    }
-    else
-    {
-        while (dims[++ndims] != 0)
-        {
-            if (size == 0)
-            {
-
-                size = dims[ndims];
-            }
-            else
-            {
-                size *= dims[ndims];
-            }
-        }
-    }
-
-    // Check for limits
-    assert(size <= UINT32_MAX);
-
-    // If no size, then return NULL
-    if (size == 0)
-    {
-        debug("tensor_dtype_create failed, zero size\n");
-        return NULL;
-    }
-
-    // Return NULL if no dimensions or too many dimensions
+    assert(pool);
     if (ndims > TENSOR_MAX_DIMS)
     {
-        debug("tensor_dtype_create failed, ndims=%d\n", ndims);
+        debug("tensor_alloc: too many dimensions (%u)\n", ndims);
         return NULL;
     }
 
-    // Allocate memory for tensor
+    // Count the elements
+    uint64_t nelems = 1;
+    for (uint8_t i = 0; i < ndims; i++)
+    {
+        nelems *= dims[i];
+    }
+    if (nelems == 0 || nelems > UINT32_MAX)
+    {
+        debug("tensor_alloc: bad number of elements\n");
+        return NULL;
+    }
+
     uint32_t id;
     tensor_t *t = tensor_pool_alloc(pool, sizeof(tensor_t), &id);
     if (t == NULL)
     {
-        debug("tensor_dtype_create failed, out of memory allocating %ld bytes\n", sizeof(tensor_t));
         return NULL;
     }
-
-    // Allocate memory for data and set it
-    t->data = tensor_pool_alloc(pool, size * tensor_dtype_sizeof(dtype), NULL);
+    t->data = tensor_pool_alloc(pool, nelems * sizeof(float), NULL);
     if (t->data == NULL)
     {
-        debug("tensor_dtype_create failed, out of memory allocating %ld bytes\n", size * tensor_dtype_sizeof(dtype));
         return NULL;
     }
-    else if (elems != NULL)
-    {
-        memcpy(t->data, elems, size * tensor_dtype_sizeof(dtype));
-    }
-    else
-    {
-        memset(t->data, 0, size * tensor_dtype_sizeof(dtype));
-    }
-
-    // Set tensor properties
-    t->dtype = dtype;
+    t->id = id;
+    t->pool = pool;
+    t->dtype = TENSOR_FLOAT32;
     t->ndims = ndims;
-    t->nvalues = size;
+    t->nelems = (uint32_t)nelems;
     for (uint8_t i = 0; i < ndims; i++)
     {
         t->dims[i] = dims[i];
     }
-    t->dims[ndims] = 0;
-    t->op = NONE;
-    t->id = id;
-
-    // Return success
     return t;
 }
 
-/**
- * Create a int32 tensor
- */
-inline tensor_t *tensor_create_int32(tensor_pool_t *pool, uint32_t *dims, int32_t *elems) {
-    return tensor_dtype_create(pool, INT32_T, dims, elems);
-}
-
-/**
- * Create a uint32 tensor
- */
-inline tensor_t *tensor_create_uint32(tensor_pool_t *pool, uint32_t *dims, uint32_t *elems) {
-    return tensor_dtype_create(pool, INT32_T, dims, elems);
-}
-
-/**
- * Create a int64 tensor
- */
-inline tensor_t *tensor_create_int64(tensor_pool_t *pool, uint32_t *dims, int64_t *elems) {
-    return tensor_dtype_create(pool, INT64_T, dims, elems);
-}
-
-/**
- * Create a uint64 tensor
- */
-inline tensor_t *tensor_create_uint64(tensor_pool_t *pool, uint32_t *dims, uint64_t *elems) {
-    return tensor_dtype_create(pool, UINT64_T, dims, elems);
-}
-
-/**
- * Create a float32 tensor
- */
-inline tensor_t *tensor_create_float32(tensor_pool_t *pool, uint32_t *dims, float *elems) {
-    return tensor_dtype_create(pool, FLOAT32_T, dims, elems);
-}
-
-/**
- * Create a float64 tensor
- */
-inline tensor_t *tensor_create_float64(tensor_pool_t *pool, uint32_t *dims, double *elems) {
-    return tensor_dtype_create(pool, FLOAT64_T, dims, elems);
-}
-
-// Return true if the tensor is a scalar
-inline bool tensor_is_scalar(tensor_t *t)
+bool tensor_alloc_grad(tensor_pool_t *pool, tensor_t *t)
 {
-    assert(t != NULL);
-    return t->ndims == 0;
+    assert(t);
+    if (t->grad == NULL)
+    {
+        t->grad = tensor_pool_alloc(pool, t->nelems * sizeof(float), NULL);
+    }
+    return t->grad != NULL;
 }
 
-// Return true if the tensor is a vector
-inline bool tensor_is_vector(tensor_t *t)
+///////////////////////////////////////////////////////////////////////////////
+// CREATE TENSORS
+
+tensor_t *tensor_create(tensor_pool_t *pool, const uint32_t *dims, const float *data)
 {
-    assert(t != NULL);
-    return t->ndims == 1;
+    uint8_t ndims = 0;
+    while (dims != NULL && dims[ndims] != 0)
+    {
+        if (++ndims > TENSOR_MAX_DIMS)
+        {
+            debug("tensor_create: too many dimensions\n");
+            return NULL;
+        }
+    }
+    tensor_t *t = tensor_alloc(pool, ndims, dims);
+    if (t != NULL && data != NULL)
+    {
+        memcpy(t->data, data, t->nelems * sizeof(float));
+    }
+    return t;
 }
 
-/**
- * Return number of tensor dimensions
- */
-inline uint8_t tensor_ndims(tensor_t *t) {
+tensor_t *tensor_scalar(tensor_pool_t *pool, float value)
+{
+    return tensor_create(pool, NULL, &value);
+}
+
+tensor_t *tensor_vec(tensor_pool_t *pool, uint32_t n, const float *data)
+{
+    return tensor_create(pool, (uint32_t[]){n, 0}, data);
+}
+
+tensor_t *tensor_mat(tensor_pool_t *pool, uint32_t rows, uint32_t cols, const float *data)
+{
+    return tensor_create(pool, (uint32_t[]){rows, cols, 0}, data);
+}
+
+tensor_t *tensor_randn(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const uint32_t *dims, float stddev)
+{
+    assert(rng);
+    tensor_t *t = tensor_create(pool, dims, NULL);
+    if (t == NULL)
+    {
+        return NULL;
+    }
+    for (uint32_t i = 0; i < t->nelems; i++)
+    {
+        t->data[i] = (float)tensor_math_randn_float64(rng, 0.0, stddev);
+    }
+    return t;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// TENSOR INFORMATION
+
+uint32_t tensor_id(tensor_t *t)
+{
+    assert(t);
+    return t->id;
+}
+
+tensor_dtype_t tensor_dtype(tensor_t *t)
+{
+    assert(t);
+    return t->dtype;
+}
+
+uint8_t tensor_ndims(tensor_t *t)
+{
     assert(t);
     return t->ndims;
 }
 
-/**
- * Return number of tensor elements
- */
-inline uint32_t tensor_nelems(tensor_t *t) {
+uint32_t tensor_dim(tensor_t *t, uint8_t i)
+{
     assert(t);
-    return t->nvalues;
+    assert(i < t->ndims);
+    return t->dims[i];
 }
 
-// Evaluate the tensor values from the input tensors and the
-// operation. The tensor values are stored in the tensor data
-// return true on successful evaluation
-bool tensor_evaluate(tensor_pool_t *pool, tensor_t *t)
+uint32_t tensor_nelems(tensor_t *t)
 {
-    assert(pool != NULL);
-    assert(t != NULL);
-    bool success = false;
+    assert(t);
+    return t->nelems;
+}
 
-    switch (t->op)
+float *tensor_data(tensor_t *t)
+{
+    assert(t);
+    return t->data;
+}
+
+float *tensor_grad(tensor_t *t)
+{
+    assert(t);
+    return t->grad;
+}
+
+float tensor_item(tensor_t *t)
+{
+    assert(t);
+    assert(t->nelems == 1);
+    return t->data[0];
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// PRINT
+
+static void tensor_print_values(const tensor_t *t, const float *values)
+{
+    // Print as rows of the last dimension
+    uint32_t cols = t->ndims ? t->dims[t->ndims - 1] : 1;
+    for (uint32_t i = 0; i < t->nelems; i++)
     {
-    case NONE:
-        success = true;
-        break;
-    case CAST:
-        assert(t->a != NULL);
-        success = tensor_cast_op(pool, t);
-        break;
-    case MUL_MATRIX:
-        assert(t->a != NULL);
-        assert(t->b != NULL);
-        assert(t->a->dtype == t->b->dtype);
-        success = tensor_mul_op_matrix(pool, t);
-        break;
-    case MUL_SCALAR:
-        assert(t->a != NULL);
-        assert(t->b != NULL);
-        assert(t->a->dtype == t->b->dtype);
-        assert(tensor_is_scalar(t->b));
-        success = tensor_mul_op_scalar(pool, t);
-        break;
-    default:
-        assert(false);
+        printf("%s%9.4f", i % cols == 0 ? "  " : " ", values[i]);
+        if (i % cols == cols - 1)
+        {
+            printf("\n");
+        }
     }
-    if (success)
+}
+
+void tensor_print(const char *name, tensor_t *t)
+{
+    if (t == NULL)
     {
-        debug("  tensor_evaluate: %s\n", tensor_cstring(buf, buf_size, tensor_str_describe(pool, t)));
+        printf("%s: NULL\n", name ? name : "tensor");
+        return;
     }
-    else
+    printf("%s [", name ? name : "tensor");
+    for (uint8_t i = 0; i < t->ndims; i++)
     {
-        debug("  tensor_evaluate: failed for %s\n", tensor_cstring(buf, buf_size, tensor_str_describe(pool, t)));
+        printf(i ? ",%u" : "%u", t->dims[i]);
     }
-    return success;
+    printf("]\n");
+    tensor_print_values(t, t->data);
+    if (t->grad)
+    {
+        printf("  grad:\n");
+        tensor_print_values(t, t->grad);
+    }
 }

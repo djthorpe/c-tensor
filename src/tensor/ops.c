@@ -1,0 +1,285 @@
+#include "tensor_private.h"
+#include "cpu/kernels.h"
+
+///////////////////////////////////////////////////////////////////////////////
+// HOW BACKPROPAGATION WORKS HERE
+//
+// Every tensor t made by an operation remembers the operation and its inputs
+// a and b. After tensor_backward, t->grad[i] holds d(loss)/d(t[i]): how much
+// the loss would change if t[i] changed a little.
+//
+// Each operation's backward step uses the chain rule to pass that on to its
+// inputs. If t = f(a), then
+//
+//     d(loss)/d(a) = d(loss)/d(t) * d(t)/d(a)
+//
+// The first factor is t->grad, already known. The second is the local
+// derivative of this one operation. The result is ADDED to a->grad, because
+// a may be used by more than one operation and each use contributes.
+
+///////////////////////////////////////////////////////////////////////////////
+// PRIVATE METHODS
+
+// Make the result of an operation. It takes part in backprop (has a grad) if
+// any of its inputs does.
+static tensor_t *tensor_result(tensor_pool_t *pool, tensor_op_t op, tensor_t *a, tensor_t *b, uint8_t ndims, const uint32_t *dims)
+{
+    tensor_t *t = tensor_alloc(pool, ndims, dims);
+    if (t == NULL)
+    {
+        return NULL;
+    }
+    if ((a && a->grad) || (b && b->grad))
+    {
+        if (!tensor_alloc_grad(pool, t))
+        {
+            return NULL;
+        }
+        t->op = op;
+        t->a = a;
+        t->b = b;
+    }
+    return t;
+}
+
+// b can be combined elementwise with a if its shape matches a's trailing
+// dimensions: [3] with [4,3], or [4,3] with [4,3], or a scalar with anything
+static bool tensor_broadcastable(tensor_t *a, tensor_t *b)
+{
+    if (b->ndims > a->ndims)
+    {
+        return false;
+    }
+    uint8_t offset = a->ndims - b->ndims;
+    for (uint8_t i = 0; i < b->ndims; i++)
+    {
+        if (a->dims[offset + i] != b->dims[i])
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+static tensor_t *tensor_binary(tensor_pool_t *pool, tensor_op_t op, tensor_t *a, tensor_t *b)
+{
+    if (a == NULL || b == NULL)
+    {
+        return NULL;
+    }
+    if (!tensor_broadcastable(a, b))
+    {
+        debug("tensor_binary: shapes don't match\n");
+        return NULL;
+    }
+    tensor_t *t = tensor_result(pool, op, a, b, a->ndims, a->dims);
+    if (t == NULL)
+    {
+        return NULL;
+    }
+    switch (op)
+    {
+    case OP_ADD:
+        cpu_add(a->nelems, a->data, b->nelems, b->data, t->data);
+        break;
+    case OP_SUB:
+        cpu_sub(a->nelems, a->data, b->nelems, b->data, t->data);
+        break;
+    case OP_MUL:
+        cpu_mul(a->nelems, a->data, b->nelems, b->data, t->data);
+        break;
+    default:
+        assert(false);
+    }
+    return t;
+}
+
+static tensor_t *tensor_unary(tensor_pool_t *pool, tensor_op_t op, tensor_t *a)
+{
+    if (a == NULL)
+    {
+        return NULL;
+    }
+    tensor_t *t = tensor_result(pool, op, a, NULL, a->ndims, a->dims);
+    if (t == NULL)
+    {
+        return NULL;
+    }
+    switch (op)
+    {
+    case OP_TANH:
+        cpu_tanh(a->nelems, a->data, t->data);
+        break;
+    case OP_SIGMOID:
+        cpu_sigmoid(a->nelems, a->data, t->data);
+        break;
+    case OP_RELU:
+        cpu_relu(a->nelems, a->data, t->data);
+        break;
+    default:
+        assert(false);
+    }
+    return t;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// FORWARD
+
+tensor_t *tensor_add(tensor_pool_t *pool, tensor_t *a, tensor_t *b)
+{
+    return tensor_binary(pool, OP_ADD, a, b);
+}
+
+tensor_t *tensor_sub(tensor_pool_t *pool, tensor_t *a, tensor_t *b)
+{
+    return tensor_binary(pool, OP_SUB, a, b);
+}
+
+tensor_t *tensor_mul(tensor_pool_t *pool, tensor_t *a, tensor_t *b)
+{
+    return tensor_binary(pool, OP_MUL, a, b);
+}
+
+tensor_t *tensor_matmul(tensor_pool_t *pool, tensor_t *a, tensor_t *b)
+{
+    if (a == NULL || b == NULL)
+    {
+        return NULL;
+    }
+    if (a->ndims != 2 || b->ndims != 2 || a->dims[1] != b->dims[0])
+    {
+        debug("tensor_matmul: need [n,k] x [k,m]\n");
+        return NULL;
+    }
+    uint32_t n = a->dims[0], k = a->dims[1], m = b->dims[1];
+    tensor_t *t = tensor_result(pool, OP_MATMUL, a, b, 2, (uint32_t[]){n, m});
+    if (t == NULL)
+    {
+        return NULL;
+    }
+    cpu_matmul(n, k, m, a->data, false, b->data, false, t->data, false);
+    return t;
+}
+
+tensor_t *tensor_tanh(tensor_pool_t *pool, tensor_t *a)
+{
+    return tensor_unary(pool, OP_TANH, a);
+}
+
+tensor_t *tensor_sigmoid(tensor_pool_t *pool, tensor_t *a)
+{
+    return tensor_unary(pool, OP_SIGMOID, a);
+}
+
+tensor_t *tensor_relu(tensor_pool_t *pool, tensor_t *a)
+{
+    return tensor_unary(pool, OP_RELU, a);
+}
+
+tensor_t *tensor_sum(tensor_pool_t *pool, tensor_t *a)
+{
+    if (a == NULL)
+    {
+        return NULL;
+    }
+    tensor_t *t = tensor_result(pool, OP_SUM, a, NULL, 0, NULL);
+    if (t != NULL)
+    {
+        t->data[0] = cpu_sum(a->nelems, a->data);
+    }
+    return t;
+}
+
+tensor_t *tensor_mean(tensor_pool_t *pool, tensor_t *a)
+{
+    if (a == NULL)
+    {
+        return NULL;
+    }
+    tensor_t *t = tensor_result(pool, OP_MEAN, a, NULL, 0, NULL);
+    if (t != NULL)
+    {
+        t->data[0] = cpu_sum(a->nelems, a->data) / a->nelems;
+    }
+    return t;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// BACKWARD
+//
+// g is d(loss)/d(t). Each case adds d(loss)/d(input) into the input's grad,
+// skipping inputs that don't take part in backprop (grad is NULL).
+
+void tensor_op_backward(tensor_t *t)
+{
+    tensor_t *a = t->a, *b = t->b;
+    const float *g = t->grad;
+    uint32_t n = t->nelems;
+
+    switch (t->op)
+    {
+    case OP_ADD:
+        // t = a + b, so dt/da = 1 and dt/db = 1. A broadcast b was used once
+        // per repeat, so its gradient sums over the repeats.
+        if (a->grad)
+            cpu_axpy_acc(n, 1.0f, g, a->grad);
+        if (b->grad)
+            cpu_reduce_acc(n, 1.0f, g, b->nelems, b->grad);
+        break;
+
+    case OP_SUB:
+        // t = a - b, so dt/da = 1 and dt/db = -1
+        if (a->grad)
+            cpu_axpy_acc(n, 1.0f, g, a->grad);
+        if (b->grad)
+            cpu_reduce_acc(n, -1.0f, g, b->nelems, b->grad);
+        break;
+
+    case OP_MUL:
+        // t = a * b, so dt/da = b and dt/db = a
+        if (a->grad)
+            cpu_mul_acc(n, g, b->nelems, b->data, a->grad);
+        if (b->grad)
+            cpu_mul_reduce_acc(n, g, a->data, b->nelems, b->grad);
+        break;
+
+    case OP_MATMUL:
+    {
+        // t [n,m] = a [n,k] x b [k,m]. Each a[i][p] meets every b[p][j] in
+        // row i of t, which works out as:
+        //   d(loss)/d(a) = g x transpose(b)    [n,m] x [m,k] = [n,k]
+        //   d(loss)/d(b) = transpose(a) x g    [k,n] x [n,m] = [k,m]
+        uint32_t rows = a->dims[0], k = a->dims[1], cols = b->dims[1];
+        if (a->grad)
+            cpu_matmul(rows, cols, k, g, false, b->data, true, a->grad, true);
+        if (b->grad)
+            cpu_matmul(k, rows, cols, a->data, true, g, false, b->grad, true);
+        break;
+    }
+
+    case OP_TANH:
+        cpu_tanh_backward_acc(n, t->data, g, a->grad);
+        break;
+
+    case OP_SIGMOID:
+        cpu_sigmoid_backward_acc(n, t->data, g, a->grad);
+        break;
+
+    case OP_RELU:
+        cpu_relu_backward_acc(n, a->data, g, a->grad);
+        break;
+
+    case OP_SUM:
+        // t = a[0] + a[1] + ..., so dt/da[i] = 1 for every i
+        cpu_fill_acc(a->nelems, g[0], a->grad);
+        break;
+
+    case OP_MEAN:
+        // t = (a[0] + a[1] + ...) / N, so dt/da[i] = 1/N
+        cpu_fill_acc(a->nelems, g[0] / a->nelems, a->grad);
+        break;
+
+    case OP_NONE:
+        break;
+    }
+}

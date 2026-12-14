@@ -1,0 +1,83 @@
+#include <string.h>
+#include "tensor_private.h"
+#include "cpu/kernels.h"
+
+///////////////////////////////////////////////////////////////////////////////
+// PRIVATE METHODS
+
+// Depth-first walk from t through its inputs. A tensor is added to the front
+// of the list only after all its inputs have been, so the list ends up with
+// every tensor ahead of the inputs it was made from: the order backprop
+// needs, since a tensor's grad must be complete before it's passed on.
+static void tensor_visit(tensor_t *t, tensor_t **list)
+{
+    if (t == NULL || t->grad == NULL || t->visited)
+    {
+        return;
+    }
+    t->visited = true;
+    tensor_visit(t->a, list);
+    tensor_visit(t->b, list);
+    t->next = *list;
+    *list = t;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// PUBLIC METHODS
+
+tensor_t *tensor_param(tensor_pool_t *pool, tensor_t *t)
+{
+    if (t == NULL || !tensor_alloc_grad(pool, t))
+    {
+        return NULL;
+    }
+    return t;
+}
+
+bool tensor_backward(tensor_t *loss)
+{
+    if (loss == NULL || loss->nelems != 1 || loss->grad == NULL)
+    {
+        debug("tensor_backward: need a scalar which depends on a parameter\n");
+        return false;
+    }
+
+    // Order the graph, loss first
+    tensor_t *list = NULL;
+    tensor_visit(loss, &list);
+
+    // d(loss)/d(loss) = 1
+    loss->grad[0] = 1.0f;
+
+    // Run each operation backwards, then clear the marks so the parameters
+    // can be visited again next step
+    for (tensor_t *t = list; t != NULL; t = t->next)
+    {
+        tensor_op_backward(t);
+    }
+    for (tensor_t *t = list; t != NULL; t = t->next)
+    {
+        t->visited = false;
+    }
+    return true;
+}
+
+void tensor_zero_grad(tensor_t *t)
+{
+    assert(t);
+    if (t->grad)
+    {
+        memset(t->grad, 0, t->nelems * sizeof(float));
+    }
+}
+
+void tensor_sgd(tensor_t **params, size_t nparams, float lr)
+{
+    for (size_t i = 0; i < nparams; i++)
+    {
+        tensor_t *p = params[i];
+        assert(p && p->grad);
+        cpu_axpy_acc(p->nelems, -lr, p->grad, p->data);
+        tensor_zero_grad(p);
+    }
+}
