@@ -17,3 +17,5 @@ jobs:
       run: make test
     - name: train xor
       run: make xor
+    - name: train xor_nn
+      run: make xor_nn

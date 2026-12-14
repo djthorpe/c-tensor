@@ -13,6 +13,7 @@ add_library(tensor STATIC
     src/base/pool.c
     src/cpu/kernels.c
     src/math/rand.c
+    src/nn/nn.c
     src/tensor/autograd.c
     src/tensor/ops.c
     src/tensor/tensor.c
@@ -35,3 +36,6 @@ add_test(NAME gradcheck COMMAND gradcheck)
 # Examples
 add_executable(xor examples/xor/main.c)
 target_link_libraries(xor tensor)
+
+add_executable(xor_nn examples/xor_nn/main.c)
+target_link_libraries(xor_nn tensor)

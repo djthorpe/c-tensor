@@ -108,6 +108,11 @@ tensor_t *tensor_relu(tensor_pool_t *pool, tensor_t *a);
 tensor_t *tensor_sum(tensor_pool_t *pool, tensor_t *a);
 tensor_t *tensor_mean(tensor_pool_t *pool, tensor_t *a);
 
+// Loss: mean squared error between a prediction and a target of the same
+// shape, mean((y - target)^2). The same as building it from sub, mul and
+// mean, but one operation with one backward step.
+tensor_t *tensor_mse(tensor_pool_t *pool, tensor_t *y, tensor_t *target);
+
 ///////////////////////////////////////////////////////////////////////////////
 // TRAINING
 

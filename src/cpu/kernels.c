@@ -165,3 +165,22 @@ float cpu_sum(uint32_t n, const float *a)
     }
     return sum;
 }
+
+float cpu_mse(uint32_t n, const float *y, const float *t)
+{
+    float sum = 0;
+    for (uint32_t i = 0; i < n; i++)
+    {
+        float d = y[i] - t[i];
+        sum += d * d;
+    }
+    return sum / n;
+}
+
+void cpu_diff_acc(uint32_t n, float scale, const float *y, const float *t, float *out)
+{
+    for (uint32_t i = 0; i < n; i++)
+    {
+        out[i] += scale * (y[i] - t[i]);
+    }
+}

@@ -204,6 +204,25 @@ tensor_t *tensor_mean(tensor_pool_t *pool, tensor_t *a)
     return t;
 }
 
+tensor_t *tensor_mse(tensor_pool_t *pool, tensor_t *y, tensor_t *target)
+{
+    if (y == NULL || target == NULL)
+    {
+        return NULL;
+    }
+    if (y->ndims != target->ndims || !tensor_broadcastable(y, target))
+    {
+        debug("tensor_mse: shapes don't match\n");
+        return NULL;
+    }
+    tensor_t *t = tensor_result(pool, OP_MSE, y, target, 0, NULL);
+    if (t != NULL)
+    {
+        t->data[0] = cpu_mse(y->nelems, y->data, target->data);
+    }
+    return t;
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // BACKWARD
 //
@@ -278,6 +297,19 @@ void tensor_op_backward(tensor_t *t)
         // t = (a[0] + a[1] + ...) / N, so dt/da[i] = 1/N
         cpu_fill_acc(a->nelems, g[0] / a->nelems, a->grad);
         break;
+
+    case OP_MSE:
+    {
+        // t = (1/N) * sum of (a[i] - b[i])^2, so
+        //   dt/da[i] =  2 (a[i] - b[i]) / N
+        //   dt/db[i] = -2 (a[i] - b[i]) / N
+        float scale = 2.0f * g[0] / a->nelems;
+        if (a->grad)
+            cpu_diff_acc(a->nelems, scale, a->data, b->data, a->grad);
+        if (b->grad)
+            cpu_diff_acc(a->nelems, -scale, a->data, b->data, b->grad);
+        break;
+    }
 
     case OP_NONE:
         break;

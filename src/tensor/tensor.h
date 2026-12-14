@@ -14,6 +14,7 @@ typedef enum
     OP_RELU,
     OP_SUM,
     OP_MEAN,
+    OP_MSE,
 } tensor_op_t;
 
 struct tensor_instance
