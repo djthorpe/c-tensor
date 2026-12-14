@@ -184,3 +184,106 @@ void cpu_diff_acc(uint32_t n, float scale, const float *y, const float *t, float
         out[i] += scale * (y[i] - t[i]);
     }
 }
+
+///////////////////////////////////////////////////////////////////////////////
+// SOFTMAX AND CROSS-ENTROPY
+//
+// exp() of a large score overflows a float, so each row's largest score is
+// subtracted first. That doesn't change the result: exp(z - m) / sum exp(z - m)
+// is exp(z) / sum exp(z), with exp(-m) cancelling top and bottom.
+
+static float cpu_row_max(uint32_t cols, const float *row)
+{
+    float max = row[0];
+    for (uint32_t j = 1; j < cols; j++)
+    {
+        max = row[j] > max ? row[j] : max;
+    }
+    return max;
+}
+
+// Returns sum of exp(row[j] - max)
+static float cpu_row_expsum(uint32_t cols, const float *row, float max)
+{
+    float sum = 0;
+    for (uint32_t j = 0; j < cols; j++)
+    {
+        sum += expf(row[j] - max);
+    }
+    return sum;
+}
+
+void cpu_softmax(uint32_t rows, uint32_t cols, const float *a, float *out)
+{
+    for (uint32_t i = 0; i < rows; i++)
+    {
+        const float *row = a + i * cols;
+        float max = cpu_row_max(cols, row);
+        float sum = cpu_row_expsum(cols, row, max);
+        for (uint32_t j = 0; j < cols; j++)
+        {
+            out[i * cols + j] = expf(row[j] - max) / sum;
+        }
+    }
+}
+
+void cpu_softmax_backward_acc(uint32_t rows, uint32_t cols, const float *y, const float *g, float *out)
+{
+    for (uint32_t i = 0; i < rows; i++)
+    {
+        const float *yr = y + i * cols, *gr = g + i * cols;
+        float dot = 0;
+        for (uint32_t j = 0; j < cols; j++)
+        {
+            dot += gr[j] * yr[j];
+        }
+        for (uint32_t j = 0; j < cols; j++)
+        {
+            out[i * cols + j] += yr[j] * (gr[j] - dot);
+        }
+    }
+}
+
+// -log(p[label]) = -log(exp(z[label] - max) / sum) = log(sum) - (z[label] - max)
+float cpu_cross_entropy(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels)
+{
+    float loss = 0;
+    for (uint32_t i = 0; i < rows; i++)
+    {
+        const float *row = logits + i * cols;
+        float max = cpu_row_max(cols, row);
+        float sum = cpu_row_expsum(cols, row, max);
+        loss += logf(sum) - (row[labels[i]] - max);
+    }
+    return loss / rows;
+}
+
+void cpu_cross_entropy_backward_acc(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels, float scale, float *out)
+{
+    for (uint32_t i = 0; i < rows; i++)
+    {
+        const float *row = logits + i * cols;
+        float max = cpu_row_max(cols, row);
+        float sum = cpu_row_expsum(cols, row, max);
+        for (uint32_t j = 0; j < cols; j++)
+        {
+            float p = expf(row[j] - max) / sum;
+            float onehot = (int32_t)j == labels[i] ? 1.0f : 0.0f;
+            out[i * cols + j] += scale * (p - onehot);
+        }
+    }
+}
+
+void cpu_argmax(uint32_t rows, uint32_t cols, const float *a, int32_t *out)
+{
+    for (uint32_t i = 0; i < rows; i++)
+    {
+        const float *row = a + i * cols;
+        int32_t best = 0;
+        for (uint32_t j = 1; j < cols; j++)
+        {
+            best = row[j] > row[best] ? (int32_t)j : best;
+        }
+        out[i] = best;
+    }
+}

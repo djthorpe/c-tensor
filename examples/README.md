@@ -1,0 +1,42 @@
+# Examples
+
+Read these in order. Each builds on the one before.
+
+## 1. [xor](xor/README.md): a network written out by hand
+
+```bash
+make xor
+```
+
+A two-layer network learns XOR, the simplest problem one layer can't solve. Every weight, bias and operation is written out by hand, so you can see:
+
+- what a network is: `matmul`, `add` and an activation, twice
+- how the loss is built from `sub`, `mul` and `mean`
+- one training step: forward, `tensor_backward`, then `tensor_sgd`
+- how gradients pass back through each operation (the README has a table)
+
+## 2. [xor_nn](xor_nn/README.md): the same network, built from layers
+
+```bash
+make xor_nn
+```
+
+The same network and problem, using the layer API in `tensor/nn.h`. It shows:
+
+- a network as a list of layers: `nn_linear`, `nn_tanh`, `nn_sigmoid`
+- the network keeping its own parameters, so `nn_sgd` updates them all
+- `tensor_mse` as one loss operation in place of three
+
+## 3. [iris](iris/README.md): classifying real data
+
+```bash
+make iris
+```
+
+Tells three species of iris apart from four measurements, using 150 real flowers. It shows:
+
+- classification: the network outputs logits, one score per species
+- cross-entropy loss, softmax probabilities, and int32 labels
+- standardising the inputs before training
+- a training set and a test set, and accuracy on each
+- overfitting: test accuracy peaking and then dropping while training accuracy keeps rising

@@ -5,7 +5,7 @@
 ///////////////////////////////////////////////////////////////////////////////
 // PRIVATE METHODS
 
-tensor_t *tensor_alloc(tensor_pool_t *pool, uint8_t ndims, const uint32_t *dims)
+tensor_t *tensor_alloc(tensor_pool_t *pool, tensor_dtype_t dtype, uint8_t ndims, const uint32_t *dims)
 {
     assert(pool);
     if (ndims > TENSOR_MAX_DIMS)
@@ -32,6 +32,7 @@ tensor_t *tensor_alloc(tensor_pool_t *pool, uint8_t ndims, const uint32_t *dims)
     {
         return NULL;
     }
+    // float and int32_t are both 4 bytes
     t->data = tensor_pool_alloc(pool, nelems * sizeof(float), NULL);
     if (t->data == NULL)
     {
@@ -39,7 +40,7 @@ tensor_t *tensor_alloc(tensor_pool_t *pool, uint8_t ndims, const uint32_t *dims)
     }
     t->id = id;
     t->pool = pool;
-    t->dtype = TENSOR_FLOAT32;
+    t->dtype = dtype;
     t->ndims = ndims;
     t->nelems = (uint32_t)nelems;
     for (uint8_t i = 0; i < ndims; i++)
@@ -52,6 +53,11 @@ tensor_t *tensor_alloc(tensor_pool_t *pool, uint8_t ndims, const uint32_t *dims)
 bool tensor_alloc_grad(tensor_pool_t *pool, tensor_t *t)
 {
     assert(t);
+    if (t->dtype != TENSOR_FLOAT32)
+    {
+        debug("tensor_alloc_grad: only float32 tensors have gradients\n");
+        return false;
+    }
     if (t->grad == NULL)
     {
         t->grad = tensor_pool_alloc(pool, t->nelems * sizeof(float), NULL);
@@ -62,21 +68,46 @@ bool tensor_alloc_grad(tensor_pool_t *pool, tensor_t *t)
 ///////////////////////////////////////////////////////////////////////////////
 // CREATE TENSORS
 
-tensor_t *tensor_create(tensor_pool_t *pool, const uint32_t *dims, const float *data)
+int tensor_count_dims(const uint32_t *dims)
 {
-    uint8_t ndims = 0;
+    int ndims = 0;
     while (dims != NULL && dims[ndims] != 0)
     {
         if (++ndims > TENSOR_MAX_DIMS)
         {
-            debug("tensor_create: too many dimensions\n");
-            return NULL;
+            debug("tensor: too many dimensions\n");
+            return -1;
         }
     }
-    tensor_t *t = tensor_alloc(pool, ndims, dims);
+    return ndims;
+}
+
+tensor_t *tensor_create(tensor_pool_t *pool, const uint32_t *dims, const float *data)
+{
+    int ndims = tensor_count_dims(dims);
+    if (ndims < 0)
+    {
+        return NULL;
+    }
+    tensor_t *t = tensor_alloc(pool, TENSOR_FLOAT32, (uint8_t)ndims, dims);
     if (t != NULL && data != NULL)
     {
         memcpy(t->data, data, t->nelems * sizeof(float));
+    }
+    return t;
+}
+
+tensor_t *tensor_create_int32(tensor_pool_t *pool, const uint32_t *dims, const int32_t *data)
+{
+    int ndims = tensor_count_dims(dims);
+    if (ndims < 0)
+    {
+        return NULL;
+    }
+    tensor_t *t = tensor_alloc(pool, TENSOR_INT32, (uint8_t)ndims, dims);
+    if (t != NULL && data != NULL)
+    {
+        memcpy(t->idata, data, t->nelems * sizeof(int32_t));
     }
     return t;
 }
@@ -148,7 +179,15 @@ uint32_t tensor_nelems(tensor_t *t)
 float *tensor_data(tensor_t *t)
 {
     assert(t);
+    assert(t->dtype == TENSOR_FLOAT32);
     return t->data;
+}
+
+int32_t *tensor_data_int32(tensor_t *t)
+{
+    assert(t);
+    assert(t->dtype == TENSOR_INT32);
+    return t->idata;
 }
 
 float *tensor_grad(tensor_t *t)
@@ -161,7 +200,7 @@ float tensor_item(tensor_t *t)
 {
     assert(t);
     assert(t->nelems == 1);
-    return t->data[0];
+    return t->dtype == TENSOR_INT32 ? (float)t->idata[0] : t->data[0];
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -173,7 +212,14 @@ static void tensor_print_values(const tensor_t *t, const float *values)
     uint32_t cols = t->ndims ? t->dims[t->ndims - 1] : 1;
     for (uint32_t i = 0; i < t->nelems; i++)
     {
-        printf("%s%9.4f", i % cols == 0 ? "  " : " ", values[i]);
+        if (values == NULL)
+        {
+            printf("%s%9d", i % cols == 0 ? "  " : " ", t->idata[i]);
+        }
+        else
+        {
+            printf("%s%9.4f", i % cols == 0 ? "  " : " ", values[i]);
+        }
         if (i % cols == cols - 1)
         {
             printf("\n");
@@ -194,7 +240,7 @@ void tensor_print(const char *name, tensor_t *t)
         printf(i ? ",%u" : "%u", t->dims[i]);
     }
     printf("]\n");
-    tensor_print_values(t, t->data);
+    tensor_print_values(t, t->dtype == TENSOR_INT32 ? NULL : t->data);
     if (t->grad)
     {
         printf("  grad:\n");

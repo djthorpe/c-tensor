@@ -19,3 +19,5 @@ jobs:
       run: make xor
     - name: train xor_nn
       run: make xor_nn
+    - name: train iris
+      run: make iris
