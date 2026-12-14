@@ -1,48 +1,57 @@
-
 #ifndef TENSOR_PRIVATE_TENSOR_H
 #define TENSOR_PRIVATE_TENSOR_H
 
+// The operation which produced a tensor
 typedef enum
 {
-    NONE = 0,
-    CAST,       // Cast to a new dtype
-    MUL_SCALAR, // Multiply a by scalar b
-    MUL_MATRIX, // Multiply a by b
+    OP_NONE = 0, // Created directly: an input or a parameter
+    OP_ADD,
+    OP_SUB,
+    OP_MUL,
+    OP_MATMUL,
+    OP_TANH,
+    OP_SIGMOID,
+    OP_RELU,
+    OP_SUM,
+    OP_MEAN,
 } tensor_op_t;
 
 struct tensor_instance
 {
-    // Data type
+    uint32_t id;
+    tensor_pool_t *pool;
     tensor_dtype_t dtype;
 
-    // Number of dimensions and values
+    // Shape: dims[0..ndims-1], with nelems = product of dims. A scalar has
+    // ndims = 0 and nelems = 1. Values are stored row-major: the last
+    // dimension varies fastest.
     uint8_t ndims;
-    uint32_t nvalues;
+    uint32_t dims[TENSOR_MAX_DIMS];
+    uint32_t nelems;
 
-    // Number of elements in each dimension
-    uint32_t dims[TENSOR_MAX_DIMS + 1];
+    // Values, and d(loss)/d(value) for each one. grad is NULL when the tensor
+    // takes no part in backpropagation.
+    float *data;
+    float *grad;
 
-    // Data
-    void *data;
-
-    // Operation and arguments
+    // How the tensor was made, so backprop can run the operation in reverse
     tensor_op_t op;
     tensor_t *a;
     tensor_t *b;
 
-    // ID and name
-    uint32_t id;
+    // Used by tensor_backward to order the graph
+    bool visited;
+    tensor_t *next;
 };
 
-// Create a new tensor with given data type and dimensions. If dims is NULL then
-// a scalar is created. If elems is NULL then the tensor is created with zeros.
-// If elems is not NULL then it is assigned as initial values.
-tensor_t *tensor_dtype_create(tensor_pool_t *pool, tensor_dtype_t dtype, uint32_t *dims, void *elems);
+// Allocate a tensor with a shape and no values set (zeroed)
+tensor_t *tensor_alloc(tensor_pool_t *pool, uint8_t ndims, const uint32_t *dims);
 
-// Evaluate the tensor, return true on success
-bool tensor_evaluate(tensor_pool_t *pool, tensor_t *t);
+// Allocate a zeroed gradient buffer for a tensor. Returns false if the pool
+// is full.
+bool tensor_alloc_grad(tensor_pool_t *pool, tensor_t *t);
 
-// Return the data type size
-size_t tensor_dtype_sizeof(tensor_dtype_t dtype);
+// Run one operation backwards: add its contribution to its inputs' gradients
+void tensor_op_backward(tensor_t *t);
 
-#endif // TENSOR_PRIVATE_TENSOR_H
+#endif

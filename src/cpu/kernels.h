@@ -1,0 +1,55 @@
+#ifndef TENSOR_PRIVATE_CPU_KERNELS_H
+#define TENSOR_PRIVATE_CPU_KERNELS_H
+
+// Kernels do all the arithmetic. They work on plain float buffers and know
+// nothing about tensors, pools or graphs, so another backend (a GPU, say)
+// can supply its own versions of the same functions.
+//
+// Functions named *_acc ADD into their output rather than overwrite it,
+// because gradients from different uses of a tensor add up.
+//
+// Broadcasting: in the binary elementwise kernels, a has n elements and b has
+// nb, where nb divides n; b[i % nb] pairs with a[i].
+
+// out[i] = a[i] (+,-,*) b[i % nb]
+void cpu_add(uint32_t n, const float *a, uint32_t nb, const float *b, float *out);
+void cpu_sub(uint32_t n, const float *a, uint32_t nb, const float *b, float *out);
+void cpu_mul(uint32_t n, const float *a, uint32_t nb, const float *b, float *out);
+
+// out[i] += scale * g[i]
+void cpu_axpy_acc(uint32_t n, float scale, const float *g, float *out);
+
+// out[i] += value
+void cpu_fill_acc(uint32_t n, float value, float *out);
+
+// out[i % nb] += scale * g[i]: sums a gradient back down to a broadcast input
+void cpu_reduce_acc(uint32_t n, float scale, const float *g, uint32_t nb, float *out);
+
+// out[i] += g[i] * b[i % nb]
+void cpu_mul_acc(uint32_t n, const float *g, uint32_t nb, const float *b, float *out);
+
+// out[i % nb] += g[i] * a[i]
+void cpu_mul_reduce_acc(uint32_t n, const float *g, const float *a, uint32_t nb, float *out);
+
+// Matrix multiply, out [n,m] = op(a) [n,k] x op(b) [k,m], where op() is a
+// transpose when ta or tb is set: a is then stored [k,n], b stored [m,k].
+// With acc set, the result is added to out.
+void cpu_matmul(uint32_t n, uint32_t k, uint32_t m,
+                const float *a, bool ta, const float *b, bool tb,
+                float *out, bool acc);
+
+// Activations: out = f(a)
+void cpu_tanh(uint32_t n, const float *a, float *out);
+void cpu_sigmoid(uint32_t n, const float *a, float *out);
+void cpu_relu(uint32_t n, const float *a, float *out);
+
+// Activation gradients, out += f'(x) * g, written using the forward output y
+// where that's simplest
+void cpu_tanh_backward_acc(uint32_t n, const float *y, const float *g, float *out);
+void cpu_sigmoid_backward_acc(uint32_t n, const float *y, const float *g, float *out);
+void cpu_relu_backward_acc(uint32_t n, const float *x, const float *g, float *out);
+
+// Sum of all elements
+float cpu_sum(uint32_t n, const float *a);
+
+#endif
