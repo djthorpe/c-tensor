@@ -101,4 +101,4 @@ Test accuracy: 93.3%
 - **Versicolor and virginica overlap.** A few virginica flowers are the size of a typical versicolor, and no network can tell them apart from these four numbers. Those are the `<- wrong` rows.
 - **Overfitting.** Test accuracy peaks around step 400 then drops a little, while training accuracy keeps rising. The network starts fitting quirks of its 120 training flowers that don't carry over to new ones. Stopping early, or a smaller network, avoids that.
 
-The program exits with a failure if test accuracy is below 90%, so CI checks that training works.
+The program exits with a failure if test accuracy is below 90%.

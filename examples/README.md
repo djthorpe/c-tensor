@@ -79,3 +79,16 @@ Trains on 1,000 digits, 200 of them with the wrong label, and watches a network 
 - weight decay: pulling weights towards zero
 - dropout: switching off random units, only while training
 - choosing settings with a validation set, not the test set
+
+## 7. [conv](conv/README.md): convolutional networks
+
+```bash
+make conv
+```
+
+Trains a convolutional network and a dense one on the same digits, then tests both with the digits moved a few pixels. It takes about a minute. It shows:
+
+- filters: a small set of weights used at every position in the image
+- max pooling, to shrink the image between layers
+- `conv2d` built from a matrix multiply, with one new operation
+- better accuracy with far fewer parameters

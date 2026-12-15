@@ -32,6 +32,12 @@ static tensor_t *constant(uint32_t rows, uint32_t cols)
     return tensor_randn(fixed, rng, (uint32_t[]){rows, cols, 0}, 1.0f);
 }
 
+// Four dimensions: a batch of images, or a set of filters
+static tensor_t *image(uint32_t n, uint32_t rows, uint32_t cols, uint32_t channels)
+{
+    return tensor_randn(fixed, rng, (uint32_t[]){n, rows, cols, channels, 0}, 1.0f);
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // LOSS FUNCTIONS
 //
@@ -118,6 +124,21 @@ static tensor_t *fn_dropout(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
     return tensor_sum(pool, tensor_mul(pool, tensor_dropout(pool, seeded, p[0], 0.4f), c[0]));
 }
 
+static tensor_t *fn_unfold(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_unfold(pool, p[0], 3), c[0]));
+}
+
+static tensor_t *fn_conv2d(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_conv2d(pool, p[0], p[1]), c[0]));
+}
+
+static tensor_t *fn_maxpool2d(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_maxpool2d(pool, p[0], 2), c[0]));
+}
+
 // A two-layer network with a mean squared error loss
 static tensor_t *fn_mlp(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
 {
@@ -198,6 +219,9 @@ int main(void)
         {"slice", {param(3, 4)}, {constant(2, 4)}, fn_slice},
         {"reshape", {param(3, 4)}, {constant(2, 6)}, fn_reshape},
         {"dropout", {param(3, 4)}, {constant(3, 4)}, fn_dropout},
+        {"unfold", {tensor_param(fixed, image(2, 4, 3, 2))}, {constant(24, 18)}, fn_unfold},
+        {"conv2d", {tensor_param(fixed, image(2, 4, 5, 2)), tensor_param(fixed, image(3, 3, 2, 3))}, {image(2, 4, 5, 3)}, fn_conv2d},
+        {"maxpool2d", {tensor_param(fixed, image(2, 4, 5, 2))}, {image(2, 2, 2, 2)}, fn_maxpool2d},
         {"mlp", {param(2, 3), param(0, 3), param(3, 1), param(0, 1)}, {constant(4, 2), constant(4, 1)}, fn_mlp},
     };
 

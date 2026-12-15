@@ -85,8 +85,47 @@ void cpu_mul_reduce_acc(uint32_t n, const float *g, const float *a, uint32_t nb,
 // lot. The obvious order, finishing one out[i][j] at a time, walks down a
 // column of B, jumping m floats on every step. Putting j innermost instead
 // walks along a row of B and a row of out, which the compiler can turn into
-// instructions that do several elements at once. When B is transposed its
-// columns are already contiguous, so the obvious order is kept.
+// instructions that do several elements at once.
+//
+// The same idea decides the outer loops: go along A's rows as they're stored,
+// so i then p normally, and p then i when A is transposed.
+
+// out[j] += scale * row[j]
+static inline void cpu_add_row(uint32_t m, float scale, const float *row, float *restrict out)
+{
+    for (uint32_t j = 0; j < m; j++)
+    {
+        out[j] += scale * row[j];
+    }
+}
+
+// Sum of a[p * step] * b[p]. Adding floats in a different order changes the
+// rounding, so the compiler won't do several at once by itself. Keeping eight
+// separate sums gives it permission to.
+static inline float cpu_dot(uint32_t k, const float *a, size_t step, const float *b)
+{
+    float sums[8] = {0}, sum = 0;
+    uint32_t p = 0;
+    if (step == 1)
+    {
+        for (; k - p >= 8; p += 8)
+        {
+            for (uint32_t i = 0; i < 8; i++)
+            {
+                sums[i] += a[p + i] * b[p + i];
+            }
+        }
+    }
+    for (; p < k; p++)
+    {
+        sum += a[p * step] * b[p];
+    }
+    for (uint32_t i = 0; i < 8; i++)
+    {
+        sum += sums[i];
+    }
+    return sum;
+}
 
 void cpu_matmul(uint32_t n, uint32_t k, uint32_t m,
                 const float *a, bool ta, const float *b, bool tb,
@@ -96,31 +135,142 @@ void cpu_matmul(uint32_t n, uint32_t k, uint32_t m,
     {
         memset(out, 0, (size_t)n * m * sizeof(float));
     }
-    for (uint32_t i = 0; i < n; i++)
+    if (tb)
     {
-        float *row = out + (size_t)i * m;
-        if (tb)
+        // B's columns are contiguous, so the obvious order is the best one
+        for (uint32_t i = 0; i < n; i++)
         {
+            const float *row = ta ? a + i : a + (size_t)i * k;
             for (uint32_t j = 0; j < m; j++)
             {
-                const float *col = b + (size_t)j * k;
-                float sum = 0;
-                for (uint32_t p = 0; p < k; p++)
-                {
-                    sum += (ta ? a[(size_t)p * n + i] : a[(size_t)i * k + p]) * col[p];
-                }
-                row[j] += sum;
+                out[(size_t)i * m + j] += cpu_dot(k, row, ta ? n : 1, b + (size_t)j * k);
             }
         }
-        else
+    }
+    else if (ta)
+    {
+        for (uint32_t p = 0; p < k; p++)
+        {
+            for (uint32_t i = 0; i < n; i++)
+            {
+                cpu_add_row(m, a[(size_t)p * n + i], b + (size_t)p * m, out + (size_t)i * m);
+            }
+        }
+    }
+    else
+    {
+        for (uint32_t i = 0; i < n; i++)
         {
             for (uint32_t p = 0; p < k; p++)
             {
-                float av = ta ? a[(size_t)p * n + i] : a[(size_t)i * k + p];
-                const float *brow = b + (size_t)p * m;
-                for (uint32_t j = 0; j < m; j++)
+                cpu_add_row(m, a[(size_t)i * k + p], b + (size_t)p * m, out + (size_t)i * m);
+            }
+        }
+    }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// IMAGES
+
+void cpu_unfold(uint32_t n, uint32_t rows, uint32_t cols, uint32_t ch, uint32_t size, const float *x, float *out)
+{
+    int64_t half = size / 2;
+    for (uint32_t i = 0; i < n; i++, x += (size_t)rows * cols * ch)
+    {
+        for (int64_t r = 0; r < rows; r++)
+        {
+            for (int64_t c = 0; c < cols; c++)
+            {
+                for (int64_t y = r - half; y <= r + half; y++)
                 {
-                    row[j] += av * brow[j];
+                    for (int64_t z = c - half; z <= c + half; z++, out += ch)
+                    {
+                        bool inside = y >= 0 && y < rows && z >= 0 && z < cols;
+                        for (uint32_t k = 0; k < ch; k++)
+                        {
+                            out[k] = inside ? x[(y * cols + z) * ch + k] : 0;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The same walk, adding each value back to the pixel it came from
+void cpu_unfold_backward_acc(uint32_t n, uint32_t rows, uint32_t cols, uint32_t ch, uint32_t size, const float *g, float *out)
+{
+    int64_t half = size / 2;
+    for (uint32_t i = 0; i < n; i++, out += (size_t)rows * cols * ch)
+    {
+        for (int64_t r = 0; r < rows; r++)
+        {
+            for (int64_t c = 0; c < cols; c++)
+            {
+                for (int64_t y = r - half; y <= r + half; y++)
+                {
+                    for (int64_t z = c - half; z <= c + half; z++, g += ch)
+                    {
+                        if (y < 0 || y >= rows || z < 0 || z >= cols)
+                        {
+                            continue;
+                        }
+                        for (uint32_t k = 0; k < ch; k++)
+                        {
+                            out[(y * cols + z) * ch + k] += g[k];
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The position, from the block's first value, of the largest value in a block
+static size_t cpu_block_max(uint32_t cols, uint32_t ch, uint32_t size, const float *block)
+{
+    size_t best = 0;
+    for (uint32_t y = 0; y < size; y++)
+    {
+        for (uint32_t z = 0; z < size; z++)
+        {
+            size_t at = ((size_t)y * cols + z) * ch;
+            best = block[at] > block[best] ? at : best;
+        }
+    }
+    return best;
+}
+
+void cpu_maxpool2d(uint32_t n, uint32_t rows, uint32_t cols, uint32_t ch, uint32_t size, const float *x, float *out)
+{
+    for (uint32_t i = 0; i < n; i++, x += (size_t)rows * cols * ch)
+    {
+        for (uint32_t r = 0; r < rows / size; r++)
+        {
+            for (uint32_t c = 0; c < cols / size; c++)
+            {
+                for (uint32_t k = 0; k < ch; k++)
+                {
+                    const float *block = x + ((size_t)r * cols + c) * size * ch + k;
+                    *out++ = block[cpu_block_max(cols, ch, size, block)];
+                }
+            }
+        }
+    }
+}
+
+void cpu_maxpool2d_backward_acc(uint32_t n, uint32_t rows, uint32_t cols, uint32_t ch, uint32_t size, const float *x, const float *g, float *out)
+{
+    for (uint32_t i = 0; i < n; i++, x += (size_t)rows * cols * ch, out += (size_t)rows * cols * ch)
+    {
+        for (uint32_t r = 0; r < rows / size; r++)
+        {
+            for (uint32_t c = 0; c < cols / size; c++)
+            {
+                for (uint32_t k = 0; k < ch; k++)
+                {
+                    size_t at = ((size_t)r * cols + c) * size * ch + k;
+                    out[at + cpu_block_max(cols, ch, size, x + at)] += *g++;
                 }
             }
         }

@@ -205,7 +205,7 @@ int main(int argc, char **argv)
     tensor_pool_destroy(params);
     tensor_pool_destroy(data);
 
-    // Fail if any of them doesn't clearly beat the plain network, so CI notices
+    // Fail if any of them doesn't clearly beat the plain network
     for (int n = 1; n < NETS; n++)
     {
         if (test_acc[n] < test_acc[0] + 0.03f)

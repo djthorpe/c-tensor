@@ -28,18 +28,18 @@ Test accuracy
   epoch 10              79.7%    79.8%    81.5%    80.9%
   epoch 20              81.2%    83.3%    84.1%    83.2%
   epoch 30              77.9%    82.3%    84.3%    83.2%
-  epoch 40              76.2%    81.8%    83.1%    82.7%
+  epoch 40              76.2%    81.7%    83.1%    82.7%
   epoch 50              76.1%    82.8%    83.9%    83.0%
   epoch 60              74.9%    81.9%    82.8%    83.7%
-  epoch 70              73.3%    83.6%    81.9%    84.2%
-  epoch 80              74.0%    83.3%    81.6%    83.8%
-  epoch 90              73.6%    83.5%    81.8%    83.4%
-  epoch 100             73.1%    82.3%    81.3%    82.8%
+  epoch 70              73.3%    83.5%    81.9%    84.2%
+  epoch 80              74.0%    83.4%    81.6%    83.8%
+  epoch 90              73.6%    83.5%    81.8%    83.5%
+  epoch 100             73.1%    82.3%    81.3%    82.9%
 
 At the end
   training accuracy    100.0%    76.1%    94.9%    75.7%
   mistakes learned     100.0%     8.0%    74.5%     8.5%
-  test accuracy         73.1%    82.3%    81.3%    82.8%
+  test accuracy         73.1%    82.3%    81.3%    82.9%
 ```
 
 - **plain** learns the real patterns first, and is at its best around epoch 20. Then it starts memorising. By the end it has learned all 200 mistakes, and is worse on new digits than it was after 5 epochs.

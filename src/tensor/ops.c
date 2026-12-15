@@ -166,6 +166,75 @@ tensor_t *tensor_matmul(tensor_pool_t *pool, tensor_t *a, tensor_t *b)
     return t;
 }
 
+tensor_t *tensor_unfold(tensor_pool_t *pool, tensor_t *x, uint32_t size)
+{
+    if (x == NULL)
+    {
+        return NULL;
+    }
+    if (x->ndims != 4 || size % 2 == 0 || size > UINT16_MAX)
+    {
+        debug("tensor_unfold: need an image [batch, rows, cols, channels] and an odd size\n");
+        return NULL;
+    }
+    uint64_t patches = (uint64_t)x->dims[0] * x->dims[1] * x->dims[2];
+    uint64_t values = (uint64_t)size * size * x->dims[3];
+    if (patches > UINT32_MAX || values > UINT32_MAX)
+    {
+        debug("tensor_unfold: too large\n");
+        return NULL;
+    }
+    tensor_t *t = tensor_result(pool, OP_UNFOLD, x, NULL, 2, (uint32_t[]){(uint32_t)patches, (uint32_t)values});
+    if (t != NULL)
+    {
+        t->size = size;
+        cpu_unfold(x->dims[0], x->dims[1], x->dims[2], x->dims[3], size, x->data, t->data);
+    }
+    return t;
+}
+
+// There's no OP_CONV2D: it's made from other operations, so backprop already
+// knows what to do. With one patch per row and one filter per column, a matrix
+// multiply works out every patch times every filter.
+tensor_t *tensor_conv2d(tensor_pool_t *pool, tensor_t *x, tensor_t *w)
+{
+    if (x == NULL || w == NULL)
+    {
+        return NULL;
+    }
+    if (x->ndims != 4 || w->ndims != 4 || w->dims[0] != w->dims[1] || w->dims[2] != x->dims[3])
+    {
+        debug("tensor_conv2d: need [batch, rows, cols, in] and [size, size, in, out]\n");
+        return NULL;
+    }
+    uint32_t size = w->dims[0], out = w->dims[3];
+    tensor_t *patches = tensor_unfold(pool, x, size);
+    tensor_t *filters = tensor_reshape(pool, w, (uint32_t[]){size * size * w->dims[2], out, 0});
+    tensor_t *y = tensor_matmul(pool, patches, filters);
+    return tensor_reshape(pool, y, (uint32_t[]){x->dims[0], x->dims[1], x->dims[2], out, 0});
+}
+
+tensor_t *tensor_maxpool2d(tensor_pool_t *pool, tensor_t *x, uint32_t size)
+{
+    if (x == NULL)
+    {
+        return NULL;
+    }
+    if (x->ndims != 4 || size == 0 || size > x->dims[1] || size > x->dims[2])
+    {
+        debug("tensor_maxpool2d: need an image [batch, rows, cols, channels] at least as big as size\n");
+        return NULL;
+    }
+    uint32_t dims[] = {x->dims[0], x->dims[1] / size, x->dims[2] / size, x->dims[3]};
+    tensor_t *t = tensor_result(pool, OP_MAXPOOL2D, x, NULL, 4, dims);
+    if (t != NULL)
+    {
+        t->size = size;
+        cpu_maxpool2d(x->dims[0], x->dims[1], x->dims[2], x->dims[3], size, x->data, t->data);
+    }
+    return t;
+}
+
 tensor_t *tensor_tanh(tensor_pool_t *pool, tensor_t *a)
 {
     return tensor_unary(pool, OP_TANH, a);
@@ -431,6 +500,18 @@ void tensor_op_backward(tensor_t *t)
         cpu_cross_entropy_backward_acc(rows, cols, a->data, b->idata, g[0] / rows, a->grad);
         break;
     }
+
+    case OP_UNFOLD:
+        // Each value of t is a copy of one pixel. Overlapping patches copy the
+        // same pixel several times, so its gradient is the sum of theirs.
+        cpu_unfold_backward_acc(a->dims[0], a->dims[1], a->dims[2], a->dims[3], t->size, g, a->grad);
+        break;
+
+    case OP_MAXPOOL2D:
+        // Only the largest value in each block affected the result, so it gets
+        // all of the gradient
+        cpu_maxpool2d_backward_acc(a->dims[0], a->dims[1], a->dims[2], a->dims[3], t->size, a->data, g, a->grad);
+        break;
 
     case OP_VIEW:
         // The view's grad is part of a's grad, so whatever used the view has
