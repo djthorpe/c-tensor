@@ -43,6 +43,13 @@ struct tensor_instance
     };
     float *grad;
 
+    // Optimiser state for a parameter, the same shape as the values: running
+    // averages of the gradient and of its square, and the number of steps
+    // taken. NULL until tensor_momentum (m only) or tensor_adam needs them.
+    float *m;
+    float *v;
+    uint32_t steps;
+
     // How the tensor was made, so backprop can run the operation in reverse
     tensor_op_t op;
     tensor_t *a;

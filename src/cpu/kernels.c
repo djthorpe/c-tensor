@@ -315,3 +315,34 @@ void cpu_argmax(uint32_t rows, uint32_t cols, const float *a, int32_t *out)
         out[i] = best;
     }
 }
+
+///////////////////////////////////////////////////////////////////////////////
+// OPTIMISERS
+
+void cpu_momentum(uint32_t n, float lr, float beta, const float *g, float *m, float *p)
+{
+    for (uint32_t i = 0; i < n; i++)
+    {
+        m[i] = beta * m[i] + (1.0f - beta) * g[i];
+        p[i] -= lr * m[i];
+    }
+}
+
+// The averages start at zero, so early on they're too small: after one step m
+// is only 0.1 * g. After t steps the weights given to the gradients so far add
+// up to 1 - beta^t rather than 1, so dividing by that puts it right. It matters
+// less and less as t grows.
+//
+// epsilon only prevents a division by zero, when a value has had no gradient.
+void cpu_adam(uint32_t n, float lr, float beta1, float beta2, uint32_t step, const float *g, float *m, float *v, float *p)
+{
+    const float epsilon = 1e-8f;
+    float mscale = (float)(1.0 / (1.0 - pow(beta1, step)));
+    float vscale = (float)(1.0 / (1.0 - pow(beta2, step)));
+    for (uint32_t i = 0; i < n; i++)
+    {
+        m[i] = beta1 * m[i] + (1.0f - beta1) * g[i];
+        v[i] = beta2 * v[i] + (1.0f - beta2) * g[i] * g[i];
+        p[i] -= lr * (m[i] * mscale) / (sqrtf(v[i] * vscale) + epsilon);
+    }
+}

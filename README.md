@@ -10,7 +10,7 @@ tensors, gradients and backpropagation.
   `cross_entropy` losses.
 - Reverse-mode autograd: each operation records its inputs; `tensor_backward`
   runs them in reverse with the chain rule.
-- Gradient descent with `tensor_sgd`.
+- Optimisers: gradient descent with `tensor_sgd`, `tensor_momentum` and `tensor_adam`.
 - A small layer API (`tensor/nn.h`) for building networks from linear and activation layers.
 
 ## Setup
@@ -57,11 +57,12 @@ ctest --test-dir build --output-on-failure
 ## Running
 
 ```bash
-make test   # build, and check every gradient against a numerical estimate
+make test   # build, and check the gradients and optimisers
 make xor    # train a two-layer network to compute XOR
 make xor_nn # the same, using the layer API
 make iris   # classify real flowers by species, with cross-entropy
 make mnist  # recognise handwritten digits (downloads 11 MB the first time)
+make optimisers # compare SGD, momentum and Adam
 ```
 
 The [examples](examples/README.md) are meant to be read in order.
@@ -108,4 +109,5 @@ For additional notes, check each example's README file, which are all indexed in
 - `src/cpu/kernels.c` — all the arithmetic, on plain float buffers. Another
   backend (a GPU) would supply its own versions of these.
 - `tests/gradcheck.c` — compares backprop with finite differences.
+- `tests/optim.c` — checks the optimisers against reference values.
 - `examples` — contains various example projects demonstrating the use of the library for different tasks.

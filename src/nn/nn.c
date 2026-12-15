@@ -55,6 +55,26 @@ static nn_layer_t *nn_add(nn_t *nn, nn_layer_type_t type)
     return layer;
 }
 
+// List every weight and bias, and return how many there are: none if the
+// network failed to build
+static size_t nn_params(nn_t *nn, tensor_t *params[2 * NN_MAX_LAYERS])
+{
+    size_t n = 0;
+    if (nn == NULL || nn->failed)
+    {
+        return 0;
+    }
+    for (uint32_t i = 0; i < nn->nlayers; i++)
+    {
+        if (nn->layers[i].type == NN_LINEAR)
+        {
+            params[n++] = nn->layers[i].w;
+            params[n++] = nn->layers[i].b;
+        }
+    }
+    return n;
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // PUBLIC METHODS
 
@@ -138,19 +158,22 @@ tensor_t *nn_forward(tensor_pool_t *pool, nn_t *nn, tensor_t *x)
 
 void nn_sgd(nn_t *nn, float lr)
 {
-    if (nn == NULL || nn->failed)
-    {
-        return;
-    }
-    for (uint32_t i = 0; i < nn->nlayers; i++)
-    {
-        nn_layer_t *layer = &nn->layers[i];
-        if (layer->type == NN_LINEAR)
-        {
-            tensor_t *params[] = {layer->w, layer->b};
-            tensor_sgd(params, 2, lr);
-        }
-    }
+    tensor_t *params[2 * NN_MAX_LAYERS];
+    tensor_sgd(params, nn_params(nn, params), lr);
+}
+
+bool nn_momentum(nn_t *nn, float lr, float beta)
+{
+    tensor_t *params[2 * NN_MAX_LAYERS];
+    size_t nparams = nn_params(nn, params);
+    return nparams > 0 && tensor_momentum(params, nparams, lr, beta);
+}
+
+bool nn_adam(nn_t *nn, float lr)
+{
+    tensor_t *params[2 * NN_MAX_LAYERS];
+    size_t nparams = nn_params(nn, params);
+    return nparams > 0 && tensor_adam(params, nparams, lr);
 }
 
 void nn_print(nn_t *nn)

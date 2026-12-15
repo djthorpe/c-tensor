@@ -6,77 +6,18 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <time.h>
 #include <tensor/tensor.h>
 #include <tensor/nn.h>
 #include "mnist.h"
 
-#define PIXELS (MNIST_SIZE * MNIST_SIZE)
 #define HIDDEN 128
 #define EPOCHS 5
 #define BATCH 64
-#define TEST_BATCH 500
 #define LEARNING_RATE 0.1f
 
 // How many wrong answers to draw at the end
 #define SHOW 3
-
-// Swap two blocks of memory of up to one image
-static void swap(void *a, void *b, size_t size)
-{
-    float tmp[PIXELS];
-    memcpy(tmp, a, size);
-    memcpy(a, b, size);
-    memcpy(b, tmp, size);
-}
-
-// Put the images in a random order, keeping each with its label: swap each
-// one with a random one at or before it
-static void shuffle(mnist_t *set, tensor_math_rand_generator_t *rng)
-{
-    float *x = tensor_data(set->images);
-    int32_t *y = tensor_data_int32(set->labels);
-    for (uint32_t i = set->count - 1; i > 0; i--)
-    {
-        uint32_t j = (uint32_t)(tensor_math_rand_uint64(rng) % (i + 1));
-        if (i != j)
-        {
-            swap(x + (size_t)i * PIXELS, x + (size_t)j * PIXELS, PIXELS * sizeof(float));
-            swap(y + i, y + j, sizeof(int32_t));
-        }
-    }
-}
-
-// Run the network on n images from start. Both the slice and the reshape are
-// views, so no pixels are copied.
-static tensor_t *forward(tensor_pool_t *pool, nn_t *net, mnist_t *set, uint32_t start, uint32_t n)
-{
-    tensor_t *images = tensor_slice(pool, set->images, start, n);          // [n,28,28]
-    tensor_t *x = tensor_reshape(pool, images, (uint32_t[]){n, PIXELS, 0}); // [n,784]
-    return nn_forward(pool, net, x);
-}
-
-// Fraction of images whose highest logit is the right digit
-static float accuracy(tensor_pool_t *pool, nn_t *net, mnist_t *set)
-{
-    uint32_t right = 0;
-    for (uint32_t i = 0; i < set->count; i += TEST_BATCH)
-    {
-        uint32_t n = set->count - i < TEST_BATCH ? set->count - i : TEST_BATCH;
-        tensor_pool_zero(pool);
-        tensor_t *predicted = tensor_argmax(pool, forward(pool, net, set, i, n));
-        if (predicted == NULL)
-        {
-            return 0;
-        }
-        for (uint32_t j = 0; j < n; j++)
-        {
-            right += tensor_data_int32(predicted)[j] == tensor_data_int32(set->labels)[i + j];
-        }
-    }
-    return (float)right / set->count;
-}
 
 // Draw an image with characters. They're about twice as tall as they are
 // wide, so each stands for two pixels, one above the other.
@@ -99,7 +40,7 @@ static void draw(const float *pixels)
 static void show(tensor_pool_t *pool, nn_t *net, mnist_t *set, uint32_t i)
 {
     tensor_pool_zero(pool);
-    tensor_t *logits = forward(pool, net, set, i, 1);
+    tensor_t *logits = nn_forward(pool, net, mnist_batch(pool, set, i, 1));
     tensor_t *probs = tensor_softmax(pool, logits);
     tensor_t *predicted = tensor_argmax(pool, logits);
     if (probs == NULL || predicted == NULL)
@@ -113,7 +54,7 @@ static void show(tensor_pool_t *pool, nn_t *net, mnist_t *set, uint32_t i)
         printf(", and gives %d %.1f%%", label, 100 * tensor_data(probs)[label]);
     }
     printf("\n");
-    draw(tensor_data(set->images) + (size_t)i * PIXELS);
+    draw(tensor_data(set->images) + (size_t)i * MNIST_PIXELS);
 }
 
 int main(int argc, char **argv)
@@ -144,7 +85,7 @@ int main(int argc, char **argv)
 
     // 784 pixels -> 128 hidden units -> 10 digit scores
     nn_t *net = nn_create(params, rng);
-    nn_linear(net, PIXELS, HIDDEN);
+    nn_linear(net, MNIST_PIXELS, HIDDEN);
     nn_relu(net);
     nn_linear(net, HIDDEN, MNIST_DIGITS);
     printf("Network:\n");
@@ -155,7 +96,7 @@ int main(int argc, char **argv)
     for (int epoch = 1; epoch <= EPOCHS; epoch++)
     {
         clock_t start = clock();
-        shuffle(&train, rng);
+        mnist_shuffle(&train, rng);
 
         // The images left over after the last whole batch are skipped. The
         // next shuffle gives them another chance.
@@ -164,7 +105,7 @@ int main(int argc, char **argv)
         for (uint32_t i = 0; i < steps; i++)
         {
             tensor_pool_zero(step);
-            tensor_t *logits = forward(step, net, &train, i * BATCH, BATCH);
+            tensor_t *logits = nn_forward(step, net, mnist_batch(step, &train, i * BATCH, BATCH));
             tensor_t *labels = tensor_slice(step, train.labels, i * BATCH, BATCH);
             tensor_t *loss = tensor_cross_entropy(step, logits, labels);
             if (!tensor_backward(loss))
@@ -177,7 +118,7 @@ int main(int argc, char **argv)
         }
         double seconds = (double)(clock() - start) / CLOCKS_PER_SEC;
 
-        test_acc = accuracy(step, net, &test);
+        test_acc = mnist_accuracy(step, net, &test);
         printf("epoch %d  loss %.4f  test %5.2f%%  (%u steps, %.1fs)\n", epoch, total / steps, 100 * test_acc, steps, seconds);
         fflush(stdout);
     }
@@ -187,7 +128,7 @@ int main(int argc, char **argv)
     for (uint32_t i = 0, shown = 0; i < test.count && shown < SHOW; i++)
     {
         tensor_pool_zero(step);
-        tensor_t *predicted = tensor_argmax(step, forward(step, net, &test, i, 1));
+        tensor_t *predicted = tensor_argmax(step, nn_forward(step, net, mnist_batch(step, &test, i, 1)));
         if (predicted != NULL && tensor_data_int32(predicted)[0] != tensor_data_int32(test.labels)[i])
         {
             show(step, net, &test, i);

@@ -42,6 +42,9 @@ enable_testing()
 add_executable(gradcheck tests/gradcheck.c)
 target_link_libraries(gradcheck tensor)
 add_test(NAME gradcheck COMMAND gradcheck)
+add_executable(optim tests/optim.c)
+target_link_libraries(optim tensor)
+add_test(NAME optim COMMAND optim)
 
 # Examples
 add_executable(xor examples/xor/main.c)
@@ -55,3 +58,6 @@ target_link_libraries(iris tensor)
 
 add_executable(mnist examples/mnist/main.c examples/mnist/mnist.c)
 target_link_libraries(mnist tensor)
+
+add_executable(optimisers examples/optimisers/main.c examples/mnist/mnist.c)
+target_link_libraries(optimisers tensor)
