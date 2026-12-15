@@ -139,6 +139,12 @@ static tensor_t *fn_maxpool2d(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
     return tensor_sum(pool, tensor_mul(pool, tensor_maxpool2d(pool, p[0], 2), c[0]));
 }
 
+// Row 1 is looked up twice, and row 3 never
+static tensor_t *fn_gather(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_gather(pool, p[0], c[1]), c[0]));
+}
+
 // A two-layer network with a mean squared error loss
 static tensor_t *fn_mlp(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
 {
@@ -219,6 +225,7 @@ int main(void)
         {"slice", {param(3, 4)}, {constant(2, 4)}, fn_slice},
         {"reshape", {param(3, 4)}, {constant(2, 6)}, fn_reshape},
         {"dropout", {param(3, 4)}, {constant(3, 4)}, fn_dropout},
+        {"gather", {param(4, 2)}, {constant(4, 2), tensor_create_int32(fixed, (uint32_t[]){4, 0}, (int32_t[]){1, 0, 2, 1})}, fn_gather},
         {"unfold", {tensor_param(fixed, image(2, 4, 3, 2))}, {constant(24, 18)}, fn_unfold},
         {"conv2d", {tensor_param(fixed, image(2, 4, 5, 2)), tensor_param(fixed, image(3, 3, 2, 3))}, {image(2, 4, 5, 3)}, fn_conv2d},
         {"maxpool2d", {tensor_param(fixed, image(2, 4, 5, 2))}, {image(2, 2, 2, 2)}, fn_maxpool2d},

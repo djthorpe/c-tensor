@@ -170,6 +170,25 @@ void cpu_matmul(uint32_t n, uint32_t k, uint32_t m,
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+// LOOKUP
+
+void cpu_gather(uint32_t n, uint32_t cols, const float *a, const int32_t *index, float *out)
+{
+    for (uint32_t i = 0; i < n; i++)
+    {
+        memcpy(out + (size_t)i * cols, a + (size_t)index[i] * cols, cols * sizeof(float));
+    }
+}
+
+void cpu_gather_backward_acc(uint32_t n, uint32_t cols, const int32_t *index, const float *g, float *out)
+{
+    for (uint32_t i = 0; i < n; i++)
+    {
+        cpu_axpy_acc(cols, 1.0f, g + (size_t)i * cols, out + (size_t)index[i] * cols);
+    }
+}
+
+///////////////////////////////////////////////////////////////////////////////
 // IMAGES
 
 void cpu_unfold(uint32_t n, uint32_t rows, uint32_t cols, uint32_t ch, uint32_t size, const float *x, float *out)

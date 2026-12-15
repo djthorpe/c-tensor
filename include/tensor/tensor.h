@@ -128,6 +128,12 @@ tensor_t *tensor_mul(tensor_pool_t *pool, tensor_t *a, tensor_t *b);
 // Matrix multiply: a is [n,k], b is [k,m], the result is [n,m]
 tensor_t *tensor_matmul(tensor_pool_t *pool, tensor_t *a, tensor_t *b);
 
+// Look up rows of a matrix: for each int32 index in b, copy that row of a
+// [rows, cols]. The result has the shape of b, with cols added at the end:
+// looking up [32,3] indices in a [27,16] matrix gives [32,3,16]. Used to turn
+// characters or words, as numbers, into rows of a matrix which can be trained.
+tensor_t *tensor_gather(tensor_pool_t *pool, tensor_t *a, tensor_t *b);
+
 // Images are [batch, rows, cols, channels]: a batch of 28x28 greyscale images is
 // [batch,28,28,1]. A channel is one value per pixel, such as its brightness, or
 // how strongly a filter responded there.
@@ -181,6 +187,13 @@ tensor_t *tensor_cross_entropy(tensor_pool_t *pool, tensor_t *logits, tensor_t *
 // The index of the largest value in each row: [batch, classes] in, int32
 // [batch] out. The predicted class. No gradient.
 tensor_t *tensor_argmax(tensor_pool_t *pool, tensor_t *a);
+
+// Pick an index from each row at random, where the softmax of the row gives the
+// probability of each: [batch, classes] logits in, int32 [batch] out. The
+// logits are divided by temperature first. 1 uses the probabilities as they
+// are, lower makes the likely ones likelier still, and higher evens them out.
+// 0 always picks the largest, as tensor_argmax. No gradient.
+tensor_t *tensor_sample(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, tensor_t *logits, float temperature);
 
 ///////////////////////////////////////////////////////////////////////////////
 // TRAINING

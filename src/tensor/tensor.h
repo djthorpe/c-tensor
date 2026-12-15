@@ -20,6 +20,7 @@ typedef enum
     OP_CROSS_ENTROPY,
     OP_UNFOLD,
     OP_MAXPOOL2D,
+    OP_GATHER,
 } tensor_op_t;
 
 struct tensor_instance

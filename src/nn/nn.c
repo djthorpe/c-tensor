@@ -17,6 +17,7 @@ typedef enum
     NN_CONV2D,
     NN_MAXPOOL2D,
     NN_FLATTEN,
+    NN_EMBEDDING,
     NN_LAYER_TYPES,
 } nn_layer_type_t;
 
@@ -31,16 +32,18 @@ static const char *nn_layer_names[NN_LAYER_TYPES] = {
     [NN_CONV2D] = "conv2d",
     [NN_MAXPOOL2D] = "maxpool2d",
     [NN_FLATTEN] = "flatten",
+    [NN_EMBEDDING] = "embedding",
 };
 
 typedef struct
 {
     nn_layer_type_t type;
-    tensor_t *w; // NN_LINEAR and NN_CONV2D
-    tensor_t *b;
+    tensor_t *w; // NN_LINEAR, NN_CONV2D and NN_EMBEDDING
+    tensor_t *b; // NN_LINEAR and NN_CONV2D
     float p;          // NN_DROPOUT only
     uint32_t size;    // NN_MAXPOOL2D only
     uint32_t dims[3]; // NN_IMAGE only: rows, cols, channels
+    uint32_t length;  // NN_EMBEDDING only
 } nn_layer_t;
 
 struct nn_instance
@@ -140,7 +143,10 @@ static size_t nn_params(nn_t *nn, tensor_t *params[2 * NN_MAX_LAYERS])
         if (nn->layers[i].w != NULL)
         {
             params[n++] = nn->layers[i].w;
-            params[n++] = nn->layers[i].b;
+            if (nn->layers[i].b != NULL)
+            {
+                params[n++] = nn->layers[i].b;
+            }
         }
     }
     return n;
@@ -203,6 +209,29 @@ void nn_linear(nn_t *nn, uint32_t in, uint32_t out)
         return;
     }
     nn->width = out;
+}
+
+void nn_embedding(nn_t *nn, uint32_t count, uint32_t size, uint32_t length)
+{
+    if (nn != NULL && (nn->nlayers != 0 || count == 0 || size == 0 || length == 0 || (uint64_t)size * length > UINT32_MAX))
+    {
+        nn_fail(nn, "nn_embedding must be the first layer, and every size at least 1");
+        return;
+    }
+    nn_layer_t *layer = nn_add(nn, NN_EMBEDDING);
+    if (layer == NULL)
+    {
+        return;
+    }
+    // Only one row is used at a time, so there's no sum to keep small
+    layer->w = nn_param(nn, "weight", (uint32_t[]){count, size, 0}, 1.0f);
+    layer->length = length;
+    if (layer->w == NULL)
+    {
+        nn->failed = true;
+        return;
+    }
+    nn->width = size * length;
 }
 
 void nn_image(nn_t *nn, uint32_t rows, uint32_t cols, uint32_t channels)
@@ -344,6 +373,14 @@ static tensor_t *nn_run(tensor_pool_t *pool, nn_t *nn, tensor_t *x, bool trainin
             }
             x = tensor_reshape(pool, x, (uint32_t[]){tensor_dim(x, 0), layer->dims[0], layer->dims[1], layer->dims[2], 0});
             break;
+        case NN_EMBEDDING:
+            if (tensor_ndims(x) != 2 || tensor_dim(x, 1) != layer->length)
+            {
+                fprintf(stderr, "nn: the input to an embedding must be [batch, %u]\n", layer->length);
+                return NULL;
+            }
+            x = tensor_reshape(pool, tensor_gather(pool, layer->w, x), (uint32_t[]){tensor_dim(x, 0), layer->length * tensor_dim(layer->w, 1), 0});
+            break;
         case NN_CONV2D:
             x = tensor_add(pool, tensor_conv2d(pool, x, layer->w), layer->b);
             break;
@@ -405,6 +442,11 @@ void nn_weight_decay(nn_t *nn, float lr, float decay)
     }
 }
 
+tensor_t *nn_weight(nn_t *nn, uint32_t layer)
+{
+    return nn != NULL && layer < nn->nlayers ? nn->layers[layer].w : NULL;
+}
+
 void nn_print(nn_t *nn)
 {
     if (nn == NULL)
@@ -451,6 +493,15 @@ void nn_print(nn_t *nn)
             printf("  conv2d   %u -> %u, %ux%u\n", tensor_dim(layer->w, 2), tensor_dim(layer->w, 3), tensor_dim(layer->w, 0), tensor_dim(layer->w, 1));
             nparams += tensor_nelems(layer->w) + tensor_nelems(layer->b);
             break;
+        case NN_EMBEDDING:
+            if (layer->w == NULL)
+            {
+                printf("  embed    (out of memory)\n");
+                break;
+            }
+            printf("  embed    %u of %u, x %u\n", tensor_dim(layer->w, 0), tensor_dim(layer->w, 1), layer->length);
+            nparams += tensor_nelems(layer->w);
+            break;
         case NN_MAXPOOL2D:
             printf("  maxpool  %ux%u\n", layer->size, layer->size);
             break;
@@ -494,8 +545,15 @@ bool nn_save(nn_t *nn, const char *path)
         ok = tensor_gguf_set_string(file, nn_name(name, NN_PREFIX, i, "type"), nn_layer_names[layer->type]);
         if (layer->w != NULL)
         {
-            ok = ok && tensor_gguf_add(file, nn_name(name, "", i, "weight"), layer->w) &&
-                 tensor_gguf_add(file, nn_name(name, "", i, "bias"), layer->b);
+            ok = ok && tensor_gguf_add(file, nn_name(name, "", i, "weight"), layer->w);
+        }
+        if (layer->b != NULL)
+        {
+            ok = ok && tensor_gguf_add(file, nn_name(name, "", i, "bias"), layer->b);
+        }
+        if (layer->type == NN_EMBEDDING)
+        {
+            ok = ok && tensor_gguf_set_uint32(file, nn_name(name, NN_PREFIX, i, "length"), layer->length);
         }
         if (layer->type == NN_DROPOUT)
         {
@@ -553,7 +611,7 @@ static void nn_load_layer(nn_t *nn)
     }
 
     tensor_t *w = tensor_gguf_get(nn->file, nn_name(name, "", nn->nlayers, "weight"));
-    uint8_t ndims = found == NN_LINEAR ? 2 : found == NN_CONV2D ? 4 : 0;
+    uint8_t ndims = found == NN_LINEAR || found == NN_EMBEDDING ? 2 : found == NN_CONV2D ? 4 : 0;
     if (ndims > 0 && (w == NULL || tensor_ndims(w) != ndims))
     {
         fprintf(stderr, "nn: %s is missing, or has the wrong shape\n", name);
@@ -601,6 +659,9 @@ static void nn_load_layer(nn_t *nn)
         break;
     case NN_FLATTEN:
         nn_flatten(nn);
+        break;
+    case NN_EMBEDDING:
+        nn_embedding(nn, tensor_dim(w, 0), tensor_dim(w, 1), nn_get_uint32(nn, "length"));
         break;
     case NN_LAYER_TYPES:
         break;

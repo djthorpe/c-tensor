@@ -104,3 +104,16 @@ One program trains a network and saves it. Another loads it and recognises digit
 - saving and loading a whole network with `nn_save` and `nn_load`
 - what's in a GGUF file, the format llama.cpp uses
 - using a network without any training code
+
+## 9. [names](names/README.md): making up names, a character at a time
+
+```bash
+make names
+```
+
+Learns from 7,200 real names, then makes up new ones. It's the first step towards a language model. It shows:
+
+- predicting the next character, and feeding it back in
+- embeddings: a row of trainable numbers for each character
+- sampling from the probabilities, with a temperature
+- a loss which can't reach zero, and what to compare it with

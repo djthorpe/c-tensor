@@ -45,6 +45,16 @@ nn_t *nn_create(tensor_pool_t *pool, tensor_math_rand_generator_t *rng);
 void nn_linear(nn_t *nn, uint32_t in, uint32_t out);
 
 /**
+ * Look up each number in the input in a table of count rows, each of size
+ * values, which are trained along with the rest of the network. Goes first.
+ *
+ * The input is int32 [batch, length], each from 0 to count - 1. The rows for
+ * one example are joined end to end, so the output is [batch, length * size].
+ * See tensor_gather.
+ */
+void nn_embedding(nn_t *nn, uint32_t count, uint32_t size, uint32_t length);
+
+/**
  * Treat each row of the input as an image, [batch, rows, cols, channels]. Goes
  * first, before any image layers.
  */
@@ -120,6 +130,12 @@ bool nn_adam(nn_t *nn, float lr);
  * each only shifts one output, so they do little to help a network memorise.
  */
 void nn_weight_decay(nn_t *nn, float lr, float decay);
+
+/**
+ * Return the weights of a layer, counting from zero in the order they were
+ * added, or NULL if it has none
+ */
+tensor_t *nn_weight(nn_t *nn, uint32_t layer);
 
 /**
  * Save a network to a GGUF file: its layers as metadata, and its weights and
