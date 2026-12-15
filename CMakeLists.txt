@@ -48,6 +48,9 @@ add_test(NAME optim COMMAND optim)
 add_executable(regularise tests/regularise.c)
 target_link_libraries(regularise tensor)
 add_test(NAME regularise COMMAND regularise)
+add_executable(images tests/images.c)
+target_link_libraries(images tensor)
+add_test(NAME images COMMAND images)
 
 # Examples
 add_executable(xor examples/xor/main.c)
@@ -67,3 +70,6 @@ target_link_libraries(optimisers tensor)
 
 add_executable(overfitting examples/overfitting/main.c examples/mnist/mnist.c)
 target_link_libraries(overfitting tensor)
+
+add_executable(conv examples/conv/main.c examples/mnist/mnist.c)
+target_link_libraries(conv tensor)

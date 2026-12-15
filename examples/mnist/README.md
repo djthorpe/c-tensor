@@ -21,10 +21,10 @@ Training:
 
 ```bash
 epoch 1  loss 0.4008  test 93.42%  (937 steps, 1.1s)
-epoch 2  loss 0.2105  test 95.01%  (937 steps, 1.1s)
-epoch 3  loss 0.1579  test 95.64%  (937 steps, 1.1s)
-epoch 4  loss 0.1283  test 96.36%  (937 steps, 1.1s)
-epoch 5  loss 0.1080  test 97.09%  (937 steps, 1.1s)
+epoch 2  loss 0.2105  test 95.02%  (937 steps, 1.1s)
+epoch 3  loss 0.1580  test 95.62%  (937 steps, 1.1s)
+epoch 4  loss 0.1283  test 96.37%  (937 steps, 1.1s)
+epoch 5  loss 0.1081  test 97.07%  (937 steps, 1.1s)
 ```
 
 Times are from an Apple M4 Max. The program exits with a failure if test accuracy is below 96%.
@@ -90,7 +90,7 @@ Test image 0 is a 7. The network says 7 (99.9%)
             :@@@.             
             .::               
 
-Test image 8 is a 5. The network says 6 (82.0%), and gives 5 14.6%
+Test image 8 is a 5. The network says 6 (81.7%), and gives 5 14.9%
                               
                               
                  .::+++:#++   
@@ -106,7 +106,7 @@ Test image 8 is a 5. The network says 6 (82.0%), and gives 5 14.6%
                               
                               
 
-Test image 247 is a 4. The network says 2 (84.0%), and gives 4 0.4%
+Test image 247 is a 4. The network says 2 (83.5%), and gives 4 0.5%
                               
                   ##          
                  .@#          
@@ -122,7 +122,7 @@ Test image 247 is a 4. The network says 2 (84.0%), and gives 4 0.4%
                               
                               
 
-Test image 259 is a 6. The network says 0 (94.9%), and gives 6 5.0%
+Test image 259 is a 6. The network says 0 (94.8%), and gives 6 5.0%
                               
               :+.             
             #@@:              
@@ -138,10 +138,10 @@ Test image 259 is a 6. The network says 0 (94.9%), and gives 6 5.0%
                               
                               
 
-Test accuracy: 97.09%
+Test accuracy: 97.07%
 ```
 
-Some of these are hard for a person too. But the network also has a real weakness: it sees 784 separate numbers, with no idea which pixels are neighbours. A digit moved a few pixels to the side looks completely different to it. Convolution ([#7](https://github.com/djthorpe/c-tensor/issues/7)) deals with that.
+Some of these are hard for a person too. But the network also has a real weakness: it sees 784 separate numbers, with no idea which pixels are neighbours. A digit moved a few pixels to the side looks completely different to it. The [conv](../conv/README.md) example deals with that.
 
 ## The data
 

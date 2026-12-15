@@ -6,13 +6,13 @@ tensors, gradients and backpropagation.
 - float32 tensors, up to 4 dimensions, allocated from memory pools; int32 tensors for labels.
 - Views, which share values without copying them: `slice` and `reshape`.
 - Operations: `add`, `sub`, `mul` (with broadcasting), `matmul`, `tanh`,
-  `sigmoid`, `relu`, `softmax`, `sum`, `mean`, `argmax`, and `mse` and
+  `sigmoid`, `relu`, `softmax`, `sum`, `mean`, `argmax`, `conv2d`, `maxpool2d`, and `mse` and
   `cross_entropy` losses.
 - Reverse-mode autograd: each operation records its inputs; `tensor_backward`
   runs them in reverse with the chain rule.
 - Optimisers: gradient descent with `tensor_sgd`, `tensor_momentum` and `tensor_adam`.
 - Against overfitting: `tensor_weight_decay` and `tensor_dropout`.
-- A small layer API (`tensor/nn.h`) for building networks from linear and activation layers.
+- A small layer API (`tensor/nn.h`) for building networks from linear, convolution and activation layers.
 
 ## Setup
 
@@ -65,6 +65,7 @@ make iris   # classify real flowers by species, with cross-entropy
 make mnist  # recognise handwritten digits (downloads 11 MB the first time)
 make optimisers  # compare SGD, momentum and Adam
 make overfitting # hold back overfitting with weight decay and dropout
+make conv        # recognise digits with a convolutional network (about a minute)
 ```
 
 The [examples](examples/README.md) are meant to be read in order.
@@ -113,4 +114,5 @@ For additional notes, check each example's README file, which are all indexed in
 - `tests/gradcheck.c` — compares backprop with finite differences.
 - `tests/optim.c` — checks the optimisers against reference values.
 - `tests/regularise.c` — checks dropout and weight decay.
+- `tests/images.c` — checks convolution and max pooling against values worked out by hand.
 - `examples` — contains various example projects demonstrating the use of the library for different tasks.

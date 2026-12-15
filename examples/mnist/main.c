@@ -141,6 +141,6 @@ int main(int argc, char **argv)
     tensor_pool_destroy(params);
     tensor_pool_destroy(data);
 
-    // Fail if the network learned badly, so CI notices
+    // Fail if the network learned badly
     return test_acc >= 0.96f ? EXIT_SUCCESS : EXIT_FAILURE;
 }

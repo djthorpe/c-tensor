@@ -77,7 +77,7 @@ The learning rates here were the best of several tried for each optimiser. That 
 | | Learning rate | Test accuracy |
 | --- | --- | --- |
 | SGD | 0.01 | 91.98% |
-| SGD | 0.1 (used in that example) | 97.09% |
+| SGD | 0.1 (used in that example) | 97.07% |
 | SGD | **0.5** | 97.81% |
 | SGD | 2 | 23.62% (fails to learn) |
 | Momentum | **0.5** | 97.52% |

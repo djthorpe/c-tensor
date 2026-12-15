@@ -44,6 +44,29 @@ nn_t *nn_create(tensor_pool_t *pool, tensor_math_rand_generator_t *rng);
 void nn_linear(nn_t *nn, uint32_t in, uint32_t out);
 
 /**
+ * Treat each row of the input as an image, [batch, rows, cols, channels]. Goes
+ * first, before any image layers.
+ */
+void nn_image(nn_t *nn, uint32_t rows, uint32_t cols, uint32_t channels);
+
+/**
+ * Add a convolution layer: out filters, each size x size pixels and covering
+ * all the in channels, plus a bias for each filter. The image stays the same
+ * size. See tensor_conv2d.
+ */
+void nn_conv2d(nn_t *nn, uint32_t in, uint32_t out, uint32_t size);
+
+/**
+ * Shrink the image to the largest value in each size x size block
+ */
+void nn_maxpool2d(nn_t *nn, uint32_t size);
+
+/**
+ * Turn each image back into a row, ready for nn_linear
+ */
+void nn_flatten(nn_t *nn);
+
+/**
  * Add an activation layer, applied to each element
  */
 void nn_tanh(nn_t *nn);

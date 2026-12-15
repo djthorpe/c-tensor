@@ -128,6 +128,27 @@ tensor_t *tensor_mul(tensor_pool_t *pool, tensor_t *a, tensor_t *b);
 // Matrix multiply: a is [n,k], b is [k,m], the result is [n,m]
 tensor_t *tensor_matmul(tensor_pool_t *pool, tensor_t *a, tensor_t *b);
 
+// Images are [batch, rows, cols, channels]: a batch of 28x28 greyscale images is
+// [batch,28,28,1]. A channel is one value per pixel, such as its brightness, or
+// how strongly a filter responded there.
+
+// Cut out the size x size patch around every position, each as one row of a
+// matrix: [batch * rows * cols, size * size * channels]. The image is treated
+// as having zeros beyond its edges, so there's a patch for every pixel. size
+// must be odd, so that each patch has a centre.
+tensor_t *tensor_unfold(tensor_pool_t *pool, tensor_t *x, uint32_t size);
+
+// Convolution: slide filters over an image. Each output value is the sum of a
+// patch times a filter, so the same small set of weights looks at every
+// position. x is [batch, rows, cols, in] and w is [size, size, in, out], which
+// is out filters. The result is [batch, rows, cols, out].
+tensor_t *tensor_conv2d(tensor_pool_t *pool, tensor_t *x, tensor_t *w);
+
+// Shrink an image by keeping only the largest value in each size x size block,
+// for each channel: [batch, rows / size, cols / size, channels]. Rows and
+// columns left over at the edges are ignored.
+tensor_t *tensor_maxpool2d(tensor_pool_t *pool, tensor_t *x, uint32_t size);
+
 // Activation functions, applied to each element
 tensor_t *tensor_tanh(tensor_pool_t *pool, tensor_t *a);
 tensor_t *tensor_sigmoid(tensor_pool_t *pool, tensor_t *a);

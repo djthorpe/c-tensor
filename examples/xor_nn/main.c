@@ -51,7 +51,7 @@ int main(void)
         }
     }
 
-    // Exit with failure if any answer is wrong, so CI notices
+    // Exit with failure if any answer is wrong
     int wrong = 0;
     printf("\n");
     for (int i = 0; i < 4; i++)

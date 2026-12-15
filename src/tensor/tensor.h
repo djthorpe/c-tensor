@@ -18,6 +18,8 @@ typedef enum
     OP_MSE,
     OP_SOFTMAX,
     OP_CROSS_ENTROPY,
+    OP_UNFOLD,
+    OP_MAXPOOL2D,
 } tensor_op_t;
 
 struct tensor_instance
@@ -54,6 +56,7 @@ struct tensor_instance
     tensor_op_t op;
     tensor_t *a;
     tensor_t *b;
+    uint32_t size; // OP_UNFOLD, OP_MAXPOOL2D
 
     // Used by tensor_backward to order the graph
     bool visited;

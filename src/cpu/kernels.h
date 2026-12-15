@@ -38,6 +38,14 @@ void cpu_matmul(uint32_t n, uint32_t k, uint32_t m,
                 const float *a, bool ta, const float *b, bool tb,
                 float *restrict out, bool acc);
 
+// Images [n, rows, cols, ch]. Unfold copies the size x size patch around every
+// pixel into a row of out, with zeros beyond the edges. Maxpool keeps the
+// largest value in each size x size block.
+void cpu_unfold(uint32_t n, uint32_t rows, uint32_t cols, uint32_t ch, uint32_t size, const float *x, float *out);
+void cpu_unfold_backward_acc(uint32_t n, uint32_t rows, uint32_t cols, uint32_t ch, uint32_t size, const float *g, float *out);
+void cpu_maxpool2d(uint32_t n, uint32_t rows, uint32_t cols, uint32_t ch, uint32_t size, const float *x, float *out);
+void cpu_maxpool2d_backward_acc(uint32_t n, uint32_t rows, uint32_t cols, uint32_t ch, uint32_t size, const float *x, const float *g, float *out);
+
 // Activations: out = f(a)
 void cpu_tanh(uint32_t n, const float *a, float *out);
 void cpu_sigmoid(uint32_t n, const float *a, float *out);

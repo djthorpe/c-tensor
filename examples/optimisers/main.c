@@ -159,7 +159,7 @@ int main(int argc, char **argv)
     tensor_pool_destroy(params);
     tensor_pool_destroy(data);
 
-    // Fail if any of them learned badly, so CI notices
+    // Fail if any of them learned badly
     for (int o = 0; o < OPTIMISERS; o++)
     {
         if (acc[o] < 0.9f)

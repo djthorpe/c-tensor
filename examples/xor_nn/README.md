@@ -32,4 +32,4 @@ make xor_nn
 - `nn_forward` builds the same graph as `xor` does by hand: a linear layer is `matmul` then `add`.
 - `tensor_mse` is one op, with one backward step, `2(y − target)/N`, rather than `sub`, `mul` and `mean`.
 - Weights start with standard deviation `1/√in` rather than 1, so the network's starting loss differs slightly.
-- The program exits with a failure if any answer is wrong, so CI checks that training works.
+- The program exits with a failure if any answer is wrong.
