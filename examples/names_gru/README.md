@@ -6,6 +6,10 @@ Makes up names once more, with a **gated recurrent unit** (GRU). It's a recurren
 make names_gru
 ```
 
+It takes about ten seconds.
+
+Networks:
+
 ```
   embed    27 of 16, x 1
   rnn      16 -> 128
@@ -16,12 +20,20 @@ make names_gru
   gru      16 -> 72
   linear   72 -> 27
   21627 parameters
+```
 
+Training:
+
+```
 Test loss         RNN     GRU
 epoch  1        2.163   2.194
 epoch  5        2.024   2.012
 epoch 10        1.971   1.964
+```
 
+Inference after training, at three [temperatures](../names/README.md#temperature):
+
+```
 Temperature 0.5, from the GRU:
   carli sanna arissa mariana jeana brenda carlee alegor
   52% of 1000 are in the list of real names
@@ -34,8 +46,6 @@ Temperature 1.5, from the GRU:
   isandan destine lusha kerynui zavieshan kaea dariya hay
   5% of 1000 are in the list of real names
 ```
-
-It takes about ten seconds.
 
 ## Gates
 

@@ -6,13 +6,23 @@ Makes up names again, from the same data as [names](../names/README.md), but wit
 make names_rnn
 ```
 
+Network:
+
 ```
 7200 training names, 800 test names, 22475 parameters
+```
 
+Training:
+
+```
 epoch  1  train loss 2.329  test loss 2.163
 epoch  5  train loss 1.978  test loss 2.024
 epoch 10  train loss 1.870  test loss 1.971
+```
 
+Inference after training, at three [temperatures](../names/README.md#temperature):
+
+```
 Temperature 0.5:
   laran charlee arnell dessalia burgie karita maryanne jaymea
   55% of 1000 are in the list of real names
