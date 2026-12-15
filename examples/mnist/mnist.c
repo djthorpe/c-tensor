@@ -31,12 +31,16 @@ static uint8_t *idx_read(const char *dir, const char *file, uint8_t ndims, uint3
     size_t nelems = 1;
     for (uint8_t i = 0; ok && i < ndims; i++)
     {
-        ok = fread(size, 1, 4, f) == 4;
+        if (fread(size, 1, 4, f) != 4)
+        {
+            ok = false;
+            break;
+        }
         uint32_t dim = (uint32_t)size[0] << 24 | (uint32_t)size[1] << 16 | (uint32_t)size[2] << 8 | size[3];
         if (i == 0)
         {
             dims[0] = dim;
-            ok = ok && dim > 0 && dim <= 1000000;
+            ok = dim > 0 && dim <= 1000000;
         }
         ok = ok && dim == dims[i];
         nelems *= dim;
@@ -93,9 +97,14 @@ bool mnist_load(tensor_pool_t *pool, const char *dir, const char *name, mnist_t 
             x[i] = pixels[i] / 255.0f;
         }
         int32_t *y = tensor_data_int32(set->labels);
-        for (uint32_t i = 0; i < set->count; i++)
+        for (uint32_t i = 0; ok && i < set->count; i++)
         {
             y[i] = digits[i];
+            if (digits[i] >= MNIST_DIGITS)
+            {
+                fprintf(stderr, "%s: label %u is %u, not a digit\n", name, i, digits[i]);
+                ok = false;
+            }
         }
     }
     free(pixels);
