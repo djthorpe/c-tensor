@@ -103,6 +103,40 @@ static void test_round_trip(tensor_pool_t *pool)
     check("can't write to a missing directory", !tensor_gguf_write(g, "no/such/directory.gguf"));
 }
 
+static void test_alignment(tensor_pool_t *pool)
+{
+    tensor_gguf_t *g = tensor_gguf_create(pool);
+    tensor_gguf_set_uint32(g, "general.alignment", 64);
+    tensor_gguf_add(g, "a", tensor_scalar(pool, 1));
+    tensor_gguf_add(g, "b", tensor_scalar(pool, 2));
+    bool ok = tensor_gguf_write(g, PATH);
+    g = tensor_gguf_read(pool, PATH);
+    check("another alignment", ok && g && tensor_item(tensor_gguf_get(g, "a")) == 1 && tensor_item(tensor_gguf_get(g, "b")) == 2);
+
+    g = tensor_gguf_create(pool);
+    tensor_gguf_set_uint32(g, "general.alignment", 12);
+    check("a bad alignment isn't written", !tensor_gguf_write(g, PATH));
+}
+
+// Writing must not touch a file which has the name it would use temporarily
+static void test_temporary(tensor_pool_t *pool)
+{
+    FILE *f = fopen(PATH ".0.tmp", "wb");
+    bool ok = f != NULL && fputs("mine", f) >= 0 && fclose(f) == 0;
+    tensor_gguf_t *g = tensor_gguf_create(pool);
+    ok = ok && tensor_gguf_write(g, PATH) && tensor_gguf_read(pool, PATH) != NULL;
+    char text[8] = {0};
+    f = fopen(PATH ".0.tmp", "rb");
+    ok = ok && f != NULL && fread(text, 1, 7, f) == 4 && strcmp(text, "mine") == 0;
+    if (f != NULL)
+    {
+        fclose(f);
+    }
+    remove(PATH ".0.tmp");
+    f = fopen(PATH ".1.tmp", "rb");
+    check("temporary files", ok && f == NULL);
+}
+
 static nn_t *build(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
 {
     nn_t *net = nn_create(pool, rng);
@@ -182,6 +216,8 @@ int main(void)
     tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(pool, 1);
     test_bytes(pool);
     test_round_trip(pool);
+    test_alignment(pool);
+    test_temporary(pool);
     test_network(pool, rng);
     test_damage(pool, scratch);
     remove(PATH);

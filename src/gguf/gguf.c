@@ -42,6 +42,9 @@
 #define GGUF_MAX_NAME 63
 #define GGUF_MAX_NESTING 4
 
+// How many names to try for a temporary file
+#define GGUF_MAX_TEMPORARY 100
+
 typedef enum
 {
     GGUF_UINT8 = 0,
@@ -300,6 +303,19 @@ tensor_t *tensor_gguf_get(tensor_gguf_t *gguf, const char *name)
     return e ? e->t : NULL;
 }
 
+// The alignment of the values: general.alignment, or 32 if it isn't set.
+// Returns zero if it's not allowed.
+static uint32_t gguf_alignment(tensor_gguf_t *gguf)
+{
+    uint32_t alignment = GGUF_ALIGNMENT;
+    if (gguf_find_meta(gguf, "general.alignment") != NULL &&
+        (!tensor_gguf_get_uint32(gguf, "general.alignment", &alignment) || alignment % 8 != 0))
+    {
+        return 0;
+    }
+    return alignment;
+}
+
 void tensor_gguf_print(tensor_gguf_t *gguf)
 {
     if (gguf == NULL)
@@ -356,6 +372,7 @@ typedef struct
 {
     FILE *f;
     uint64_t pos;
+    uint32_t alignment;
     bool failed;
 } gguf_writer_t;
 
@@ -392,7 +409,13 @@ static uint64_t align(uint64_t pos, uint64_t alignment)
 static void put_padding(gguf_writer_t *w)
 {
     static const uint8_t zeros[GGUF_ALIGNMENT];
-    put(w, zeros, align(w->pos, GGUF_ALIGNMENT) - w->pos);
+    uint64_t left = align(w->pos, w->alignment) - w->pos;
+    while (left > 0)
+    {
+        size_t size = left < sizeof(zeros) ? left : sizeof(zeros);
+        put(w, zeros, size);
+        left -= size;
+    }
 }
 
 static void put_contents(gguf_writer_t *w, tensor_gguf_t *gguf)
@@ -438,7 +461,7 @@ static void put_contents(gguf_writer_t *w, tensor_gguf_t *gguf)
         }
         put_uint32(w, t->dtype == TENSOR_INT32 ? GGUF_TENSOR_INT32 : GGUF_TENSOR_FLOAT32);
         put_uint64(w, offset);
-        offset = align(offset + (uint64_t)t->nelems * sizeof(float), GGUF_ALIGNMENT);
+        offset = align(offset + (uint64_t)t->nelems * sizeof(float), w->alignment);
     }
 
     put_padding(w);
@@ -448,6 +471,21 @@ static void put_contents(gguf_writer_t *w, tensor_gguf_t *gguf)
         put(w, e->t->data, (size_t)e->t->nelems * sizeof(float));
         put_padding(w);
     }
+}
+
+// Create a file next to path, to write to before swapping it in. Sets tmp to
+// its name. "x" only creates new files, so this can't write over another file,
+// follow a link, or share one with another program saving to the same path.
+static FILE *open_temporary(const char *path, char *tmp, size_t size)
+{
+    FILE *f = NULL;
+    errno = EEXIST;
+    for (int i = 0; f == NULL && errno == EEXIST && i < GGUF_MAX_TEMPORARY; i++)
+    {
+        snprintf(tmp, size, "%s.%d.tmp", path, i);
+        f = fopen(tmp, "wbx");
+    }
+    return f;
 }
 
 bool tensor_gguf_write(tensor_gguf_t *gguf, const char *path)
@@ -465,15 +503,21 @@ bool tensor_gguf_write(tensor_gguf_t *gguf, const char *path)
         }
     }
 
+    uint32_t alignment = gguf_alignment(gguf);
+    if (alignment == 0)
+    {
+        fprintf(stderr, "gguf: %s: can't write: general.alignment must be a multiple of 8\n", path);
+        return false;
+    }
+
     // Write to another name first, then swap it in once it's complete
-    size_t size = strlen(path) + 5;
+    size_t size = strlen(path) + 16;
     char *tmp = malloc(size);
     if (tmp == NULL)
     {
         return false;
     }
-    snprintf(tmp, size, "%s.tmp", path);
-    gguf_writer_t w = {.f = fopen(tmp, "wb")};
+    gguf_writer_t w = {.f = open_temporary(path, tmp, size), .alignment = alignment};
     bool ok = w.f != NULL;
     if (ok)
     {
@@ -762,9 +806,8 @@ static bool read_contents(gguf_reader_t *r, tensor_gguf_t *gguf)
         }
     }
 
-    uint32_t alignment = GGUF_ALIGNMENT;
-    if (gguf_find_meta(gguf, "general.alignment") != NULL &&
-        (!tensor_gguf_get_uint32(gguf, "general.alignment", &alignment) || alignment == 0 || alignment % 8 != 0))
+    uint32_t alignment = gguf_alignment(gguf);
+    if (alignment == 0)
     {
         return bad(r, "general.alignment must be a multiple of 8");
     }
