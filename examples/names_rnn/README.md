@@ -6,13 +6,23 @@ Makes up names again, from the same data as [names](../names/README.md), but wit
 make names_rnn
 ```
 
+Network:
+
 ```
 7200 training names, 800 test names, 22475 parameters
+```
 
+Training:
+
+```
 epoch  1  train loss 2.329  test loss 2.163
 epoch  5  train loss 1.978  test loss 2.024
 epoch 10  train loss 1.870  test loss 1.971
+```
 
+Inference after training, at three [temperatures](../names/README.md#temperature):
+
+```
 Temperature 0.5:
   laran charlee arnell dessalia burgie karita maryanne jaymea
   55% of 1000 are in the list of real names
@@ -168,6 +178,6 @@ These are the same **vanishing gradients** as in the stacked sigmoid layers of [
 
 Names are short, so it gets by. Over a sentence of 100 characters, losing a fifth at each step would leave less than a billionth.
 
-The trouble is that the whole memory is rewritten at every step. A **GRU** ([#11](https://github.com/djthorpe/c-tensor/issues/11)) learns when to leave parts of it alone, which gives the gradient an easier way back.
+The trouble is that the whole memory is rewritten at every step. A [**GRU**](../names_gru/README.md) learns when to leave parts of it alone, which gives the gradient an easier way back.
 
 The program exits with a failure unless the test loss beats the letter-frequency guess by at least 0.5.

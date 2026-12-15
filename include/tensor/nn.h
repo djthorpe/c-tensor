@@ -92,7 +92,34 @@ void nn_relu(nn_t *nn);
 void nn_dropout(nn_t *nn, float p);
 
 /**
- * Run the network on a batch of inputs, to use it or to test it
+ * Add a recurrent layer, which has a memory of hidden values, h. Each step
+ * turns the input and the memory into a new memory, which is also the output:
+ *
+ *     h' = tanh(x . W + h . U + b)
+ *
+ * W is [in,hidden] and U is [hidden,hidden], both starting with small random
+ * values as in nn_linear. b [hidden] starts at zero. Run the network with
+ * nn_forward_step.
+ */
+void nn_rnn(nn_t *nn, uint32_t in, uint32_t hidden);
+
+/**
+ * Add a gated recurrent unit (GRU): a recurrent layer which can leave parts of
+ * its memory alone. It has two gates, with a value from 0 to 1 for each value
+ * in the memory:
+ *
+ *     keep  = sigmoid(x . Wk + h . Uk + bk)
+ *     reset = sigmoid(x . Wr + h . Ur + br)
+ *     new   = tanh(x . W + (reset * h) . U + b)
+ *     h'    = keep * h + (1 - keep) * new
+ *
+ * It has three times as many parameters as nn_rnn with the same sizes.
+ */
+void nn_gru(nn_t *nn, uint32_t in, uint32_t hidden);
+
+/**
+ * Run the network on a batch of inputs, to use it or to test it. A network with
+ * recurrent layers needs nn_forward_step instead.
  *
  * @param pool        The pool for this step's tensors
  * @param nn          The network
@@ -107,6 +134,43 @@ tensor_t *nn_forward(tensor_pool_t *pool, nn_t *nn, tensor_t *x);
  * Without any dropout layers there's no difference between the two.
  */
 tensor_t *nn_forward_train(tensor_pool_t *pool, nn_t *nn, tensor_t *x);
+
+/**
+ * What a network with recurrent layers remembers between steps: h[i] is the
+ * memory of layer i, [batch, hidden], counting from zero in the order the
+ * layers were added. It's NULL for an empty memory (all zeros), and for layers
+ * which don't have one.
+ *
+ * Start with an empty one for each new batch of sequences:
+ *
+ *     nn_state_t state = {0};
+ */
+typedef struct
+{
+    tensor_t *h[NN_MAX_LAYERS];
+} nn_state_t;
+
+/**
+ * Run a network with recurrent layers on one step of a batch of sequences,
+ * such as one character from each of several names
+ *
+ * Call it once for each step, with the same state. The steps join up into one
+ * graph, so tensor_backward on a loss at the end goes back through them all.
+ * The memory is in the step's pool, so it's lost when that's zeroed.
+ *
+ * @param pool        The pool for this step's tensors
+ * @param nn          The network
+ * @param x           Inputs for this step, one row per sequence: [batch, in]
+ * @param state       The memory, replaced with the new one unless there's an
+ *                    error
+ * @return            Outputs for this step, [batch, out], or NULL on error
+ */
+tensor_t *nn_forward_step(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_state_t *state);
+
+/**
+ * The same, for training: dropout layers are switched on
+ */
+tensor_t *nn_forward_step_train(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_state_t *state);
 
 /**
  * Gradient descent step on every parameter of the network
@@ -130,6 +194,12 @@ bool nn_adam(nn_t *nn, float lr);
  * each only shifts one output, so they do little to help a network memorise.
  */
 void nn_weight_decay(nn_t *nn, float lr, float decay);
+
+/**
+ * Set every gradient to zero, to ignore what tensor_backward found. The
+ * optimisers do this themselves after each step.
+ */
+void nn_zero_grad(nn_t *nn);
 
 /**
  * Return the weights of a layer, counting from zero in the order they were

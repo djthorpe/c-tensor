@@ -12,7 +12,7 @@ tensors, gradients and backpropagation.
   runs them in reverse with the chain rule.
 - Optimisers: gradient descent with `tensor_sgd`, `tensor_momentum` and `tensor_adam`.
 - Against overfitting: `tensor_weight_decay` and `tensor_dropout`.
-- A small layer API (`tensor/nn.h`) for building networks from linear, convolution, embedding and activation layers.
+- A small layer API (`tensor/nn.h`) for building networks from linear, convolution, embedding, recurrent (RNN and GRU) and activation layers.
 - Saving and loading networks as [GGUF](examples/digits/README.md) files, the format llama.cpp uses (`tensor/gguf.h`).
 
 ## Setup
@@ -70,6 +70,7 @@ make conv        # recognise digits with a convolutional network (about a minute
 make digits      # train a network once and save it, then load it and use it
 make names       # learn from real names, then make up new ones
 make names_rnn   # the same, with a recurrent network
+make names_gru   # compare that with a GRU, which chooses what to remember
 ```
 
 The [examples](examples/README.md) are meant to be read in order.

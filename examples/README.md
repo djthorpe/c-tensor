@@ -130,3 +130,16 @@ Learns from the same names with a recurrent network (RNN), which reads one chara
 - the same weights used at every step, and how ordinary backpropagation trains them
 - batches of names with different lengths, using padding
 - vanishing gradients again: why it's hard to learn to remember
+
+## 11. [names_gru](names_gru/README.md): choosing what to remember
+
+```bash
+make names_gru
+```
+
+Trains a gated recurrent unit (GRU) on the same names, next to the RNN. It shows:
+
+- gates: numbers between 0 and 1 which decide what to keep in the memory
+- more of the gradient getting back to the early letters
+- recurrent networks built from layers, with `nn_rnn`, `nn_gru` and `nn_forward_step`
+- comparing networks fairly: as many weights in each, and more than one run
