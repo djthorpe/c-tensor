@@ -10,7 +10,11 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "mnist.h"
+
+// Images per batch when measuring accuracy
+#define TEST_BATCH 500
 
 // Read a file's values, checking its shape. dims[0] is set from the file; the
 // other dimensions must match. Returns a buffer to free, or NULL on error.
@@ -110,4 +114,57 @@ bool mnist_load(tensor_pool_t *pool, const char *dir, const char *name, mnist_t 
     free(pixels);
     free(digits);
     return ok;
+}
+
+// Swap two blocks of memory of up to one image
+static void swap(void *a, void *b, size_t size)
+{
+    float tmp[MNIST_PIXELS];
+    memcpy(tmp, a, size);
+    memcpy(a, b, size);
+    memcpy(b, tmp, size);
+}
+
+// Put the images in a random order, keeping each with its label: swap each
+// one with a random one at or before it
+void mnist_shuffle(mnist_t *set, tensor_math_rand_generator_t *rng)
+{
+    float *x = tensor_data(set->images);
+    int32_t *y = tensor_data_int32(set->labels);
+    for (uint32_t i = set->count - 1; i > 0; i--)
+    {
+        uint32_t j = (uint32_t)(tensor_math_rand_uint64(rng) % (i + 1));
+        if (i != j)
+        {
+            swap(x + (size_t)i * MNIST_PIXELS, x + (size_t)j * MNIST_PIXELS, MNIST_PIXELS * sizeof(float));
+            swap(y + i, y + j, sizeof(int32_t));
+        }
+    }
+}
+
+tensor_t *mnist_batch(tensor_pool_t *pool, mnist_t *set, uint32_t start, uint32_t n)
+{
+    tensor_t *images = tensor_slice(pool, set->images, start, n);              // [n,28,28]
+    return tensor_reshape(pool, images, (uint32_t[]){n, MNIST_PIXELS, 0}); // [n,784]
+}
+
+// Fraction of images whose highest logit is the right digit
+float mnist_accuracy(tensor_pool_t *pool, nn_t *net, mnist_t *set)
+{
+    uint32_t right = 0;
+    for (uint32_t i = 0; i < set->count; i += TEST_BATCH)
+    {
+        uint32_t n = set->count - i < TEST_BATCH ? set->count - i : TEST_BATCH;
+        tensor_pool_zero(pool);
+        tensor_t *predicted = tensor_argmax(pool, nn_forward(pool, net, mnist_batch(pool, set, i, n)));
+        if (predicted == NULL)
+        {
+            return 0;
+        }
+        for (uint32_t j = 0; j < n; j++)
+        {
+            right += tensor_data_int32(predicted)[j] == tensor_data_int32(set->labels)[i + j];
+        }
+    }
+    return (float)right / set->count;
 }

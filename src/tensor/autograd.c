@@ -22,6 +22,31 @@ static void tensor_visit(tensor_t *t, tensor_t **list)
     *list = t;
 }
 
+// Allocate the optimiser's buffers for every parameter that doesn't have them,
+// before any parameter changes. They come from the parameter's own pool, so
+// they last as long as it does.
+static bool tensor_alloc_state(tensor_t **params, size_t nparams, bool need_v)
+{
+    for (size_t i = 0; i < nparams; i++)
+    {
+        tensor_t *p = params[i];
+        assert(p && p->grad);
+        if (p->m == NULL)
+        {
+            p->m = tensor_pool_alloc(p->pool, p->nelems * sizeof(float), NULL);
+        }
+        if (need_v && p->v == NULL)
+        {
+            p->v = tensor_pool_alloc(p->pool, p->nelems * sizeof(float), NULL);
+        }
+        if (p->m == NULL || (need_v && p->v == NULL))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // PUBLIC METHODS
 
@@ -80,4 +105,34 @@ void tensor_sgd(tensor_t **params, size_t nparams, float lr)
         cpu_axpy_acc(p->nelems, -lr, p->grad, p->data);
         tensor_zero_grad(p);
     }
+}
+
+bool tensor_momentum(tensor_t **params, size_t nparams, float lr, float beta)
+{
+    if (!tensor_alloc_state(params, nparams, false))
+    {
+        return false;
+    }
+    for (size_t i = 0; i < nparams; i++)
+    {
+        tensor_t *p = params[i];
+        cpu_momentum(p->nelems, lr, beta, p->grad, p->m, p->data);
+        tensor_zero_grad(p);
+    }
+    return true;
+}
+
+bool tensor_adam(tensor_t **params, size_t nparams, float lr)
+{
+    if (!tensor_alloc_state(params, nparams, true))
+    {
+        return false;
+    }
+    for (size_t i = 0; i < nparams; i++)
+    {
+        tensor_t *p = params[i];
+        cpu_adam(p->nelems, lr, 0.9f, 0.999f, ++p->steps, p->grad, p->m, p->v, p->data);
+        tensor_zero_grad(p);
+    }
+    return true;
 }

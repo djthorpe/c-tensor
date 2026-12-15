@@ -23,3 +23,5 @@ jobs:
       run: make iris
     - name: train mnist
       run: make mnist
+    - name: compare optimisers
+      run: make optimisers

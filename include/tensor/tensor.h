@@ -190,4 +190,40 @@ void tensor_zero_grad(tensor_t *t);
  */
 void tensor_sgd(tensor_t **params, size_t nparams, float lr);
 
+/**
+ * Gradient descent with momentum: step along a running average of each
+ * parameter's gradients rather than the latest one, then zero the gradient
+ *
+ *     m = beta * m + (1 - beta) * grad
+ *     param -= lr * m
+ *
+ * Gradients which keep changing direction cancel out in the average, so a
+ * larger lr stays stable. (Some libraries leave out the (1 - beta). Their lr is
+ * then this one times (1 - beta).)
+ *
+ * The average is kept with the parameter, allocated from its pool the first
+ * time. Use the same optimiser on a parameter throughout.
+ *
+ * @param beta        How much of the average to keep each step: 0.9 averages
+ *                    over roughly the last 10 steps, 0 is plain tensor_sgd
+ * @return            false if the pool is full, with no parameter changed
+ */
+bool tensor_momentum(tensor_t **params, size_t nparams, float lr, float beta);
+
+/**
+ * Adam: momentum, with a step size of its own for every parameter value, then
+ * zero the gradient
+ *
+ *     m = 0.9 * m + 0.1 * grad              average gradient
+ *     v = 0.999 * v + 0.001 * grad^2        average squared gradient
+ *     param -= lr * m / sqrt(v)
+ *
+ * Dividing by the typical size of the gradient means each value moves by about
+ * lr per step, whether its gradients are large or small. 0.001 is the usual lr.
+ * Both averages start at zero, which is corrected for: see cpu_adam.
+ *
+ * @return            false if the pool is full, with no parameter changed
+ */
+bool tensor_adam(tensor_t **params, size_t nparams, float lr);
+
 #endif

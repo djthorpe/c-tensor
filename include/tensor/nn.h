@@ -64,6 +64,17 @@ tensor_t *nn_forward(tensor_pool_t *pool, nn_t *nn, tensor_t *x);
 void nn_sgd(nn_t *nn, float lr);
 
 /**
+ * The same with momentum, or with Adam: see tensor_momentum and tensor_adam
+ *
+ * Both keep running averages in the network's pool, which needs room for one
+ * more copy of the parameters for momentum and two for Adam.
+ *
+ * @return            false if the pool is full, or the network failed to build
+ */
+bool nn_momentum(nn_t *nn, float lr, float beta);
+bool nn_adam(nn_t *nn, float lr);
+
+/**
  * Print the layers and their shapes
  */
 void nn_print(nn_t *nn);

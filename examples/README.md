@@ -53,3 +53,16 @@ Recognises digits from 28×28 pixel images, using 60,000 of them for training. I
 - training on small batches, shuffled before every pass ("epoch")
 - views: `tensor_slice` and `tensor_reshape` make a batch without copying it
 - how much the loop order matters in matrix multiplication
+
+## 5. [optimisers](optimisers/README.md): SGD, momentum and Adam
+
+```bash
+make optimisers
+```
+
+Trains three copies of a network on the same digits, each with a different way of updating the weights. It shows:
+
+- momentum: stepping along an average of recent gradients
+- Adam: a step size of its own for every weight
+- vanishing gradients: why stacked sigmoid layers are slow to train
+- how much the learning rate matters, and that Adam isn't always better
