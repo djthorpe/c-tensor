@@ -473,7 +473,12 @@ float cpu_cross_entropy(uint32_t rows, uint32_t cols, const float *logits, const
 
 void cpu_cross_entropy_backward_acc(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels, float g, float *out)
 {
-    float scale = g / cpu_count_labels(rows, labels);
+    uint32_t count = cpu_count_labels(rows, labels);
+    if (count == 0)
+    {
+        return;
+    }
+    float scale = g / count;
     for (uint32_t i = 0; i < rows; i++)
     {
         if (labels[i] == TENSOR_IGNORE)

@@ -20,7 +20,10 @@
 
 #define SHOW 8       // Names to print at each temperature
 #define GENERATE 1000
-#define TRACE 8      // Length of the names used to look at gradients
+#define TRACE 8       // Length of the names used to look at gradients
+#define TRACE_MAX 100 // Names to use, at most
+
+#define PARAMS 6      // Tensors to train
 
 // The weights. There's one set, used for every character.
 typedef struct
@@ -31,16 +34,17 @@ typedef struct
     tensor_t *bh;        // [HIDDEN]
     tensor_t *wy;        // [HIDDEN, NAMES_CHARS], to the logits
     tensor_t *by;        // [NAMES_CHARS]
-} rnn_t;
 
-#define PARAMS (sizeof(rnn_t) / sizeof(tensor_t *))
+    tensor_t *params[PARAMS]; // All of the above, for the optimiser
+} rnn_t;
 
 static tensor_t *weights(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, uint32_t in, uint32_t out, float stddev)
 {
     return tensor_param(pool, tensor_randn(pool, rng, (uint32_t[]){in, out, 0}, stddev));
 }
 
-static void rnn_create(rnn_t *rnn, tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
+// Returns false if the pool is full
+static bool rnn_create(rnn_t *rnn, tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
 {
     rnn->embedding = weights(pool, rng, NAMES_CHARS, EMBEDDING, 1);
     rnn->wx = weights(pool, rng, EMBEDDING, HIDDEN, 1 / sqrtf(EMBEDDING));
@@ -48,6 +52,17 @@ static void rnn_create(rnn_t *rnn, tensor_pool_t *pool, tensor_math_rand_generat
     rnn->bh = tensor_param(pool, tensor_vec(pool, HIDDEN, NULL));
     rnn->wy = weights(pool, rng, HIDDEN, NAMES_CHARS, 1 / sqrtf(HIDDEN));
     rnn->by = tensor_param(pool, tensor_vec(pool, NAMES_CHARS, NULL));
+
+    tensor_t *params[PARAMS] = {rnn->embedding, rnn->wx, rnn->wh, rnn->bh, rnn->wy, rnn->by};
+    for (int i = 0; i < PARAMS; i++)
+    {
+        if (params[i] == NULL)
+        {
+            return false;
+        }
+        rnn->params[i] = params[i];
+    }
+    return true;
 }
 
 // Read one character of each name, and return the new memory:
@@ -101,6 +116,27 @@ static tensor_t *rnn_loss(tensor_pool_t *pool, const rnn_t *rnn, const names_t *
         loss = tensor_add(pool, loss, tensor_mul(pool, mean, share));
     }
     return loss;
+}
+
+// Return the mean loss over all the characters in a list, or NAN if the pool is
+// full. It's done in batches, so the list can be any length.
+static float rnn_test(tensor_pool_t *pool, const rnn_t *rnn, const names_t *list)
+{
+    double total = 0;
+    uint32_t seen = 0, nchars;
+    for (uint32_t i = 0; i < list->count; i += BATCH)
+    {
+        tensor_pool_zero(pool);
+        uint32_t n = list->count - i < BATCH ? list->count - i : BATCH;
+        tensor_t *loss = rnn_loss(pool, rnn, list, i, n, &nchars);
+        if (loss == NULL)
+        {
+            return NAN;
+        }
+        total += (double)tensor_item(loss) * nchars;
+        seen += nchars;
+    }
+    return (float)(total / seen);
 }
 
 // Make up a name. One which gets too long is cut off.
@@ -162,9 +198,9 @@ static bool trace(tensor_pool_t *pool, rnn_t *rnn, const names_t *list, float si
         sizes[t] = (float)sqrt(sum);
     }
     // This was only to look, so don't leave anything for the optimiser
-    for (size_t i = 0; i < PARAMS; i++)
+    for (int i = 0; i < PARAMS; i++)
     {
-        tensor_zero_grad(((tensor_t **)rnn)[i]);
+        tensor_zero_grad(rnn->params[i]);
     }
     return true;
 }
@@ -192,23 +228,22 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
     rnn_t rnn;
-    rnn_create(&rnn, params, rng);
-    tensor_t **all = (tensor_t **)&rnn;
-    uint32_t nparams = 0;
-    for (size_t i = 0; i < PARAMS; i++)
+    if (!rnn_create(&rnn, params, rng))
     {
-        if (all[i] == NULL)
-        {
-            fprintf(stderr, "out of memory\n");
-            return EXIT_FAILURE;
-        }
-        nparams += tensor_nelems(all[i]);
+        fprintf(stderr, "out of memory\n");
+        return EXIT_FAILURE;
+    }
+    uint32_t nparams = 0;
+    for (int i = 0; i < PARAMS; i++)
+    {
+        nparams += tensor_nelems(rnn.params[i]);
     }
     printf("%u training names, %u test names, %u parameters\n\n", train.count, test.count, nparams);
 
-    // Test names of one length, for looking at gradients
-    names_t same = {.names = tensor_pool_alloc(params, test.count * sizeof(test.names[0]), NULL)};
-    for (uint32_t i = 0; same.names != NULL && i < test.count; i++)
+    // Test names of one length, for looking at gradients. There may be none.
+    char traced[TRACE_MAX][NAMES_MAX + 1];
+    names_t same = {.names = traced};
+    for (uint32_t i = 0; i < test.count && same.count < TRACE_MAX; i++)
     {
         if (strlen(test.names[i]) == TRACE)
         {
@@ -216,7 +251,7 @@ int main(int argc, char **argv)
         }
     }
     float before[TRACE + 1], after[TRACE + 1];
-    if (same.count == 0 || !trace(step, &rnn, &same, before))
+    if (same.count > 0 && !trace(step, &rnn, &same, before))
     {
         fprintf(stderr, "can't look at the gradients\n");
         return EXIT_FAILURE;
@@ -233,7 +268,7 @@ int main(int argc, char **argv)
             tensor_pool_zero(step);
             uint32_t n = train.count - i < BATCH ? train.count - i : BATCH;
             tensor_t *loss = rnn_loss(step, &rnn, &train, i, n, &nchars);
-            if (!tensor_backward(loss) || !tensor_adam(all, PARAMS, LEARNING_RATE))
+            if (!tensor_backward(loss) || !tensor_adam(rnn.params, PARAMS, LEARNING_RATE))
             {
                 fprintf(stderr, "training failed\n");
                 return EXIT_FAILURE;
@@ -242,14 +277,12 @@ int main(int argc, char **argv)
             seen += nchars;
         }
 
-        tensor_pool_zero(step);
-        tensor_t *loss = rnn_loss(step, &rnn, &test, 0, test.count, &nchars);
-        if (loss == NULL)
+        test_loss = rnn_test(step, &rnn, &test);
+        if (isnan(test_loss))
         {
             fprintf(stderr, "testing failed\n");
             return EXIT_FAILURE;
         }
-        test_loss = tensor_item(loss);
         printf("epoch %2d  train loss %.3f  test loss %.3f\n", epoch, total / seen, test_loss);
         fflush(stdout);
     }
@@ -276,16 +309,19 @@ int main(int argc, char **argv)
         printf("\n  %.0f%% of %d are in the list of real names\n", 100.0f * real / GENERATE, GENERATE);
     }
 
-    if (!trace(step, &rnn, &same, after))
+    if (same.count > 0)
     {
-        fprintf(stderr, "can't look at the gradients\n");
-        return EXIT_FAILURE;
-    }
-    printf("\nGradient reaching the memory, from the last prediction in %u names of %d letters:\n", same.count, TRACE);
-    printf("  %-14s  %8s  %8s\n", "", "untrained", "trained");
-    for (int t = TRACE; t >= 0; t--)
-    {
-        printf("  %d %-12s  %8.1f%%  %7.1f%%\n", TRACE - t, TRACE - t == 1 ? "step back" : "steps back", 100 * before[t] / before[TRACE], 100 * after[t] / after[TRACE]);
+        if (!trace(step, &rnn, &same, after))
+        {
+            fprintf(stderr, "can't look at the gradients\n");
+            return EXIT_FAILURE;
+        }
+        printf("\nGradient reaching the memory, from the last prediction in %u names of %d letters:\n", same.count, TRACE);
+        printf("  %-14s  %8s  %8s\n", "", "untrained", "trained");
+        for (int t = TRACE; t >= 0; t--)
+        {
+            printf("  %d %-12s  %8.1f%%  %7.1f%%\n", TRACE - t, TRACE - t == 1 ? "step back" : "steps back", 100 * before[t] / before[TRACE], 100 * after[t] / after[TRACE]);
+        }
     }
 
     tensor_pool_destroy(step);
