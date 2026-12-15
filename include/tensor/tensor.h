@@ -182,6 +182,11 @@ tensor_t *tensor_softmax(tensor_pool_t *pool, tensor_t *logits);
 // each a class index. The mean over the batch of -log(p[label]), where p is
 // the softmax of that row. Softmax happens inside, so the network's last
 // layer outputs raw logits.
+//
+// Rows with the label TENSOR_IGNORE are left out of the mean, and get no
+// gradient. That's for padding, when a batch holds sequences of different
+// lengths. If every row is left out, the loss is zero.
+#define TENSOR_IGNORE -1
 tensor_t *tensor_cross_entropy(tensor_pool_t *pool, tensor_t *logits, tensor_t *labels);
 
 // The index of the largest value in each row: [batch, classes] in, int32

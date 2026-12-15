@@ -392,7 +392,7 @@ tensor_t *tensor_cross_entropy(tensor_pool_t *pool, tensor_t *logits, tensor_t *
     uint32_t rows = logits->dims[0], cols = logits->dims[1];
     for (uint32_t i = 0; i < rows; i++)
     {
-        if (labels->idata[i] < 0 || (uint32_t)labels->idata[i] >= cols)
+        if (labels->idata[i] != TENSOR_IGNORE && (labels->idata[i] < 0 || (uint32_t)labels->idata[i] >= cols))
         {
             debug("tensor_cross_entropy: label %d out of range\n", labels->idata[i]);
             return NULL;
@@ -591,9 +591,9 @@ void tensor_op_backward(tensor_t *t)
         // Softmax then -log(p[label]), averaged over the rows. Each part has a
         // messy derivative, but together they cancel down to
         //   d(loss)/d(logits) = (softmax(logits) - onehot(label)) / rows
-        // The labels are int32 data, with no gradient.
-        uint32_t rows = a->dims[0], cols = a->dims[1];
-        cpu_cross_entropy_backward_acc(rows, cols, a->data, b->idata, g[0] / rows, a->grad);
+        // where rows leaves out those which were ignored. The labels are int32
+        // data, with no gradient.
+        cpu_cross_entropy_backward_acc(a->dims[0], a->dims[1], a->data, b->idata, g[0], a->grad);
         break;
     }
 

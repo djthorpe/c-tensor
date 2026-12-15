@@ -117,3 +117,16 @@ Learns from 7,200 real names, then makes up new ones. It's the first step toward
 - embeddings: a row of trainable numbers for each character
 - sampling from the probabilities, with a temperature
 - a loss which can't reach zero, and what to compare it with
+
+## 10. [names_rnn](names_rnn/README.md): a network with a memory
+
+```bash
+make names_rnn
+```
+
+Learns from the same names with a recurrent network (RNN), which reads one character at a time. It shows:
+
+- a memory, passed from each step to the next
+- the same weights used at every step, and why that needs no new backpropagation code
+- batches of names with different lengths, using padding
+- vanishing gradients again: why it's hard to learn to remember

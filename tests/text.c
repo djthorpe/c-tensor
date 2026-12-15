@@ -61,6 +61,15 @@ int main(void)
     check("sample: temperature 0", sampled(pool, rng, 0, (float[]){0, 0, 1}));
     check("sample: negative temperature", tensor_sample(pool, rng, table, -1) == NULL);
 
+    // Leaving out a row gives the same loss as not having it
+    tensor_t *all = tensor_cross_entropy(pool, table, tensor_create_int32(pool, (uint32_t[]){3, 0}, (int32_t[]){0, TENSOR_IGNORE, TENSOR_IGNORE}));
+    tensor_t *one = tensor_cross_entropy(pool, tensor_slice(pool, table, 0, 1), tensor_create_int32(pool, (uint32_t[]){1, 0}, (int32_t[]){0}));
+    check("cross_entropy: ignored rows", all && one && tensor_item(all) == tensor_item(one) && tensor_item(one) > 0);
+    tensor_t *z = tensor_param(pool, tensor_mat(pool, 1, 2, (float[]){1, 2}));
+    tensor_t *none = tensor_cross_entropy(pool, z, tensor_create_int32(pool, (uint32_t[]){1, 0}, (int32_t[]){TENSOR_IGNORE}));
+    check("cross_entropy: every row ignored", tensor_backward(none) && tensor_item(none) == 0 && tensor_grad(z)[0] == 0);
+    check("cross_entropy: other negative labels", tensor_cross_entropy(pool, z, tensor_create_int32(pool, (uint32_t[]){1, 0}, (int32_t[]){-2})) == NULL);
+
     nn_t *net = nn_create(pool, rng);
     nn_embedding(net, 5, 4, 3);
     nn_linear(net, 12, 2);

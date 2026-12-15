@@ -69,6 +69,7 @@ make overfitting # hold back overfitting with weight decay and dropout
 make conv        # recognise digits with a convolutional network (about a minute)
 make digits      # train a network once and save it, then load it and use it
 make names       # learn from real names, then make up new ones
+make names_rnn   # the same, with a recurrent network
 ```
 
 The [examples](examples/README.md) are meant to be read in order.
@@ -120,5 +121,5 @@ For additional notes, check each example's README file, which are all indexed in
 - `tests/regularise.c` — checks dropout and weight decay.
 - `tests/images.c` — checks convolution and max pooling against values worked out by hand.
 - `tests/gguf.c` — checks saving and loading, including damaged files.
-- `tests/text.c` — checks looking up rows, and sampling.
+- `tests/text.c` — checks looking up rows, sampling, and leaving padding out of the loss.
 - `examples` — contains various example projects demonstrating the use of the library for different tasks.

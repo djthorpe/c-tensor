@@ -222,6 +222,7 @@ int main(void)
         {"mse", {param(3, 2), param(3, 2)}, {NULL}, fn_mse},
         {"softmax", {param(3, 4)}, {constant(3, 4)}, fn_softmax},
         {"xentropy", {param(4, 3)}, {tensor_create_int32(fixed, (uint32_t[]){4, 0}, (int32_t[]){2, 0, 1, 2})}, fn_cross_entropy},
+        {"ignore", {param(4, 3)}, {tensor_create_int32(fixed, (uint32_t[]){4, 0}, (int32_t[]){2, TENSOR_IGNORE, 1, TENSOR_IGNORE})}, fn_cross_entropy},
         {"slice", {param(3, 4)}, {constant(2, 4)}, fn_slice},
         {"reshape", {param(3, 4)}, {constant(2, 6)}, fn_reshape},
         {"dropout", {param(3, 4)}, {constant(3, 4)}, fn_dropout},
