@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "tensor.h"
+#include "gguf.h"
 
 ///////////////////////////////////////////////////////////////////////////////
 // A NETWORK OF LAYERS
@@ -119,6 +120,26 @@ bool nn_adam(nn_t *nn, float lr);
  * each only shifts one output, so they do little to help a network memorise.
  */
 void nn_weight_decay(nn_t *nn, float lr, float decay);
+
+/**
+ * Save a network to a GGUF file: its layers as metadata, and its weights and
+ * biases as tensors named layer.0.weight, layer.0.bias and so on. What the
+ * optimiser has stored isn't saved.
+ *
+ * @return            false, after printing the reason, on error
+ */
+bool nn_save(nn_t *nn, const char *path);
+
+/**
+ * Load a network saved by nn_save, layers and all
+ *
+ * @param pool        The pool for the network and its parameters. It must
+ *                    last as long as the network.
+ * @param rng         Random number generator for dropout, as nn_create. It can
+ *                    be NULL if the network won't be trained any further.
+ * @return            The network, or NULL, after printing the reason, on error
+ */
+nn_t *nn_load(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const char *path);
 
 /**
  * Print the layers and their shapes

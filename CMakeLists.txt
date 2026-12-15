@@ -22,6 +22,7 @@ add_library(tensor STATIC
     src/base/debug.c
     src/base/pool.c
     src/cpu/kernels.c
+    src/gguf/gguf.c
     src/math/rand.c
     src/nn/nn.c
     src/tensor/autograd.c
@@ -51,6 +52,9 @@ add_test(NAME regularise COMMAND regularise)
 add_executable(images tests/images.c)
 target_link_libraries(images tensor)
 add_test(NAME images COMMAND images)
+add_executable(gguf tests/gguf.c)
+target_link_libraries(gguf tensor)
+add_test(NAME gguf COMMAND gguf)
 
 # Examples
 add_executable(xor examples/xor/main.c)
@@ -73,3 +77,9 @@ target_link_libraries(overfitting tensor)
 
 add_executable(conv examples/conv/main.c examples/mnist/mnist.c)
 target_link_libraries(conv tensor)
+
+add_executable(digits_train examples/digits/train.c examples/mnist/mnist.c)
+target_link_libraries(digits_train tensor)
+
+add_executable(digits examples/digits/main.c examples/mnist/mnist.c)
+target_link_libraries(digits tensor)

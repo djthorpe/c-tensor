@@ -13,6 +13,7 @@ tensors, gradients and backpropagation.
 - Optimisers: gradient descent with `tensor_sgd`, `tensor_momentum` and `tensor_adam`.
 - Against overfitting: `tensor_weight_decay` and `tensor_dropout`.
 - A small layer API (`tensor/nn.h`) for building networks from linear, convolution and activation layers.
+- Saving and loading networks as [GGUF](examples/digits/README.md) files, the format llama.cpp uses (`tensor/gguf.h`).
 
 ## Setup
 
@@ -66,6 +67,7 @@ make mnist  # recognise handwritten digits (downloads 11 MB the first time)
 make optimisers  # compare SGD, momentum and Adam
 make overfitting # hold back overfitting with weight decay and dropout
 make conv        # recognise digits with a convolutional network (about a minute)
+make digits      # train a network once and save it, then load it and use it
 ```
 
 The [examples](examples/README.md) are meant to be read in order.
@@ -109,10 +111,12 @@ For additional notes, check each example's README file, which are all indexed in
 - `src/tensor/ops.c` — each operation's forward and backward step, side by side.
 - `src/tensor/autograd.c` — orders the graph and runs backprop.
 - `src/nn/nn.c` — the layer API, built only on the public tensor functions.
+- `src/gguf/gguf.c` — reads and writes GGUF files.
 - `src/cpu/kernels.c` — all the arithmetic, on plain float buffers. Another
   backend (a GPU) would supply its own versions of these.
 - `tests/gradcheck.c` — compares backprop with finite differences.
 - `tests/optim.c` — checks the optimisers against reference values.
 - `tests/regularise.c` — checks dropout and weight decay.
 - `tests/images.c` — checks convolution and max pooling against values worked out by hand.
+- `tests/gguf.c` — checks saving and loading, including damaged files.
 - `examples` — contains various example projects demonstrating the use of the library for different tasks.

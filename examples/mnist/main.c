@@ -19,23 +19,6 @@
 // How many wrong answers to draw at the end
 #define SHOW 3
 
-// Draw an image with characters. They're about twice as tall as they are
-// wide, so each stands for two pixels, one above the other.
-static void draw(const float *pixels)
-{
-    const char shades[] = " .:+#@";
-    for (int y = 0; y < MNIST_SIZE; y += 2)
-    {
-        printf("  ");
-        for (int x = 0; x < MNIST_SIZE; x++)
-        {
-            float ink = (pixels[y * MNIST_SIZE + x] + pixels[(y + 1) * MNIST_SIZE + x]) / 2;
-            putchar(shades[(int)(ink * 5 + 0.5f)]);
-        }
-        printf("\n");
-    }
-}
-
 // Draw one test image, with the network's answer and how sure it is
 static void show(tensor_pool_t *pool, nn_t *net, mnist_t *set, uint32_t i)
 {
@@ -54,7 +37,7 @@ static void show(tensor_pool_t *pool, nn_t *net, mnist_t *set, uint32_t i)
         printf(", and gives %d %.1f%%", label, 100 * tensor_data(probs)[label]);
     }
     printf("\n");
-    draw(tensor_data(set->images) + (size_t)i * MNIST_PIXELS);
+    mnist_draw(set, i);
 }
 
 int main(int argc, char **argv)
