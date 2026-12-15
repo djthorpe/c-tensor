@@ -94,6 +94,30 @@ static tensor_t *run(tensor_pool_t *pool, nn_t *net, tensor_t *x, uint32_t steps
     return tensor_sum(pool, y);
 }
 
+// Return true if every value in every weight and bias differs between two saved
+// files, or if want is false, if none does
+static bool changed(tensor_gguf_t *a, tensor_gguf_t *b, bool gru, bool want)
+{
+    const char *prefixes[] = {"", "keep.", "reset."}, *whats[] = {"weight", "memory", "bias"};
+    const int sizes[] = {IN * HIDDEN, HIDDEN * HIDDEN, HIDDEN};
+    for (int i = 0; i < (gru ? 3 : 1); i++)
+    {
+        for (int j = 0; j < 3; j++)
+        {
+            const float *x = a ? saved(a, prefixes[i], whats[j]) : NULL, *y = b ? saved(b, prefixes[i], whats[j]) : NULL;
+            for (int k = 0; k < sizes[j]; k++)
+            {
+                if (x == NULL || y == NULL || (x[k] != y[k]) != want)
+                {
+                    printf("     %s%s [%d]\n", prefixes[i], whats[j], k);
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
 static void test(const char *name, layer_fn layer, bool gru)
 {
     tensor_pool_t *pool = tensor_pool_create(8 << 20);
@@ -102,11 +126,17 @@ static void test(const char *name, layer_fn layer, bool gru)
     layer(net, IN, HIDDEN);
     tensor_t *x = tensor_param(pool, tensor_randn(pool, rng, (uint32_t[]){STEPS, BATCH, IN, 0}, 1));
 
-    // One training step first, so that the biases aren't zero
+    // One training step, which also means that the biases aren't zero below.
+    // Adam's first step moves every value which has a gradient, so a weight it
+    // missed would show. It should clear the gradients too, so that a step of
+    // plain gradient descent straight after it changes nothing.
+    tensor_gguf_t *before = nn_save(net, PATH) ? tensor_gguf_read(pool, PATH) : NULL;
     check(name, "trains", tensor_backward(run(pool, net, x, STEPS)) && nn_adam(net, 0.1f) && nn_save(net, PATH));
     tensor_gguf_t *file = tensor_gguf_read(pool, PATH);
-    const float *b = file ? saved(file, gru ? "reset." : "", "bias") : NULL;
-    check(name, "biases are trained and saved", b && b[0] != 0);
+    check(name, "every weight is trained", changed(before, file, gru, true));
+    nn_sgd(net, 1);
+    tensor_gguf_t *cleared = nn_save(net, PATH) ? tensor_gguf_read(pool, PATH) : NULL;
+    check(name, "every gradient is cleared", changed(file, cleared, gru, false));
 
     nn_state_t state = {0};
     float want[BATCH][HIDDEN] = {0};
@@ -138,7 +168,9 @@ static void test(const char *name, layer_fn layer, bool gru)
         tensor_data(x)[i] = value - 1e-2f;
         float down = tensor_item(run(pool, net, x, STEPS));
         tensor_data(x)[i] = value;
-        worst = fmaxf(worst, fabsf((up - down) / 2e-2f - tensor_grad(x)[i]));
+        float err = fabsf((up - down) / 2e-2f - tensor_grad(x)[i]);
+        ok = isfinite(err); // fmaxf would ignore NAN
+        worst = fmaxf(worst, err);
         first += i < BATCH * IN ? fabsf(tensor_grad(x)[i]) : 0;
     }
     check(name, "gradient of every step", ok && worst < 1e-2f && first > 0);

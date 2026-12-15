@@ -188,12 +188,12 @@ A real system needs millions of sentences and far bigger networks, so there's no
 
 ## In the code
 
-`names_rnn` writes its network out by hand. Here both are built from layers, and only one line is different:
+`names_rnn` writes its network out by hand. Here both are built from layers, and the only differences are the kind of layer in the middle, and `HIDDEN`, the size of its memory:
 
 ```c
 nn_embedding(net, 27, 16, 1);
-nn_gru(net, 16, 72);          // or nn_rnn(net, 16, 128)
-nn_linear(net, 72, 27);
+nn_gru(net, 16, HIDDEN);      // or nn_rnn(net, 16, HIDDEN)
+nn_linear(net, HIDDEN, 27);
 ```
 
 `nn_forward` has nowhere to keep a memory, so a recurrent network is run one step at a time with `nn_forward_step`. The memory is yours to look after, in an `nn_state_t`:
