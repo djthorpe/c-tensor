@@ -24,7 +24,7 @@
 // any of its inputs does.
 static tensor_t *tensor_result(tensor_pool_t *pool, tensor_op_t op, tensor_t *a, tensor_t *b, uint8_t ndims, const uint32_t *dims)
 {
-    if ((a && a->dtype != TENSOR_FLOAT32) || (op != OP_CROSS_ENTROPY && b && b->dtype != TENSOR_FLOAT32))
+    if ((a && a->dtype != TENSOR_FLOAT32) || (op != OP_CROSS_ENTROPY && op != OP_GATHER && b && b->dtype != TENSOR_FLOAT32))
     {
         debug("tensor: operation needs float32 inputs\n");
         return NULL;
@@ -163,6 +163,39 @@ tensor_t *tensor_matmul(tensor_pool_t *pool, tensor_t *a, tensor_t *b)
         return NULL;
     }
     cpu_matmul(n, k, m, a->data, false, b->data, false, t->data, false);
+    return t;
+}
+
+tensor_t *tensor_gather(tensor_pool_t *pool, tensor_t *a, tensor_t *b)
+{
+    if (a == NULL || b == NULL)
+    {
+        return NULL;
+    }
+    if (a->ndims != 2 || b->dtype != TENSOR_INT32 || b->ndims == TENSOR_MAX_DIMS)
+    {
+        debug("tensor_gather: need a [rows, cols] matrix and int32 indices\n");
+        return NULL;
+    }
+    for (uint32_t i = 0; i < b->nelems; i++)
+    {
+        if (b->idata[i] < 0 || (uint32_t)b->idata[i] >= a->dims[0])
+        {
+            debug("tensor_gather: index %d out of range\n", b->idata[i]);
+            return NULL;
+        }
+    }
+    uint32_t dims[TENSOR_MAX_DIMS];
+    for (uint8_t i = 0; i < b->ndims; i++)
+    {
+        dims[i] = b->dims[i];
+    }
+    dims[b->ndims] = a->dims[1];
+    tensor_t *t = tensor_result(pool, OP_GATHER, a, b, b->ndims + 1, dims);
+    if (t != NULL)
+    {
+        cpu_gather(b->nelems, a->dims[1], a->data, b->idata, t->data);
+    }
     return t;
 }
 
@@ -392,6 +425,69 @@ tensor_t *tensor_argmax(tensor_pool_t *pool, tensor_t *a)
     return t;
 }
 
+tensor_t *tensor_sample(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, tensor_t *logits, float temperature)
+{
+    assert(rng);
+    if (logits == NULL)
+    {
+        return NULL;
+    }
+    if (logits->dtype != TENSOR_FLOAT32 || logits->ndims != 2 || !(temperature >= 0))
+    {
+        debug("tensor_sample: need float32 [rows, cols] logits, and a temperature of at least 0\n");
+        return NULL;
+    }
+    if (temperature == 0)
+    {
+        return tensor_argmax(pool, logits);
+    }
+    tensor_t *scaled = tensor_alloc(pool, TENSOR_FLOAT32, 2, logits->dims);
+    if (scaled == NULL)
+    {
+        return NULL;
+    }
+
+    // Divide by the temperature. A tiny one could overflow, so first subtract
+    // each row's largest logit, which softmax ignores. Then the largest is 0
+    // and the rest are negative. exp(-1000) is already zero, so stop there.
+    uint32_t cols = logits->dims[1];
+    for (uint32_t i = 0; i < logits->nelems; i += cols)
+    {
+        const float *row = logits->data + i;
+        float max = row[0];
+        for (uint32_t j = 1; j < cols; j++)
+        {
+            max = row[j] > max ? row[j] : max;
+        }
+        for (uint32_t j = 0; j < cols; j++)
+        {
+            double z = ((double)row[j] - max) / temperature;
+            scaled->data[i + j] = z < -1000 ? -1000 : (float)z;
+        }
+    }
+    tensor_t *p = tensor_softmax(pool, scaled);
+    tensor_t *t = p ? tensor_alloc(pool, TENSOR_INT32, 1, logits->dims) : NULL;
+    if (t == NULL)
+    {
+        return NULL;
+    }
+
+    // Imagine each row's probabilities laid end to end, from 0 to 1. Pick a
+    // point at random, and see whose it is.
+    for (uint32_t i = 0; i < p->dims[0]; i++)
+    {
+        const float *row = p->data + (size_t)i * cols;
+        double left = tensor_math_rand_float64(rng);
+        uint32_t j = 0;
+        while (j < cols - 1 && left >= row[j])
+        {
+            left -= row[j++];
+        }
+        t->idata[i] = (int32_t)j;
+    }
+    return t;
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // BACKWARD
 //
@@ -500,6 +596,12 @@ void tensor_op_backward(tensor_t *t)
         cpu_cross_entropy_backward_acc(rows, cols, a->data, b->idata, g[0] / rows, a->grad);
         break;
     }
+
+    case OP_GATHER:
+        // Each row of t is a copy of a row of a. A row looked up several times
+        // gets the sum of their gradients, and one never looked up gets none.
+        cpu_gather_backward_acc(b->nelems, a->dims[1], b->idata, g, a->grad);
+        break;
 
     case OP_UNFOLD:
         // Each value of t is a copy of one pixel. Overlapping patches copy the

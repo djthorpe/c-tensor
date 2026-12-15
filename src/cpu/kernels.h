@@ -38,6 +38,11 @@ void cpu_matmul(uint32_t n, uint32_t k, uint32_t m,
                 const float *a, bool ta, const float *b, bool tb,
                 float *restrict out, bool acc);
 
+// Copy row index[i] of a to row i of out, and the reverse: add row i of g to
+// row index[i] of out
+void cpu_gather(uint32_t n, uint32_t cols, const float *a, const int32_t *index, float *out);
+void cpu_gather_backward_acc(uint32_t n, uint32_t cols, const int32_t *index, const float *g, float *out);
+
 // Images [n, rows, cols, ch]. Unfold copies the size x size patch around every
 // pixel into a row of out, with zeros beyond the edges. Maxpool keeps the
 // largest value in each size x size block.

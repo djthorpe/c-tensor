@@ -6,13 +6,13 @@ tensors, gradients and backpropagation.
 - float32 tensors, up to 4 dimensions, allocated from memory pools; int32 tensors for labels.
 - Views, which share values without copying them: `slice` and `reshape`.
 - Operations: `add`, `sub`, `mul` (with broadcasting), `matmul`, `tanh`,
-  `sigmoid`, `relu`, `softmax`, `sum`, `mean`, `argmax`, `conv2d`, `maxpool2d`, and `mse` and
+  `sigmoid`, `relu`, `softmax`, `sum`, `mean`, `argmax`, `sample`, `gather`, `conv2d`, `maxpool2d`, and `mse` and
   `cross_entropy` losses.
 - Reverse-mode autograd: each operation records its inputs; `tensor_backward`
   runs them in reverse with the chain rule.
 - Optimisers: gradient descent with `tensor_sgd`, `tensor_momentum` and `tensor_adam`.
 - Against overfitting: `tensor_weight_decay` and `tensor_dropout`.
-- A small layer API (`tensor/nn.h`) for building networks from linear, convolution and activation layers.
+- A small layer API (`tensor/nn.h`) for building networks from linear, convolution, embedding and activation layers.
 - Saving and loading networks as [GGUF](examples/digits/README.md) files, the format llama.cpp uses (`tensor/gguf.h`).
 
 ## Setup
@@ -68,6 +68,7 @@ make optimisers  # compare SGD, momentum and Adam
 make overfitting # hold back overfitting with weight decay and dropout
 make conv        # recognise digits with a convolutional network (about a minute)
 make digits      # train a network once and save it, then load it and use it
+make names       # learn from real names, then make up new ones
 ```
 
 The [examples](examples/README.md) are meant to be read in order.
@@ -119,4 +120,5 @@ For additional notes, check each example's README file, which are all indexed in
 - `tests/regularise.c` — checks dropout and weight decay.
 - `tests/images.c` — checks convolution and max pooling against values worked out by hand.
 - `tests/gguf.c` — checks saving and loading, including damaged files.
+- `tests/text.c` — checks looking up rows, and sampling.
 - `examples` — contains various example projects demonstrating the use of the library for different tasks.

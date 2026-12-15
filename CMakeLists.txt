@@ -55,6 +55,9 @@ add_test(NAME images COMMAND images)
 add_executable(gguf tests/gguf.c)
 target_link_libraries(gguf tensor)
 add_test(NAME gguf COMMAND gguf)
+add_executable(text tests/text.c)
+target_link_libraries(text tensor)
+add_test(NAME text COMMAND text)
 
 # Examples
 add_executable(xor examples/xor/main.c)
@@ -83,3 +86,6 @@ target_link_libraries(digits_train tensor)
 
 add_executable(digits examples/digits/main.c examples/mnist/mnist.c)
 target_link_libraries(digits tensor)
+
+add_executable(names examples/names/main.c examples/names/names.c)
+target_link_libraries(names tensor)

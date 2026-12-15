@@ -1,0 +1,83 @@
+// Checks looking up rows, sampling, and the embedding layer.
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <tensor/tensor.h>
+#include <tensor/nn.h>
+
+#define PATH "text_test.gguf"
+#define N 10000
+
+static int failures = 0;
+
+static void check(const char *name, bool ok)
+{
+    printf("%s %s\n", ok ? "ok  " : "FAIL", name);
+    failures += !ok;
+}
+
+// Sample N times from the same logits, and compare with the probabilities
+static bool sampled(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, float temperature, const float want[3])
+{
+    tensor_t *logits = tensor_mat(pool, N, 3, NULL);
+    for (int i = 0; i < N; i++)
+    {
+        // Probabilities 0.2, 0.3 and 0.5
+        tensor_data(logits)[i * 3] = logf(0.2f);
+        tensor_data(logits)[i * 3 + 1] = logf(0.3f);
+        tensor_data(logits)[i * 3 + 2] = logf(0.5f);
+    }
+    tensor_t *t = tensor_sample(pool, rng, logits, temperature);
+    int counts[3] = {0};
+    for (int i = 0; t != NULL && i < N; i++)
+    {
+        counts[tensor_data_int32(t)[i]]++;
+    }
+    // 0.02 is at least 4 standard deviations
+    return t != NULL && fabsf((float)counts[0] / N - want[0]) < 0.02f && fabsf((float)counts[1] / N - want[1]) < 0.02f &&
+           fabsf((float)counts[2] / N - want[2]) < 0.02f;
+}
+
+int main(void)
+{
+    tensor_pool_t *pool = tensor_pool_create(8 << 20);
+    tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(pool, 1);
+
+    tensor_t *table = tensor_mat(pool, 3, 2, (float[]){1, 2, 3, 4, 5, 6});
+    tensor_t *t = tensor_gather(pool, table, tensor_create_int32(pool, (uint32_t[]){2, 2, 0}, (int32_t[]){2, 0, 2, 1}));
+    check("gather", t && tensor_ndims(t) == 3 && tensor_dim(t, 2) == 2 &&
+                        memcmp(tensor_data(t), (float[]){5, 6, 1, 2, 5, 6, 3, 4}, 8 * sizeof(float)) == 0);
+    check("gather: index too large", tensor_gather(pool, table, tensor_create_int32(pool, (uint32_t[]){1, 0}, (int32_t[]){3})) == NULL);
+    check("gather: index negative", tensor_gather(pool, table, tensor_create_int32(pool, (uint32_t[]){1, 0}, (int32_t[]){-1})) == NULL);
+    check("gather: float32 indices", tensor_gather(pool, table, tensor_vec(pool, 1, NULL)) == NULL);
+
+    // At temperature 0.5 each probability is squared, then scaled to add to 1
+    check("sample: temperature 1", sampled(pool, rng, 1, (float[]){0.2f, 0.3f, 0.5f}));
+    check("sample: temperature 0.5", sampled(pool, rng, 0.5f, (float[]){0.04f / 0.38f, 0.09f / 0.38f, 0.25f / 0.38f}));
+    check("sample: tiny temperature", sampled(pool, rng, 1e-39f, (float[]){0, 0, 1}));
+    check("sample: huge temperature", sampled(pool, rng, 1e30f, (float[]){1 / 3.0f, 1 / 3.0f, 1 / 3.0f}));
+    check("sample: temperature 0", sampled(pool, rng, 0, (float[]){0, 0, 1}));
+    check("sample: negative temperature", tensor_sample(pool, rng, table, -1) == NULL);
+
+    nn_t *net = nn_create(pool, rng);
+    nn_embedding(net, 5, 4, 3);
+    nn_linear(net, 12, 2);
+    tensor_t *x = tensor_create_int32(pool, (uint32_t[]){2, 3, 0}, (int32_t[]){0, 4, 4, 1, 2, 3});
+    tensor_t *want = nn_forward(pool, net, x);
+    check("embedding", want && tensor_dim(want, 0) == 2 && tensor_dim(want, 1) == 2);
+    check("embedding: wrong length", nn_forward(pool, net, tensor_create_int32(pool, (uint32_t[]){3, 2, 0}, NULL)) == NULL);
+    nn_t *loaded = nn_save(net, PATH) ? nn_load(pool, NULL, PATH) : NULL;
+    tensor_t *got = nn_forward(pool, loaded, x);
+    check("embedding: save and load", want && got && memcmp(tensor_data(want), tensor_data(got), 4 * sizeof(float)) == 0);
+    remove(PATH);
+
+    // Character 3 isn't in the input, so its row gets no gradient
+    tensor_backward(tensor_sum(pool, nn_forward(pool, net, tensor_create_int32(pool, (uint32_t[]){1, 3, 0}, (int32_t[]){0, 1, 2}))));
+    const float *g = tensor_grad(nn_weight(net, 0));
+    check("embedding: only rows used get a gradient", g[0] != 0 && g[2 * 4] != 0 && g[3 * 4] == 0 && g[4 * 4] == 0);
+
+    tensor_pool_destroy(pool);
+    return failures ? 1 : 0;
+}
