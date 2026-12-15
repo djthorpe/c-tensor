@@ -71,22 +71,74 @@ The reordered version does the same multiplications. It walks along rows of memo
 
 ## What it gets wrong
 
-At the end the program draws the first test image, and the first three it gets wrong:
+At the end the program draws the first test image, and it gets many of them wrong:
 
-```
+```bash
+Test image 0 is a 7. The network says 7 (99.9%)
+                              
+                              
+                              
+        .::..                 
+        +#+##@#########:      
+              . .....@@.      
+                   .@@.       
+                  :@#.        
+                 .@#.         
+                +@#.          
+               #@+            
+             :@@:             
+            :@@@.             
+            .::               
+
 Test image 8 is a 5. The network says 6 (82.0%), and gives 5 14.6%
+                              
+                              
+                 .::+++:#++   
+              .#@@@@@@@####   
+          :#. .+:+:..         
+        .#@.                  
+       :@#                    
+       @@@#+....  .           
+       .+@@@@@@@@@@@#.        
+           ..+@@#+#@@+        
+             .#@@#@@#:        
+               :+#:.          
+                              
+                              
 
+Test image 247 is a 4. The network says 2 (84.0%), and gives 4 0.4%
+                              
+                  ##          
+                 .@#          
+                 #@           
+                +@.           
+               +@: ::         
+              +@+ +@@.        
+           :+@@@++@@@+:.      
+         :#@@#..#@@@#+:.      
+        :@@@:  :@#:           
+        #@+.   :+.            
+                              
+                              
+                              
 
-                 .::+++:#++
-              .#@@@@@@@####
-          :#. .+:+:..
-        .#@.
-       :@#
-       @@@#+....  .
-       .+@@@@@@@@@@@#.
-           ..+@@#+#@@+
-             .#@@#@@#:
-               :+#:.
+Test image 259 is a 6. The network says 0 (94.9%), and gives 6 5.0%
+                              
+              :+.             
+            #@@:              
+           #@+                
+          :@+ .::++:::.       
+         .@@:+@#+++++#@@:     
+         :@@@@+       .@@:    
+         :@@+.         .@@    
+         :@@           :@#    
+          #@#:.       +@#     
+           :+#@####+#@+.      
+               :::::.         
+                              
+                              
+
+Test accuracy: 97.09%
 ```
 
 Some of these are hard for a person too. But the network also has a real weakness: it sees 784 separate numbers, with no idea which pixels are neighbours. A digit moved a few pixels to the side looks completely different to it. Convolution ([#7](https://github.com/djthorpe/c-tensor/issues/7)) deals with that.
