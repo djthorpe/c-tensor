@@ -40,3 +40,16 @@ Tells three species of iris apart from four measurements, using 150 real flowers
 - standardising the inputs before training
 - a training set and a test set, and accuracy on each
 - overfitting: test accuracy peaking and then dropping while training accuracy keeps rising
+
+## 4. [mnist](mnist/README.md): recognising handwritten digits
+
+```bash
+make mnist
+```
+
+Recognises digits from 28×28 pixel images, using 60,000 of them for training. It downloads the images (11 MB) the first time. It shows:
+
+- loading a dataset from files
+- training on small batches, shuffled before every pass ("epoch")
+- views: `tensor_slice` and `tensor_reshape` make a batch without copying it
+- how much the loop order matters in matrix multiplication

@@ -7,6 +7,16 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
     add_compile_options(-Wall -Wextra)
 endif()
 
+# Optimise by default: unoptimised, the mnist example is many times slower.
+# CMake's own flags for this build type also define NDEBUG, which would remove
+# the library's asserts and error messages, so they're replaced.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo)
+endif()
+if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+    set(CMAKE_C_FLAGS_RELWITHDEBINFO "-O3 -g")
+endif()
+
 # Library
 add_library(tensor STATIC
     src/base/debug.c
@@ -42,3 +52,6 @@ target_link_libraries(xor_nn tensor)
 
 add_executable(iris examples/iris/main.c)
 target_link_libraries(iris tensor)
+
+add_executable(mnist examples/mnist/main.c examples/mnist/mnist.c)
+target_link_libraries(mnist tensor)

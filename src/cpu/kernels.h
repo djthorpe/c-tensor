@@ -33,10 +33,10 @@ void cpu_mul_reduce_acc(uint32_t n, const float *g, const float *a, uint32_t nb,
 
 // Matrix multiply, out [n,m] = op(a) [n,k] x op(b) [k,m], where op() is a
 // transpose when ta or tb is set: a is then stored [k,n], b stored [m,k].
-// With acc set, the result is added to out.
+// With acc set, the result is added to out. out must not overlap a or b.
 void cpu_matmul(uint32_t n, uint32_t k, uint32_t m,
                 const float *a, bool ta, const float *b, bool tb,
-                float *out, bool acc);
+                float *restrict out, bool acc);
 
 // Activations: out = f(a)
 void cpu_tanh(uint32_t n, const float *a, float *out);
