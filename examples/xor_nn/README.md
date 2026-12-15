@@ -20,6 +20,8 @@ tensor_backward(loss);
 nn_sgd(net, LEARNING_RATE);
 ```
 
+The training and inference process is the same as in `xor`, but the network is now built using the layer API, which manages the weights, biases, and forward/backward passes automatically.
+
 ```bash
 make xor_nn
 ```
