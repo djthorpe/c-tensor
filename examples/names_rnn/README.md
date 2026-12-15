@@ -168,6 +168,6 @@ These are the same **vanishing gradients** as in the stacked sigmoid layers of [
 
 Names are short, so it gets by. Over a sentence of 100 characters, losing a fifth at each step would leave less than a billionth.
 
-The trouble is that the whole memory is rewritten at every step. A **GRU** ([#11](https://github.com/djthorpe/c-tensor/issues/11)) learns when to leave parts of it alone, which gives the gradient an easier way back.
+The trouble is that the whole memory is rewritten at every step. A [**GRU**](../names_gru/README.md) learns when to leave parts of it alone, which gives the gradient an easier way back.
 
 The program exits with a failure unless the test loss beats the letter-frequency guess by at least 0.5.
