@@ -66,3 +66,16 @@ Trains three copies of a network on the same digits, each with a different way o
 - Adam: a step size of its own for every weight
 - vanishing gradients: why stacked sigmoid layers are slow to train
 - how much the learning rate matters, and that Adam isn't always better
+
+## 6. [overfitting](overfitting/README.md): weight decay and dropout
+
+```bash
+make overfitting
+```
+
+Trains on 1,000 digits, 200 of them with the wrong label, and watches a network memorise the mistakes. It shows:
+
+- overfitting: 100% on the training set, and getting worse on new digits
+- weight decay: pulling weights towards zero
+- dropout: switching off random units, only while training
+- choosing settings with a validation set, not the test set

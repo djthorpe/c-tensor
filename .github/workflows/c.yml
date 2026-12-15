@@ -25,3 +25,5 @@ jobs:
       run: make mnist
     - name: compare optimisers
       run: make optimisers
+    - name: compare overfitting
+      run: make overfitting

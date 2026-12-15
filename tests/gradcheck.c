@@ -111,6 +111,13 @@ static tensor_t *fn_reshape(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
     return tensor_sum(pool, tensor_mul(pool, h, c[0]));
 }
 
+// The same seed every time, so each evaluation drops the same elements
+static tensor_t *fn_dropout(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    tensor_math_rand_generator_t *seeded = tensor_math_rand_generator_create(pool, 7);
+    return tensor_sum(pool, tensor_mul(pool, tensor_dropout(pool, seeded, p[0], 0.4f), c[0]));
+}
+
 // A two-layer network with a mean squared error loss
 static tensor_t *fn_mlp(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
 {
@@ -190,6 +197,7 @@ int main(void)
         {"xentropy", {param(4, 3)}, {tensor_create_int32(fixed, (uint32_t[]){4, 0}, (int32_t[]){2, 0, 1, 2})}, fn_cross_entropy},
         {"slice", {param(3, 4)}, {constant(2, 4)}, fn_slice},
         {"reshape", {param(3, 4)}, {constant(2, 6)}, fn_reshape},
+        {"dropout", {param(3, 4)}, {constant(3, 4)}, fn_dropout},
         {"mlp", {param(2, 3), param(0, 3), param(3, 1), param(0, 1)}, {constant(4, 2), constant(4, 1)}, fn_mlp},
     };
 

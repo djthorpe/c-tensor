@@ -319,6 +319,14 @@ void cpu_argmax(uint32_t rows, uint32_t cols, const float *a, int32_t *out)
 ///////////////////////////////////////////////////////////////////////////////
 // OPTIMISERS
 
+void cpu_scale(uint32_t n, float scale, float *p)
+{
+    for (uint32_t i = 0; i < n; i++)
+    {
+        p[i] *= scale;
+    }
+}
+
 void cpu_momentum(uint32_t n, float lr, float beta, const float *g, float *m, float *p)
 {
     for (uint32_t i = 0; i < n; i++)

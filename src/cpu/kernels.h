@@ -73,6 +73,9 @@ void cpu_cross_entropy_backward_acc(uint32_t rows, uint32_t cols, const float *l
 // Index of the largest value in each row
 void cpu_argmax(uint32_t rows, uint32_t cols, const float *a, int32_t *out);
 
+// p[i] *= scale
+void cpu_scale(uint32_t n, float scale, float *p);
+
 // Optimisers: update the parameters p, and the running averages m (gradients)
 // and v (squared gradients), from the gradients g. step counts from 1.
 void cpu_momentum(uint32_t n, float lr, float beta, const float *g, float *m, float *p);

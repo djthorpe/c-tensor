@@ -133,6 +133,11 @@ tensor_t *tensor_tanh(tensor_pool_t *pool, tensor_t *a);
 tensor_t *tensor_sigmoid(tensor_pool_t *pool, tensor_t *a);
 tensor_t *tensor_relu(tensor_pool_t *pool, tensor_t *a);
 
+// Dropout, used only while training: set each element to zero with probability
+// p (from 0 up to, but not including, 1), and multiply the rest by 1 / (1 - p)
+// so the average stays the same. The choice is random and different every time.
+tensor_t *tensor_dropout(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, tensor_t *a, float p);
+
 // Reductions to a scalar
 tensor_t *tensor_sum(tensor_pool_t *pool, tensor_t *a);
 tensor_t *tensor_mean(tensor_pool_t *pool, tensor_t *a);
@@ -225,5 +230,14 @@ bool tensor_momentum(tensor_t **params, size_t nparams, float lr, float beta);
  * @return            false if the pool is full, with no parameter changed
  */
 bool tensor_adam(tensor_t **params, size_t nparams, float lr);
+
+/**
+ * Weight decay: pull each parameter towards zero, param -= lr * decay * param
+ *
+ * Call it once per step along with any of the optimisers, with the same lr.
+ * With tensor_sgd it's the same as adding (decay / 2) * sum(param^2) to the
+ * loss, known as an L2 penalty. With tensor_adam it's known as AdamW.
+ */
+void tensor_weight_decay(tensor_t **params, size_t nparams, float lr, float decay);
 
 #endif

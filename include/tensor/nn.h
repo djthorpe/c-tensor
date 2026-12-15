@@ -49,7 +49,14 @@ void nn_sigmoid(nn_t *nn);
 void nn_relu(nn_t *nn);
 
 /**
- * Run the network on a batch of inputs
+ * Add a dropout layer, usually after an activation: while training, each
+ * output of the previous layer is set to zero with probability p. It only has
+ * an effect in nn_forward_train. See tensor_dropout.
+ */
+void nn_dropout(nn_t *nn, float p);
+
+/**
+ * Run the network on a batch of inputs, to use it or to test it
  *
  * @param pool        The pool for this step's tensors
  * @param nn          The network
@@ -57,6 +64,13 @@ void nn_relu(nn_t *nn);
  * @return            Outputs, [batch, out], or NULL on error
  */
 tensor_t *nn_forward(tensor_pool_t *pool, nn_t *nn, tensor_t *x);
+
+/**
+ * The same, for a training step: dropout layers are switched on
+ *
+ * Without any dropout layers there's no difference between the two.
+ */
+tensor_t *nn_forward_train(tensor_pool_t *pool, nn_t *nn, tensor_t *x);
 
 /**
  * Gradient descent step on every parameter of the network
@@ -73,6 +87,13 @@ void nn_sgd(nn_t *nn, float lr);
  */
 bool nn_momentum(nn_t *nn, float lr, float beta);
 bool nn_adam(nn_t *nn, float lr);
+
+/**
+ * Pull every weight towards zero: see tensor_weight_decay. Call it once per
+ * step along with the optimiser. Biases are left alone: each only shifts one
+ * output, so they do little to help a network memorise.
+ */
+void nn_weight_decay(nn_t *nn, float lr, float decay);
 
 /**
  * Print the layers and their shapes

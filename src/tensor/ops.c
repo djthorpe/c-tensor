@@ -181,6 +181,32 @@ tensor_t *tensor_relu(tensor_pool_t *pool, tensor_t *a)
     return tensor_unary(pool, OP_RELU, a);
 }
 
+// There's no OP_DROPOUT: it's a multiplication by a mask of random values, so
+// backprop already knows what to do. Dropped elements get no gradient.
+tensor_t *tensor_dropout(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, tensor_t *a, float p)
+{
+    assert(rng);
+    if (a == NULL)
+    {
+        return NULL;
+    }
+    if (!(p >= 0 && p < 1))
+    {
+        debug("tensor_dropout: p must be at least 0 and less than 1\n");
+        return NULL;
+    }
+    tensor_t *mask = tensor_alloc(pool, TENSOR_FLOAT32, a->ndims, a->dims);
+    if (mask == NULL)
+    {
+        return NULL;
+    }
+    for (uint32_t i = 0; i < mask->nelems; i++)
+    {
+        mask->data[i] = tensor_math_rand_float64(rng) < p ? 0.0f : 1.0f / (1.0f - p);
+    }
+    return tensor_mul(pool, a, mask);
+}
+
 tensor_t *tensor_sum(tensor_pool_t *pool, tensor_t *a)
 {
     if (a == NULL)
