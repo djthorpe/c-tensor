@@ -60,9 +60,19 @@ bool names_load(tensor_pool_t *pool, const char *path, names_t *train, names_t *
     train->names = tensor_pool_alloc(pool, count * sizeof(name), NULL);
     test->names = tensor_pool_alloc(pool, count * sizeof(name), NULL);
     bool ok = train->names != NULL && test->names != NULL;
-    rewind(f);
-    for (uint32_t i = 0; ok && i < count && names_next(f, name) == 1; i++)
+    if (ok && fseek(f, 0, SEEK_SET) != 0)
     {
+        fprintf(stderr, "%s: can't go back to the start\n", path);
+        ok = false;
+    }
+    for (uint32_t i = 0; ok && i < count; i++)
+    {
+        if (names_next(f, name) != 1)
+        {
+            fprintf(stderr, "%s: can't read line %u again\n", path, i + 1);
+            ok = false;
+            break;
+        }
         names_t *list = i % TEST_EVERY == TEST_EVERY - 1 ? test : train;
         strcpy(list->names[list->count++], name);
     }

@@ -441,7 +441,31 @@ tensor_t *tensor_sample(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, 
     {
         return tensor_argmax(pool, logits);
     }
-    tensor_t *p = tensor_softmax(pool, tensor_mul(pool, logits, tensor_scalar(pool, 1.0f / temperature)));
+    tensor_t *scaled = tensor_alloc(pool, TENSOR_FLOAT32, 2, logits->dims);
+    if (scaled == NULL)
+    {
+        return NULL;
+    }
+
+    // Divide by the temperature. A tiny one could overflow, so first subtract
+    // each row's largest logit, which softmax ignores. Then the largest is 0
+    // and the rest are negative. exp(-1000) is already zero, so stop there.
+    uint32_t cols = logits->dims[1];
+    for (uint32_t i = 0; i < logits->nelems; i += cols)
+    {
+        const float *row = logits->data + i;
+        float max = row[0];
+        for (uint32_t j = 1; j < cols; j++)
+        {
+            max = row[j] > max ? row[j] : max;
+        }
+        for (uint32_t j = 0; j < cols; j++)
+        {
+            double z = ((double)row[j] - max) / temperature;
+            scaled->data[i + j] = z < -1000 ? -1000 : (float)z;
+        }
+    }
+    tensor_t *p = tensor_softmax(pool, scaled);
     tensor_t *t = p ? tensor_alloc(pool, TENSOR_INT32, 1, logits->dims) : NULL;
     if (t == NULL)
     {
@@ -450,7 +474,6 @@ tensor_t *tensor_sample(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, 
 
     // Imagine each row's probabilities laid end to end, from 0 to 1. Pick a
     // point at random, and see whose it is.
-    uint32_t cols = p->dims[1];
     for (uint32_t i = 0; i < p->dims[0]; i++)
     {
         const float *row = p->data + (size_t)i * cols;

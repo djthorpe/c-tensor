@@ -162,6 +162,11 @@ int main(int argc, char **argv)
         fprintf(stderr, "can't load the names\n");
         return EXIT_FAILURE;
     }
+    if (train_set.count < BATCH)
+    {
+        fprintf(stderr, "need at least %d characters to train with, but there are %u\n", BATCH, train_set.count);
+        return EXIT_FAILURE;
+    }
     printf("%u training names (%u characters to predict), %u test names\n\n", train.count, train_set.count, test.count);
 
     nn_t *net = nn_create(params, rng);

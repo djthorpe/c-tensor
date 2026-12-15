@@ -56,6 +56,8 @@ int main(void)
     // At temperature 0.5 each probability is squared, then scaled to add to 1
     check("sample: temperature 1", sampled(pool, rng, 1, (float[]){0.2f, 0.3f, 0.5f}));
     check("sample: temperature 0.5", sampled(pool, rng, 0.5f, (float[]){0.04f / 0.38f, 0.09f / 0.38f, 0.25f / 0.38f}));
+    check("sample: tiny temperature", sampled(pool, rng, 1e-39f, (float[]){0, 0, 1}));
+    check("sample: huge temperature", sampled(pool, rng, 1e30f, (float[]){1 / 3.0f, 1 / 3.0f, 1 / 3.0f}));
     check("sample: temperature 0", sampled(pool, rng, 0, (float[]){0, 0, 1}));
     check("sample: negative temperature", tensor_sample(pool, rng, table, -1) == NULL);
 
