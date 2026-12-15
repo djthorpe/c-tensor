@@ -406,6 +406,11 @@ void tensor_op_backward(tensor_t *t)
         break;
     }
 
+    case OP_VIEW:
+        // The view's grad is part of a's grad, so whatever used the view has
+        // already added its contribution there
+        break;
+
     case OP_NONE:
         break;
     }

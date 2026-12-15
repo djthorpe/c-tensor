@@ -95,6 +95,22 @@ static tensor_t *fn_cross_entropy(tensor_pool_t *pool, tensor_t **p, tensor_t **
     return tensor_cross_entropy(pool, p[0], c[0]);
 }
 
+// Two overlapping slices of a tensor in the middle of the graph. The shared
+// row is used twice, and tanh must wait for both before passing gradients on.
+static tensor_t *fn_slice(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    tensor_t *h = tensor_tanh(pool, p[0]);
+    tensor_t *top = tensor_slice(pool, h, 0, 2);
+    tensor_t *bottom = tensor_slice(pool, h, 1, 2);
+    return tensor_sum(pool, tensor_mul(pool, tensor_mul(pool, top, bottom), c[0]));
+}
+
+static tensor_t *fn_reshape(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    tensor_t *h = tensor_reshape(pool, tensor_tanh(pool, p[0]), (uint32_t[]){2, 6, 0});
+    return tensor_sum(pool, tensor_mul(pool, h, c[0]));
+}
+
 // A two-layer network with a mean squared error loss
 static tensor_t *fn_mlp(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
 {
@@ -172,6 +188,8 @@ int main(void)
         {"mse", {param(3, 2), param(3, 2)}, {NULL}, fn_mse},
         {"softmax", {param(3, 4)}, {constant(3, 4)}, fn_softmax},
         {"xentropy", {param(4, 3)}, {tensor_create_int32(fixed, (uint32_t[]){4, 0}, (int32_t[]){2, 0, 1, 2})}, fn_cross_entropy},
+        {"slice", {param(3, 4)}, {constant(2, 4)}, fn_slice},
+        {"reshape", {param(3, 4)}, {constant(2, 6)}, fn_reshape},
         {"mlp", {param(2, 3), param(0, 3), param(3, 1), param(0, 1)}, {constant(4, 2), constant(4, 1)}, fn_mlp},
     };
 

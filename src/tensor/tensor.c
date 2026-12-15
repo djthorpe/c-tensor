@@ -5,7 +5,8 @@
 ///////////////////////////////////////////////////////////////////////////////
 // PRIVATE METHODS
 
-tensor_t *tensor_alloc(tensor_pool_t *pool, tensor_dtype_t dtype, uint8_t ndims, const uint32_t *dims)
+// Allocate a tensor with a shape, but no buffer for its values
+static tensor_t *tensor_alloc_shape(tensor_pool_t *pool, tensor_dtype_t dtype, uint8_t ndims, const uint32_t *dims)
 {
     assert(pool);
     if (ndims > TENSOR_MAX_DIMS)
@@ -32,12 +33,6 @@ tensor_t *tensor_alloc(tensor_pool_t *pool, tensor_dtype_t dtype, uint8_t ndims,
     {
         return NULL;
     }
-    // float and int32_t are both 4 bytes
-    t->data = tensor_pool_alloc(pool, nelems * sizeof(float), NULL);
-    if (t->data == NULL)
-    {
-        return NULL;
-    }
     t->id = id;
     t->pool = pool;
     t->dtype = dtype;
@@ -48,6 +43,18 @@ tensor_t *tensor_alloc(tensor_pool_t *pool, tensor_dtype_t dtype, uint8_t ndims,
         t->dims[i] = dims[i];
     }
     return t;
+}
+
+tensor_t *tensor_alloc(tensor_pool_t *pool, tensor_dtype_t dtype, uint8_t ndims, const uint32_t *dims)
+{
+    tensor_t *t = tensor_alloc_shape(pool, dtype, ndims, dims);
+    if (t == NULL)
+    {
+        return NULL;
+    }
+    // float and int32_t are both 4 bytes
+    t->data = tensor_pool_alloc(pool, t->nelems * sizeof(float), NULL);
+    return t->data ? t : NULL;
 }
 
 bool tensor_alloc_grad(tensor_pool_t *pool, tensor_t *t)
@@ -140,6 +147,75 @@ tensor_t *tensor_randn(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, c
         t->data[i] = (float)tensor_math_randn_float64(rng, 0.0, stddev);
     }
     return t;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// VIEWS
+
+// A view of a's elements from offset onwards. Values are stored row-major, so
+// any run of whole rows is one unbroken stretch of memory: a pointer to where
+// it starts is all that's needed.
+static tensor_t *tensor_view(tensor_pool_t *pool, tensor_t *a, size_t offset, uint8_t ndims, const uint32_t *dims)
+{
+    tensor_t *t = tensor_alloc_shape(pool, a->dtype, ndims, dims);
+    if (t == NULL)
+    {
+        return NULL;
+    }
+    assert(offset + t->nelems <= a->nelems);
+    if (a->dtype == TENSOR_INT32)
+    {
+        t->idata = a->idata + offset;
+    }
+    else
+    {
+        t->data = a->data + offset;
+    }
+    if (a->grad)
+    {
+        t->grad = a->grad + offset;
+        t->op = OP_VIEW;
+        t->a = a;
+    }
+    return t;
+}
+
+tensor_t *tensor_slice(tensor_pool_t *pool, tensor_t *t, uint32_t start, uint32_t n)
+{
+    if (t == NULL)
+    {
+        return NULL;
+    }
+    if (t->ndims == 0 || n == 0 || start >= t->dims[0] || n > t->dims[0] - start)
+    {
+        debug("tensor_slice: out of range\n");
+        return NULL;
+    }
+    uint32_t dims[TENSOR_MAX_DIMS];
+    memcpy(dims, t->dims, sizeof(dims));
+    dims[0] = n;
+    size_t row = t->nelems / t->dims[0];
+    return tensor_view(pool, t, start * row, t->ndims, dims);
+}
+
+tensor_t *tensor_reshape(tensor_pool_t *pool, tensor_t *t, const uint32_t *dims)
+{
+    int ndims = tensor_count_dims(dims);
+    if (t == NULL || ndims < 0)
+    {
+        return NULL;
+    }
+    uint64_t nelems = 1;
+    for (int i = 0; i < ndims; i++)
+    {
+        nelems *= dims[i];
+    }
+    if (nelems != t->nelems)
+    {
+        debug("tensor_reshape: the number of elements must stay the same\n");
+        return NULL;
+    }
+    return tensor_view(pool, t, 0, (uint8_t)ndims, dims);
 }
 
 ///////////////////////////////////////////////////////////////////////////////

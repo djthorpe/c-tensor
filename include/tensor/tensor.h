@@ -59,6 +59,27 @@ tensor_t *tensor_mat(tensor_pool_t *pool, uint32_t rows, uint32_t cols, const fl
 tensor_t *tensor_randn(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const uint32_t *dims, float stddev);
 
 ///////////////////////////////////////////////////////////////////////////////
+// VIEWS
+//
+// A view is a tensor with its own shape, but which shares another tensor's
+// values and gradients instead of copying them. Changing one changes the
+// other. A view must not outlive the tensor it looks at.
+
+/**
+ * View n entries of the first dimension, from start: rows 64 to 127 of a
+ * [60000,784] matrix is tensor_slice(pool, t, 64, 64), with shape [64,784]
+ */
+tensor_t *tensor_slice(tensor_pool_t *pool, tensor_t *t, uint32_t start, uint32_t n);
+
+/**
+ * View the same values with another shape, which must have the same number
+ * of elements: [64,28,28] as [64,784]
+ *
+ * @param dims        The new shape, terminated by a zero
+ */
+tensor_t *tensor_reshape(tensor_pool_t *pool, tensor_t *t, const uint32_t *dims);
+
+///////////////////////////////////////////////////////////////////////////////
 // TENSOR INFORMATION
 
 uint32_t tensor_id(tensor_t *t);

@@ -5,6 +5,7 @@
 typedef enum
 {
     OP_NONE = 0, // Created directly: an input or a parameter
+    OP_VIEW,     // Shares the values and gradients of a
     OP_ADD,
     OP_SUB,
     OP_MUL,
@@ -33,7 +34,8 @@ struct tensor_instance
     uint32_t nelems;
 
     // Values, and d(loss)/d(value) for each one. grad is NULL when the tensor
-    // takes no part in backpropagation, which int32 tensors never do.
+    // takes no part in backpropagation, which int32 tensors never do. In a
+    // view, both point into another tensor's buffers.
     union
     {
         float *data;     // TENSOR_FLOAT32

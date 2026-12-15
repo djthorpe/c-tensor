@@ -4,6 +4,7 @@ A small tensor library in C, written to learn how neural networks train:
 tensors, gradients and backpropagation.
 
 - float32 tensors, up to 4 dimensions, allocated from memory pools; int32 tensors for labels.
+- Views, which share values without copying them: `slice` and `reshape`.
 - Operations: `add`, `sub`, `mul` (with broadcasting), `matmul`, `tanh`,
   `sigmoid`, `relu`, `softmax`, `sum`, `mean`, `argmax`, and `mse` and
   `cross_entropy` losses.
@@ -12,11 +13,55 @@ tensors, gradients and backpropagation.
 - Gradient descent with `tensor_sgd`.
 - A small layer API (`tensor/nn.h`) for building networks from linear and activation layers.
 
+## Setup
+
+You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). The `mnist` example also uses curl, to download its data.
+
+On macOS, Apple's command line tools include git, make and clang. CMake comes from [Homebrew](https://brew.sh):
+
+```bash
+xcode-select --install
+brew install cmake
+```
+
+On Debian (12 or later) or Ubuntu (22.04 or later):
+
+```bash
+sudo apt install git make cmake clang curl
+```
+
+Then clone the repository, build it and run the tests:
+
+```bash
+git clone https://github.com/djthorpe/c-tensor.git
+cd c-tensor
+make test
+```
+
+`make` runs CMake for you, and everything it builds goes in `build`. To choose the compiler, set `CC` on the first build (run `make clean` first to change it later):
+
+```bash
+CC=clang make test
+```
+
+The default build is optimised. For stepping through the code in a debugger, use `make BUILD_TYPE=Debug`.
+
+To use CMake directly, without make:
+
+```bash
+cmake -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+## Running
+
 ```bash
 make test   # build, and check every gradient against a numerical estimate
 make xor    # train a two-layer network to compute XOR
 make xor_nn # the same, using the layer API
 make iris   # classify real flowers by species, with cross-entropy
+make mnist  # recognise handwritten digits (downloads 11 MB the first time)
 ```
 
 The [examples](examples/README.md) are meant to be read in order.

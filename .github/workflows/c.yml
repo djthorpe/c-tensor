@@ -21,3 +21,5 @@ jobs:
       run: make xor_nn
     - name: train iris
       run: make iris
+    - name: train mnist
+      run: make mnist

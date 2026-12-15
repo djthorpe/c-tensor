@@ -1,4 +1,5 @@
 #include <math.h>
+#include <string.h>
 #include "tensor_private.h"
 #include "cpu/kernels.h"
 
@@ -79,22 +80,49 @@ void cpu_mul_reduce_acc(uint32_t n, const float *g, const float *a, uint32_t nb,
 // when transposed. Being able to read either layout is what makes backprop
 // cheap: the gradients of a matmul are matmuls with a transposed input.
 
+//
+// The order of the loops doesn't change the answer, but it changes the speed a
+// lot. The obvious order, finishing one out[i][j] at a time, walks down a
+// column of B, jumping m floats on every step. Putting j innermost instead
+// walks along a row of B and a row of out, which the compiler can turn into
+// instructions that do several elements at once. When B is transposed its
+// columns are already contiguous, so the obvious order is kept.
+
 void cpu_matmul(uint32_t n, uint32_t k, uint32_t m,
                 const float *a, bool ta, const float *b, bool tb,
-                float *out, bool acc)
+                float *restrict out, bool acc)
 {
+    if (!acc)
+    {
+        memset(out, 0, (size_t)n * m * sizeof(float));
+    }
     for (uint32_t i = 0; i < n; i++)
     {
-        for (uint32_t j = 0; j < m; j++)
+        float *row = out + (size_t)i * m;
+        if (tb)
         {
-            float sum = 0;
+            for (uint32_t j = 0; j < m; j++)
+            {
+                const float *col = b + (size_t)j * k;
+                float sum = 0;
+                for (uint32_t p = 0; p < k; p++)
+                {
+                    sum += (ta ? a[(size_t)p * n + i] : a[(size_t)i * k + p]) * col[p];
+                }
+                row[j] += sum;
+            }
+        }
+        else
+        {
             for (uint32_t p = 0; p < k; p++)
             {
-                float av = ta ? a[p * n + i] : a[i * k + p];
-                float bv = tb ? b[j * k + p] : b[p * m + j];
-                sum += av * bv;
+                float av = ta ? a[(size_t)p * n + i] : a[(size_t)i * k + p];
+                const float *brow = b + (size_t)p * m;
+                for (uint32_t j = 0; j < m; j++)
+                {
+                    row[j] += av * brow[j];
+                }
             }
-            out[i * m + j] = acc ? out[i * m + j] + sum : sum;
         }
     }
 }

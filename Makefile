@@ -1,13 +1,15 @@
 BUILD_DIR := build
+BUILD_TYPE ?= RelWithDebInfo
+MNIST_DIR := examples/mnist/data
 CMAKE := $(shell which cmake)
 
-.PHONY: all config build test xor xor_nn iris clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data clean
 
 all: build
 
 config:
 	@test -x "$(CMAKE)" || (echo "Missing cmake binary" && exit 1)
-	@$(CMAKE) -B $(BUILD_DIR) -D CMAKE_BUILD_TYPE=Debug
+	@$(CMAKE) -B $(BUILD_DIR) -D CMAKE_BUILD_TYPE=$(BUILD_TYPE)
 
 build: config
 	@$(CMAKE) --build $(BUILD_DIR)
@@ -23,6 +25,12 @@ xor_nn: build
 
 iris: build
 	@$(BUILD_DIR)/iris
+
+mnist: build mnist-data
+	@$(BUILD_DIR)/mnist $(MNIST_DIR)
+
+mnist-data:
+	@examples/mnist/download.sh $(MNIST_DIR)
 
 clean:
 	@rm -rf $(BUILD_DIR)
