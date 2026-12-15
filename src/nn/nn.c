@@ -11,6 +11,7 @@ typedef enum
     NN_TANH,
     NN_SIGMOID,
     NN_RELU,
+    NN_DROPOUT,
 } nn_layer_type_t;
 
 typedef struct
@@ -18,6 +19,7 @@ typedef struct
     nn_layer_type_t type;
     tensor_t *w; // NN_LINEAR only
     tensor_t *b;
+    float p; // NN_DROPOUT only
 } nn_layer_t;
 
 struct nn_instance
@@ -128,7 +130,22 @@ void nn_relu(nn_t *nn)
     nn_add(nn, NN_RELU);
 }
 
-tensor_t *nn_forward(tensor_pool_t *pool, nn_t *nn, tensor_t *x)
+void nn_dropout(nn_t *nn, float p)
+{
+    if (nn != NULL && !(p >= 0 && p < 1))
+    {
+        fprintf(stderr, "nn: dropout must be at least 0 and less than 1\n");
+        nn->failed = true;
+        return;
+    }
+    nn_layer_t *layer = nn_add(nn, NN_DROPOUT);
+    if (layer != NULL)
+    {
+        layer->p = p;
+    }
+}
+
+static tensor_t *nn_run(tensor_pool_t *pool, nn_t *nn, tensor_t *x, bool training)
 {
     if (nn == NULL || nn->failed)
     {
@@ -151,9 +168,22 @@ tensor_t *nn_forward(tensor_pool_t *pool, nn_t *nn, tensor_t *x)
         case NN_RELU:
             x = tensor_relu(pool, x);
             break;
+        case NN_DROPOUT:
+            x = training ? tensor_dropout(pool, nn->rng, x, layer->p) : x;
+            break;
         }
     }
     return x;
+}
+
+tensor_t *nn_forward(tensor_pool_t *pool, nn_t *nn, tensor_t *x)
+{
+    return nn_run(pool, nn, x, false);
+}
+
+tensor_t *nn_forward_train(tensor_pool_t *pool, nn_t *nn, tensor_t *x)
+{
+    return nn_run(pool, nn, x, true);
 }
 
 void nn_sgd(nn_t *nn, float lr)
@@ -174,6 +204,21 @@ bool nn_adam(nn_t *nn, float lr)
     tensor_t *params[2 * NN_MAX_LAYERS];
     size_t nparams = nn_params(nn, params);
     return nparams > 0 && tensor_adam(params, nparams, lr);
+}
+
+void nn_weight_decay(nn_t *nn, float lr, float decay)
+{
+    if (nn == NULL || nn->failed)
+    {
+        return;
+    }
+    for (uint32_t i = 0; i < nn->nlayers; i++)
+    {
+        if (nn->layers[i].type == NN_LINEAR)
+        {
+            tensor_weight_decay(&nn->layers[i].w, 1, lr, decay);
+        }
+    }
 }
 
 void nn_print(nn_t *nn)
@@ -206,6 +251,9 @@ void nn_print(nn_t *nn)
             break;
         case NN_RELU:
             printf("  relu\n");
+            break;
+        case NN_DROPOUT:
+            printf("  dropout  %g\n", layer->p);
             break;
         }
     }

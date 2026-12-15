@@ -136,3 +136,12 @@ bool tensor_adam(tensor_t **params, size_t nparams, float lr)
     }
     return true;
 }
+
+void tensor_weight_decay(tensor_t **params, size_t nparams, float lr, float decay)
+{
+    for (size_t i = 0; i < nparams; i++)
+    {
+        assert(params[i]);
+        cpu_scale(params[i]->nelems, 1.0f - lr * decay, params[i]->data);
+    }
+}

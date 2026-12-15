@@ -45,6 +45,9 @@ add_test(NAME gradcheck COMMAND gradcheck)
 add_executable(optim tests/optim.c)
 target_link_libraries(optim tensor)
 add_test(NAME optim COMMAND optim)
+add_executable(regularise tests/regularise.c)
+target_link_libraries(regularise tensor)
+add_test(NAME regularise COMMAND regularise)
 
 # Examples
 add_executable(xor examples/xor/main.c)
@@ -61,3 +64,6 @@ target_link_libraries(mnist tensor)
 
 add_executable(optimisers examples/optimisers/main.c examples/mnist/mnist.c)
 target_link_libraries(optimisers tensor)
+
+add_executable(overfitting examples/overfitting/main.c examples/mnist/mnist.c)
+target_link_libraries(overfitting tensor)

@@ -3,7 +3,7 @@ BUILD_TYPE ?= RelWithDebInfo
 MNIST_DIR := examples/mnist/data
 CMAKE := $(shell which cmake)
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting clean
 
 all: build
 
@@ -31,6 +31,9 @@ mnist: build mnist-data
 
 optimisers: build mnist-data
 	@$(BUILD_DIR)/optimisers $(MNIST_DIR)
+
+overfitting: build mnist-data
+	@$(BUILD_DIR)/overfitting $(MNIST_DIR)
 
 mnist-data:
 	@examples/mnist/download.sh $(MNIST_DIR)
