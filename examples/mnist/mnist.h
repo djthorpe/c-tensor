@@ -45,4 +45,9 @@ tensor_t *mnist_batch(tensor_pool_t *pool, mnist_t *set, uint32_t start, uint32_
  */
 float mnist_accuracy(tensor_pool_t *pool, nn_t *net, mnist_t *set);
 
+/**
+ * Draw image i with characters
+ */
+void mnist_draw(mnist_t *set, uint32_t i);
+
 #endif

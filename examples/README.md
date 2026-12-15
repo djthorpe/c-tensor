@@ -92,3 +92,15 @@ Trains a convolutional network and a dense one on the same digits, then tests bo
 - max pooling, to shrink the image between layers
 - `conv2d` built from a matrix multiply, with one new operation
 - better accuracy with far fewer parameters
+
+## 8. [digits](digits/README.md): train once, use it later
+
+```bash
+make digits
+```
+
+One program trains a network and saves it. Another loads it and recognises digits straight away. It shows:
+
+- saving and loading a whole network with `nn_save` and `nn_load`
+- what's in a GGUF file, the format llama.cpp uses
+- using a network without any training code

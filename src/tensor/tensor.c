@@ -5,6 +5,22 @@
 ///////////////////////////////////////////////////////////////////////////////
 // PRIVATE METHODS
 
+// The number of elements in a shape, or zero if it's empty or there are more
+// than UINT32_MAX. Checking at every step means the product can't overflow.
+static uint64_t tensor_count_elems(uint8_t ndims, const uint32_t *dims)
+{
+    uint64_t nelems = 1;
+    for (uint8_t i = 0; i < ndims; i++)
+    {
+        nelems *= dims[i];
+        if (nelems > UINT32_MAX)
+        {
+            return 0;
+        }
+    }
+    return nelems;
+}
+
 // Allocate a tensor with a shape, but no buffer for its values
 static tensor_t *tensor_alloc_shape(tensor_pool_t *pool, tensor_dtype_t dtype, uint8_t ndims, const uint32_t *dims)
 {
@@ -16,12 +32,8 @@ static tensor_t *tensor_alloc_shape(tensor_pool_t *pool, tensor_dtype_t dtype, u
     }
 
     // Count the elements
-    uint64_t nelems = 1;
-    for (uint8_t i = 0; i < ndims; i++)
-    {
-        nelems *= dims[i];
-    }
-    if (nelems == 0 || nelems > UINT32_MAX)
+    uint64_t nelems = tensor_count_elems(ndims, dims);
+    if (nelems == 0)
     {
         debug("tensor_alloc: bad number of elements\n");
         return NULL;
@@ -205,12 +217,7 @@ tensor_t *tensor_reshape(tensor_pool_t *pool, tensor_t *t, const uint32_t *dims)
     {
         return NULL;
     }
-    uint64_t nelems = 1;
-    for (int i = 0; i < ndims; i++)
-    {
-        nelems *= dims[i];
-    }
-    if (nelems != t->nelems)
+    if (tensor_count_elems((uint8_t)ndims, dims) != t->nelems)
     {
         debug("tensor_reshape: the number of elements must stay the same\n");
         return NULL;

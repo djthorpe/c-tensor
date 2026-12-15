@@ -1,9 +1,10 @@
 BUILD_DIR := build
 BUILD_TYPE ?= RelWithDebInfo
 MNIST_DIR := examples/mnist/data
+DIGITS_MODEL := $(BUILD_DIR)/digits.gguf
 CMAKE := $(shell which cmake)
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train clean
 
 all: build
 
@@ -37,6 +38,16 @@ overfitting: build mnist-data
 
 conv: build mnist-data
 	@$(BUILD_DIR)/conv $(MNIST_DIR)
+
+# Uses the saved network, training one first if there isn't one
+digits: build mnist-data $(DIGITS_MODEL)
+	@$(BUILD_DIR)/digits $(MNIST_DIR) $(DIGITS_MODEL)
+
+digits_train: build mnist-data
+	@$(BUILD_DIR)/digits_train $(MNIST_DIR) $(DIGITS_MODEL)
+
+$(DIGITS_MODEL): | build mnist-data
+	@$(BUILD_DIR)/digits_train $(MNIST_DIR) $(DIGITS_MODEL)
 
 mnist-data:
 	@examples/mnist/download.sh $(MNIST_DIR)

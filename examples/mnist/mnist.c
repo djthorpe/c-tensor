@@ -168,3 +168,21 @@ float mnist_accuracy(tensor_pool_t *pool, nn_t *net, mnist_t *set)
     }
     return (float)right / set->count;
 }
+
+// Draw an image with characters. They're about twice as tall as they are
+// wide, so each stands for two pixels, one above the other.
+void mnist_draw(mnist_t *set, uint32_t i)
+{
+    const float *pixels = tensor_data(set->images) + (size_t)i * MNIST_PIXELS;
+    const char shades[] = " .:+#@";
+    for (int y = 0; y < MNIST_SIZE; y += 2)
+    {
+        printf("  ");
+        for (int x = 0; x < MNIST_SIZE; x++)
+        {
+            float ink = (pixels[y * MNIST_SIZE + x] + pixels[(y + 1) * MNIST_SIZE + x]) / 2;
+            putchar(shades[(int)(ink * 5 + 0.5f)]);
+        }
+        printf("\n");
+    }
+}
