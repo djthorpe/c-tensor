@@ -116,10 +116,5 @@ For additional notes, check each example's README file, which are all indexed in
 - `src/gguf/gguf.c` — reads and writes GGUF files.
 - `src/cpu/kernels.c` — all the arithmetic, on plain float buffers. Another
   backend (a GPU) would supply its own versions of these.
-- `tests/gradcheck.c` — compares backprop with finite differences.
-- `tests/optim.c` — checks the optimisers against reference values.
-- `tests/regularise.c` — checks dropout and weight decay.
-- `tests/images.c` — checks convolution and max pooling against values worked out by hand.
-- `tests/gguf.c` — checks saving and loading, including damaged files.
-- `tests/text.c` — checks looking up rows, sampling, and leaving padding out of the loss.
+- `tests/` — the tests, including a comparison of backprop with finite differences.
 - `examples` — contains various example projects demonstrating the use of the library for different tasks.
