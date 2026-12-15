@@ -61,6 +61,9 @@ add_test(NAME text COMMAND text)
 add_executable(recurrent tests/recurrent.c)
 target_link_libraries(recurrent tensor)
 add_test(NAME recurrent COMMAND recurrent)
+add_executable(attention tests/attention.c)
+target_link_libraries(attention tensor)
+add_test(NAME attention COMMAND attention)
 
 # Examples
 add_executable(xor examples/xor/main.c)
@@ -98,3 +101,6 @@ target_link_libraries(names_rnn tensor)
 
 add_executable(names_gru examples/names_gru/main.c examples/names/names.c)
 target_link_libraries(names_gru tensor)
+
+add_executable(names_attention examples/names_attention/main.c examples/names/names.c)
+target_link_libraries(names_attention tensor)

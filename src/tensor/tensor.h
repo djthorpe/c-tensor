@@ -20,6 +20,8 @@ typedef enum
     OP_CROSS_ENTROPY,
     OP_UNFOLD,
     OP_MAXPOOL2D,
+    OP_TRANSPOSE,
+    OP_LAYERNORM,
     OP_GATHER,
 } tensor_op_t;
 
@@ -58,6 +60,7 @@ struct tensor_instance
     tensor_t *a;
     tensor_t *b;
     uint32_t size; // OP_UNFOLD, OP_MAXPOOL2D
+    uint8_t swap[2]; // OP_TRANSPOSE: the two dimensions, smallest first
 
     // Used by tensor_backward to order the graph
     bool visited;

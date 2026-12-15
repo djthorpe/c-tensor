@@ -5,8 +5,8 @@ tensors, gradients and backpropagation.
 
 - float32 tensors, up to 4 dimensions, allocated from memory pools; int32 tensors for labels.
 - Views, which share values without copying them: `slice` and `reshape`.
-- Operations: `add`, `sub`, `mul` (with broadcasting), `matmul`, `tanh`,
-  `sigmoid`, `relu`, `softmax`, `sum`, `mean`, `argmax`, `sample`, `gather`, `conv2d`, `maxpool2d`, and `mse` and
+- Operations: `add`, `sub`, `mul` (with broadcasting), `matmul`, `transpose`, `tanh`,
+  `sigmoid`, `relu`, `softmax`, `layernorm`, `sum`, `mean`, `argmax`, `sample`, `gather`, `conv2d`, `maxpool2d`, and `mse` and
   `cross_entropy` losses.
 - Reverse-mode autograd: each operation records its inputs; `tensor_backward`
   runs them in reverse with the chain rule.
@@ -71,6 +71,7 @@ make digits      # train a network once and save it, then load it and use it
 make names       # learn from real names, then make up new ones
 make names_rnn   # the same, with a recurrent network
 make names_gru   # compare that with a GRU, which chooses what to remember
+make names_attention # look back at every letter, with a tiny transformer
 ```
 
 The [examples](examples/README.md) are meant to be read in order.

@@ -172,6 +172,29 @@ void cpu_matmul(uint32_t n, uint32_t k, uint32_t m,
 ///////////////////////////////////////////////////////////////////////////////
 // LOOKUP
 
+void cpu_transpose(uint32_t outer, uint32_t a, uint32_t middle, uint32_t b, uint32_t inner, const float *x, float *out, bool acc)
+{
+    size_t size = (size_t)a * middle * b * inner;
+    for (uint32_t o = 0; o < outer; o++)
+    {
+        for (uint32_t i = 0; i < a; i++)
+        {
+            for (uint32_t m = 0; m < middle; m++)
+            {
+                for (uint32_t j = 0; j < b; j++)
+                {
+                    const float *from = x + o * size + (((size_t)i * middle + m) * b + j) * inner;
+                    float *to = out + o * size + (((size_t)j * middle + m) * a + i) * inner;
+                    for (uint32_t k = 0; k < inner; k++)
+                    {
+                        to[k] = acc ? to[k] + from[k] : from[k];
+                    }
+                }
+            }
+        }
+    }
+}
+
 void cpu_gather(uint32_t n, uint32_t cols, const float *a, const int32_t *index, float *out)
 {
     for (uint32_t i = 0; i < n; i++)
@@ -437,6 +460,50 @@ void cpu_softmax_backward_acc(uint32_t rows, uint32_t cols, const float *y, cons
         for (uint32_t j = 0; j < cols; j++)
         {
             out[i * cols + j] += yr[j] * (gr[j] - dot);
+        }
+    }
+}
+
+// The mean of a row, and the square root of its variance. The variance has a
+// little added, in case every value in the row is the same.
+static float cpu_row_mean(uint32_t cols, const float *row, float *stddev)
+{
+    float mean = cpu_sum(cols, row) / cols, variance = 0;
+    for (uint32_t j = 0; j < cols; j++)
+    {
+        variance += (row[j] - mean) * (row[j] - mean);
+    }
+    *stddev = sqrtf(variance / cols + 1e-5f);
+    return mean;
+}
+
+void cpu_layernorm(uint32_t rows, uint32_t cols, const float *x, float *out)
+{
+    for (uint32_t i = 0; i < rows; i++)
+    {
+        const float *row = x + (size_t)i * cols;
+        float stddev, mean = cpu_row_mean(cols, row, &stddev);
+        for (uint32_t j = 0; j < cols; j++)
+        {
+            out[(size_t)i * cols + j] = (row[j] - mean) / stddev;
+        }
+    }
+}
+
+void cpu_layernorm_backward_acc(uint32_t rows, uint32_t cols, const float *x, const float *y, const float *g, float *out)
+{
+    for (uint32_t i = 0; i < rows; i++)
+    {
+        const float *yr = y + (size_t)i * cols, *gr = g + (size_t)i * cols;
+        float stddev, gmean = cpu_sum(cols, gr) / cols, dot = 0;
+        cpu_row_mean(cols, x + (size_t)i * cols, &stddev);
+        for (uint32_t j = 0; j < cols; j++)
+        {
+            dot += gr[j] * yr[j];
+        }
+        for (uint32_t j = 0; j < cols; j++)
+        {
+            out[(size_t)i * cols + j] += (gr[j] - gmean - yr[j] * dot / cols) / stddev;
         }
     }
 }

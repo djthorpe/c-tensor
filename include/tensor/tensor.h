@@ -126,7 +126,16 @@ tensor_t *tensor_sub(tensor_pool_t *pool, tensor_t *a, tensor_t *b);
 tensor_t *tensor_mul(tensor_pool_t *pool, tensor_t *a, tensor_t *b);
 
 // Matrix multiply: a is [n,k], b is [k,m], the result is [n,m]
+//
+// Both can be batches of matrices, with the same dimensions in front: [32,n,k]
+// and [32,k,m] give [32,n,m], multiplying each pair of matrices by itself. Or b
+// can be a single matrix, which is used for the whole batch.
 tensor_t *tensor_matmul(tensor_pool_t *pool, tensor_t *a, tensor_t *b);
+
+// Swap two dimensions, counting from zero: swapping 0 and 1 of a [2,3] matrix
+// gives [3,2], with its rows as columns. The values are copied into their new
+// order, so unlike tensor_reshape this isn't a view.
+tensor_t *tensor_transpose(tensor_pool_t *pool, tensor_t *t, uint8_t i, uint8_t j);
 
 // Look up rows of a matrix: for each int32 index in b, copy that row of a
 // [rows, cols]. The result has the shape of b, with cols added at the end:
@@ -159,6 +168,12 @@ tensor_t *tensor_maxpool2d(tensor_pool_t *pool, tensor_t *x, uint32_t size);
 tensor_t *tensor_tanh(tensor_pool_t *pool, tensor_t *a);
 tensor_t *tensor_sigmoid(tensor_pool_t *pool, tensor_t *a);
 tensor_t *tensor_relu(tensor_pool_t *pool, tensor_t *a);
+
+// Layer normalisation: shift and scale each row (the last dimension) to have
+// mean 0 and variance 1. It keeps values at a sensible size in a network with
+// many layers. Usually followed by mul and add, with a trainable scale and
+// shift for each column.
+tensor_t *tensor_layernorm(tensor_pool_t *pool, tensor_t *a);
 
 // Dropout, used only while training: set each element to zero with probability
 // p (from 0 up to, but not including, 1), and multiply the rest by 1 / (1 - p)

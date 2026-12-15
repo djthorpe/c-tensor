@@ -143,3 +143,17 @@ Trains a gated recurrent unit (GRU) on the same names, next to the RNN. It shows
 - more of the gradient getting back to the early letters
 - recurrent networks built from layers, with `nn_rnn`, `nn_gru` and `nn_forward_step`
 - comparing networks fairly: as many weights in each, and more than one run
+
+## 12. [names_attention](names_attention/README.md): a tiny transformer
+
+```bash
+make names_attention
+```
+
+Learns from the same names with attention, in a network with the same design as GPT. It shows:
+
+- queries, keys and values, and which letters the trained network looks at
+- a mask, so that it can't see the answers
+- embeddings for positions, residual connections and layer normalisation
+- a learning rate which falls during training
+- why it's only a draw with the GRU on short names

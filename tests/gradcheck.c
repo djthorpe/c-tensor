@@ -145,6 +145,30 @@ static tensor_t *fn_gather(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
     return tensor_sum(pool, tensor_mul(pool, tensor_gather(pool, p[0], c[1]), c[0]));
 }
 
+static tensor_t *fn_transpose(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_transpose(pool, p[0], 1, 2), c[0]));
+}
+
+static tensor_t *fn_transpose_ends(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_transpose(pool, p[0], 3, 0), c[0]));
+}
+
+static tensor_t *fn_layernorm(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_layernorm(pool, p[0]), c[0]));
+}
+
+// One head of attention, with a mask: x is used as queries, keys and values
+static tensor_t *fn_attention(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    tensor_t *mask = tensor_mat(pool, 3, 3, (float[]){0, -INFINITY, -INFINITY, 0, 0, -INFINITY, 0, 0, 0});
+    tensor_t *scores = tensor_matmul(pool, tensor_matmul(pool, p[0], p[1]), tensor_transpose(pool, p[0], 1, 2));
+    tensor_t *weights = tensor_softmax(pool, tensor_add(pool, scores, mask));
+    return tensor_sum(pool, tensor_mul(pool, tensor_matmul(pool, weights, p[0]), c[0]));
+}
+
 // A two-layer network with a mean squared error loss
 static tensor_t *fn_mlp(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
 {
@@ -215,6 +239,12 @@ int main(void)
         {"sub", {param(3, 2), param(0, 2)}, {constant(3, 2)}, fn_sub},
         {"mul", {param(3, 2), param(0, 2)}, {constant(3, 2)}, fn_mul},
         {"matmul", {param(3, 4), param(4, 2)}, {constant(3, 2)}, fn_matmul},
+        {"matmul 3d", {tensor_param(fixed, tensor_randn(fixed, rng, (uint32_t[]){2, 3, 4, 0}, 1)), param(4, 2)}, {tensor_randn(fixed, rng, (uint32_t[]){2, 3, 2, 0}, 1)}, fn_matmul},
+        {"matmul 4d", {tensor_param(fixed, image(2, 2, 3, 4)), tensor_param(fixed, image(2, 2, 4, 2))}, {image(2, 2, 3, 2)}, fn_matmul},
+        {"transpose", {tensor_param(fixed, image(2, 3, 4, 2))}, {image(2, 4, 3, 2)}, fn_transpose},
+        {"swap ends", {tensor_param(fixed, image(2, 3, 4, 5))}, {image(5, 3, 4, 2)}, fn_transpose_ends},
+        {"layernorm", {param(3, 4)}, {constant(3, 4)}, fn_layernorm},
+        {"attention", {tensor_param(fixed, tensor_randn(fixed, rng, (uint32_t[]){2, 3, 4, 0}, 1)), param(4, 4)}, {tensor_randn(fixed, rng, (uint32_t[]){2, 3, 4, 0}, 1)}, fn_attention},
         {"tanh", {param(3, 2)}, {constant(3, 2)}, fn_tanh},
         {"sigmoid", {param(3, 2)}, {constant(3, 2)}, fn_sigmoid},
         {"relu", {param(3, 2)}, {constant(3, 2)}, fn_relu},

@@ -1,0 +1,195 @@
+# Names, with attention
+
+Makes up names with a tiny **transformer**, the kind of network behind GPT. It has no memory. It keeps every letter it has read, and for each prediction it looks back at whichever ones matter. That's **attention**.
+
+```bash
+make names_attention
+```
+
+It takes about 12 seconds.
+
+Network:
+
+```
+2 layers of 2 heads, 28 wide, 21363 parameters
+```
+
+Training:
+
+```
+epoch  1  train loss 2.371  test loss 2.249
+epoch  5  train loss 2.080  test loss 2.065
+epoch 10  train loss 1.967  test loss 2.004
+epoch 15  train loss 1.873  test loss 1.969
+epoch 20  train loss 1.793  test loss 1.949
+```
+
+Inference after training, at three [temperatures](../names/README.md#temperature):
+
+```
+Temperature 0.5:
+  lorie shaniqua arlen carlena abby alix britton maria
+  53% of 1000 are in the list of real names
+
+Temperature 1.0:
+  myrli bernita maryl littie kassey coelin sanya dronick
+  20% of 1000 are in the list of real names
+
+Temperature 1.5:
+  latesyne micely danieot beshwelter khristogur merajacya lilne clylia
+  9% of 1000 are in the list of real names
+```
+
+Your numbers may be slightly different. Compilers round in different ways, and small differences grow during training.
+
+## Looking back
+
+The networks in [names_rnn](../names_rnn/README.md) and [names_gru](../names_gru/README.md) read a name one letter at a time, and squeeze everything into a memory. Whatever doesn't fit, or didn't seem useful at the time, is gone.
+
+With attention, nothing is thrown away. Each position works out three things from its own letter, by multiplying by three sets of weights:
+
+- a **query**: what am I looking for?
+- a **key**: what do I have?
+- a **value**: what do I say, if someone looks at me?
+
+It's a bit like searching a library. Your query is compared with the key on every book's spine, and what you read is the value inside. But instead of choosing one book, you read a mixture of them all, mostly the ones which match best:
+
+```
+scores = query · key, for every position
+shares = softmax(scores)
+result = shares · values
+```
+
+1. Multiplying a query by a key, number by number, and adding up gives one score. The more alike they are, the higher the score.
+2. Softmax turns the scores into shares which add up to 1, as it does for the probabilities of the next letter.
+3. The result is the values mixed together in those shares.
+
+Nobody says what to look for. The three sets of weights start random, and training finds queries and keys which help to predict the next letter.
+
+In the code, `tensor_matmul` works out all of this at once, for every position in every name. There's no loop over the letters, as there was in the RNN. That matters a lot for big networks: a GPU can work on every word of a page at the same time, where an RNN has to wait for each word before it can start the next.
+
+## What it looks at
+
+This is the trained network reading "christina". Each row shows how it shares out its attention after reading the letter on the left:
+
+```
+  head 1    .    c    h    r    i    s    t    i    n    a
+       . 100%
+       c 100%   0%
+       h  22%  68%  10%
+       r  87%   6%   6%   1%
+       i   0%   4%   3%  93%   0%
+       s   1%   0%   2%   0%  95%   2%
+       t   0%   0%   0%   0%   1%   2%  98%
+       i   0%   1%   0%   0%   0%  31%  67%   0%
+       n   0%   0%   0%   0%   1%   0%   7%  48%  43%
+       a   0%   0%   0%   0%   0%   4%  49%   4%  30%  12%
+
+  head 2    .    c    h    r    i    s    t    i    n    a
+       . 100%
+       c   4%  96%
+       h   4%  62%  34%
+       r  17%   1%  81%   2%
+       i  76%   6%   7%   9%   2%
+       s   0%   0%   0%  99%   1%   0%
+       t   0%   1%   1%  96%   1%   0%   0%
+       i  94%   1%   2%   1%   1%   1%   0%   0%
+       n  67%  21%   2%   2%   1%   5%   3%   0%   0%
+       a   1%   4%   0%   4%   1%  28%   7%   6%  48%   1%
+```
+
+Take the row for `t`, when it has read "christ". Head 1 looks almost entirely at the `t` itself. Head 2 looks at the `r`, three letters back. The RNN would need to have kept the `r` in its memory through `i`, `s` and `t`. Here it's simply looked up.
+
+The two **heads** are two separate sets of queries, keys and values, working side by side, so a position can look for two things at once.
+
+The empty half of each table is the **mask**. While training, the whole name is there from the start, and without a mask the network could cheat by looking at the letter it's supposed to predict. The scores for later positions are set to minus infinity, which softmax turns into a share of exactly 0.
+
+## The whole network
+
+```mermaid
+flowchart TB
+    c["letters"] --> e["embedding<br/>[27,28]"] --> p1(("+"))
+    n["positions"] --> f["embedding<br/>[16,28]"] --> p1
+    p1 --> n1["normalise"] --> a["attention<br/>2 heads"] --> p2(("+"))
+    p1 --> p2
+    p2 --> n2["normalise"] --> t["think<br/>28→112→28"] --> p3(("+"))
+    p2 --> p3
+    p3 --> m["the same again, with its own weights"] --> n3["normalise"] --> l["linear 28→27"] --> z["27 logits"]
+```
+
+Four things here are new:
+
+- **Positions.** Attention only compares queries with keys, so by itself it can't tell "an" from "na". So each position has a row of trainable numbers, like each letter does, and the two are added. Without them, the loss on the kept-aside names below goes up from 1.981 to 2.009.
+- **Thinking.** Attention only gathers information. Then each position goes through two ordinary linear layers by itself, as in [mnist](../mnist/README.md), to do something with it.
+- **Adding, not replacing.** Each step's result is *added* to what was there. If a step has nothing to contribute, it can add almost nothing. Going backwards, the gradient passes through a `+` untouched, so it reaches the first layer without fading. This is called a **residual connection**.
+- **Normalising.** With so much adding, the numbers could grow from layer to layer. `tensor_layernorm` brings each row back to a mean of 0 and a variance of 1. Then a trainable scale and shift let the network choose another size if that's better.
+
+| | Parameters |
+| --- | --- |
+| Letters and positions | 1,204 |
+| Attention, in two layers | 6,272 |
+| Thinking, in two layers | 12,824 |
+| Normalising | 280 |
+| Last linear layer | 783 |
+
+## A falling learning rate
+
+The learning rate starts at 0.006 and goes down in a straight line, to reach zero at the end of the last epoch. Big steps get the network most of the way quickly, but they keep jumping past the best weights. Smaller steps let it settle. Language models are trained this way too.
+
+## Is it better?
+
+Not on names. Its test loss of 1.949 is lower than the GRU's 1.964, but much of that comes from the falling learning rate, which helps the others as well. These are averages over three runs, all with a falling learning rate. The loss is on 800 of the training names, kept aside for this:
+
+| Network | Parameters | Loss |
+| --- | --- | --- |
+| RNN, memory of 128 | 22,475 | 1.979 |
+| GRU, memory of 72 | 21,627 | 1.972 |
+| **Attention, 28 wide** (used here) | 21,363 | 1.981 |
+| Attention, 64 wide | 104,091 | 1.970 |
+
+That's a draw. A name has about six letters, and the next one depends mostly on the last few. A memory of 72 numbers is plenty for that, so being able to look back at everything doesn't gain much.
+
+An RNN also starts with a good guess built in: that recent letters matter most. A transformer has to learn even that from the data, and 7,200 names isn't a lot to learn from. With billions of words, and whole pages to look back over, it's the transformer which wins.
+
+## Does the gradient get back?
+
+This is the measurement from `names_rnn` and `names_gru`, for what reaches each position from the last prediction:
+
+```
+                  untrained   trained
+  0 steps back       100.0%    100.0%
+  1 step back         38.7%     75.5%
+  2 steps back        30.4%     55.7%
+  3 steps back        45.7%     56.1%
+  4 steps back        48.2%     27.0%
+  5 steps back        36.1%     22.2%
+  6 steps back        53.8%     20.1%
+  7 steps back        49.6%     26.0%
+  8 steps back        66.7%     35.3%
+```
+
+In the RNN, less got through with every step back: 2.7% was left after eight steps before training, and 15.4% after. Here it doesn't fade with distance, because the last position is connected straight to every other one. Eight steps back is as close as one. After training the numbers still go down at first, then up again, but now that shows what the network finds *useful*, not what it can reach.
+
+## From here to GPT
+
+GPT-2 is this network with a few details changed, and much more of everything:
+
+| | Here | GPT-2 small |
+| --- | --- | --- |
+| Reads | letters | pieces of words |
+| Choices for what comes next | 27 | 50,257 |
+| Furthest it can look back | 16 | 1,024 |
+| Layers | 2 | 12 |
+| Heads | 2 | 12 |
+| Width | 28 | 768 |
+| Parameters | 21,363 | 124 million |
+
+Attention was first added to [translation networks](../names_gru/README.md#how-translation-works), so that the decoder could look back at every word of the sentence. In 2017 a paper called [Attention Is All You Need](https://arxiv.org/abs/1706.03762) removed the recurrent part and kept only the attention. That was the first transformer.
+
+## What limits it
+
+- Every position looks at every one before it, so a text twice as long takes four times the work for attention. That's why there's a limit on how much a language model can read at once.
+- With no memory, `generate` reads the whole name again for every new letter. Real ones save the keys and values from earlier positions, so that only the new one has to be worked out.
+- A bigger network needs a faster computer. Nearly all the work is in `tensor_matmul`, which is what a GPU is good at ([#13](https://github.com/djthorpe/c-tensor/issues/13)).
+
+The program exits with a failure unless the test loss beats the letter-frequency guess by at least 0.5.
