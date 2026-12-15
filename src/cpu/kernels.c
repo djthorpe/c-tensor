@@ -108,7 +108,7 @@ static inline float cpu_dot(uint32_t k, const float *a, size_t step, const float
     uint32_t p = 0;
     if (step == 1)
     {
-        for (; p + 8 <= k; p += 8)
+        for (; k - p >= 8; p += 8)
         {
             for (uint32_t i = 0; i < 8; i++)
             {

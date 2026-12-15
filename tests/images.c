@@ -99,6 +99,21 @@ int main(void)
     nn_linear(net, 15, 2);
     check("layers: linear of the wrong size", rejected(net));
 
+    net = nn_create(pool, rng);
+    nn_image(net, 4, 4, 1);
+    nn_conv2d(net, 1, 0, 3);
+    nn_print(net);
+    check("layers: conv2d with no filters", rejected(net));
+
+    net = nn_create(pool, rng);
+    nn_linear(net, 16, 0);
+    nn_print(net);
+    check("layers: linear with no outputs", rejected(net));
+
+    net = nn_create(pool, rng);
+    nn_image(net, 1, 1, 1);
+    check("layers: scalar input to an image", nn_forward(pool, net, tensor_scalar(pool, 1)) == NULL);
+
     tensor_pool_destroy(pool);
     return failures ? 1 : 0;
 }

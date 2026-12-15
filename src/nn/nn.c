@@ -112,6 +112,11 @@ nn_t *nn_create(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
 
 void nn_linear(nn_t *nn, uint32_t in, uint32_t out)
 {
+    if (in == 0 || out == 0)
+    {
+        nn_fail(nn, "a linear layer needs at least one input and one output");
+        return;
+    }
     if (nn != NULL && nn->rows != 0)
     {
         nn_fail(nn, "a linear layer can't follow an image layer without nn_flatten");
@@ -157,9 +162,9 @@ void nn_image(nn_t *nn, uint32_t rows, uint32_t cols, uint32_t channels)
 
 void nn_conv2d(nn_t *nn, uint32_t in, uint32_t out, uint32_t size)
 {
-    if (nn != NULL && (nn->rows == 0 || nn->width != in || size % 2 == 0))
+    if (nn != NULL && (nn->rows == 0 || nn->width != in || out == 0 || size % 2 == 0))
     {
-        nn_fail(nn, "a convolution needs an image with the right number of channels, and an odd size");
+        nn_fail(nn, "a convolution needs an image with the right number of channels, at least one filter, and an odd size");
         return;
     }
     nn_layer_t *layer = nn_add(nn, NN_CONV2D);
@@ -266,6 +271,11 @@ static tensor_t *nn_run(tensor_pool_t *pool, nn_t *nn, tensor_t *x, bool trainin
             x = training ? tensor_dropout(pool, nn->rng, x, layer->p) : x;
             break;
         case NN_IMAGE:
+            if (tensor_ndims(x) == 0)
+            {
+                fprintf(stderr, "nn: the input needs a batch dimension\n");
+                return NULL;
+            }
             x = tensor_reshape(pool, x, (uint32_t[]){tensor_dim(x, 0), layer->dims[0], layer->dims[1], layer->dims[2], 0});
             break;
         case NN_CONV2D:
