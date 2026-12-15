@@ -27,7 +27,9 @@ typedef struct nn_instance nn_t;
  *
  * @param pool        The pool for the network and its parameters. It must
  *                    last as long as the network.
- * @param rng         Random number generator, to set the initial weights
+ * @param rng         Random number generator, to set the initial weights and
+ *                    for dropout while training. The network keeps using it,
+ *                    so it must last as long as the network too.
  * @return            The network, or NULL if the pool is full
  */
 nn_t *nn_create(tensor_pool_t *pool, tensor_math_rand_generator_t *rng);
@@ -90,7 +92,7 @@ bool nn_adam(nn_t *nn, float lr);
 
 /**
  * Pull every weight towards zero: see tensor_weight_decay. Call it once per
- * step along with the optimiser. Biases are left alone: each only shifts one
+ * step, after tensor_backward and before the optimiser. Biases are left alone: each only shifts one
  * output, so they do little to help a network memorise.
  */
 void nn_weight_decay(nn_t *nn, float lr, float decay);

@@ -99,6 +99,12 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
 
+    if (all.count < TRAIN)
+    {
+        fprintf(stderr, "need at least %d training images, but there are %u\n", TRAIN, all.count);
+        return EXIT_FAILURE;
+    }
+
     // Take copies of the first 1000, since they're about to be changed and
     // shuffled
     mnist_t train = {

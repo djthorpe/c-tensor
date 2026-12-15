@@ -234,8 +234,12 @@ bool tensor_adam(tensor_t **params, size_t nparams, float lr);
 /**
  * Weight decay: pull each parameter towards zero, param -= lr * decay * param
  *
- * Call it once per step along with any of the optimisers, with the same lr.
- * With tensor_sgd it's the same as adding (decay / 2) * sum(param^2) to the
+ * Call it once per step, after tensor_backward and before the optimiser, with
+ * the same lr. The order matters: backpropagation needs the parameters as they
+ * were in the forward pass, and decaying after the optimiser would shrink its
+ * update too.
+ *
+ * In that order, with tensor_sgd it's the same as adding (decay / 2) * sum(param^2) to the
  * loss, known as an L2 penalty. With tensor_adam it's known as AdamW.
  */
 void tensor_weight_decay(tensor_t **params, size_t nparams, float lr, float decay);
