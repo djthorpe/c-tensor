@@ -92,8 +92,8 @@ bool nn_adam(nn_t *nn, float lr);
 
 /**
  * Pull every weight towards zero: see tensor_weight_decay. Call it once per
- * step, after tensor_backward and before the optimiser. Biases are left alone: each only shifts one
- * output, so they do little to help a network memorise.
+ * step, after tensor_backward and before the optimiser. Biases are left alone:
+ * each only shifts one output, so they do little to help a network memorise.
  */
 void nn_weight_decay(nn_t *nn, float lr, float decay);
 

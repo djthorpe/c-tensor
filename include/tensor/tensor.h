@@ -239,8 +239,9 @@ bool tensor_adam(tensor_t **params, size_t nparams, float lr);
  * were in the forward pass, and decaying after the optimiser would shrink its
  * update too.
  *
- * In that order, with tensor_sgd it's the same as adding (decay / 2) * sum(param^2) to the
- * loss, known as an L2 penalty. With tensor_adam it's known as AdamW.
+ * In that order, with tensor_sgd it's the same as adding
+ * (decay / 2) * sum(param^2) to the loss, known as an L2 penalty. With
+ * tensor_adam it's known as AdamW.
  */
 void tensor_weight_decay(tensor_t **params, size_t nparams, float lr, float decay);
 
