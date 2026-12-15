@@ -187,7 +187,7 @@ Three characters isn't much to go on. By the sixth letter, the network has forgo
 | 4 | 2.043 |
 | 6 | 2.012 |
 
-A longer window helps, but only the table is shared between positions. The first linear layer has separate weights for each one, so a longer window means more weights, and what that layer learns about one position doesn't carry over to the next. A recurrent network ([#10](https://github.com/djthorpe/c-tensor/issues/10)) reads one character at a time, using the same weights every time, and keeps a memory of what came before.
+A longer window helps, but only the table is shared between positions. The first linear layer has separate weights for each one, so a longer window means more weights, and what that layer learns about one position doesn't carry over to the next. A [recurrent network](../names_rnn/README.md) reads one character at a time, using the same weights every time, and keeps a memory of what came before.
 
 ## The data
 

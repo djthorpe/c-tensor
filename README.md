@@ -69,6 +69,7 @@ make overfitting # hold back overfitting with weight decay and dropout
 make conv        # recognise digits with a convolutional network (about a minute)
 make digits      # train a network once and save it, then load it and use it
 make names       # learn from real names, then make up new ones
+make names_rnn   # the same, with a recurrent network
 ```
 
 The [examples](examples/README.md) are meant to be read in order.
@@ -115,10 +116,5 @@ For additional notes, check each example's README file, which are all indexed in
 - `src/gguf/gguf.c` — reads and writes GGUF files.
 - `src/cpu/kernels.c` — all the arithmetic, on plain float buffers. Another
   backend (a GPU) would supply its own versions of these.
-- `tests/gradcheck.c` — compares backprop with finite differences.
-- `tests/optim.c` — checks the optimisers against reference values.
-- `tests/regularise.c` — checks dropout and weight decay.
-- `tests/images.c` — checks convolution and max pooling against values worked out by hand.
-- `tests/gguf.c` — checks saving and loading, including damaged files.
-- `tests/text.c` — checks looking up rows, and sampling.
+- `tests/` — the tests, including a comparison of backprop with finite differences.
 - `examples` — contains various example projects demonstrating the use of the library for different tasks.

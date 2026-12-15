@@ -77,11 +77,13 @@ void cpu_softmax(uint32_t rows, uint32_t cols, const float *a, float *out);
 // Softmax gradient, using its output y: out += y * (g - sum(g * y)), per row
 void cpu_softmax_backward_acc(uint32_t rows, uint32_t cols, const float *y, const float *g, float *out);
 
-// Cross-entropy: mean over rows of -log(softmax(row)[label])
+// Cross-entropy: mean of -log(softmax(row)[label]), over the rows whose label
+// isn't TENSOR_IGNORE
 float cpu_cross_entropy(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels);
 
-// Cross-entropy gradient: out += scale * (softmax(row) - onehot(label))
-void cpu_cross_entropy_backward_acc(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels, float scale, float *out);
+// Cross-entropy gradient: out += g / count * (softmax(row) - onehot(label)),
+// where count is how many rows aren't ignored
+void cpu_cross_entropy_backward_acc(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels, float g, float *out);
 
 // Index of the largest value in each row
 void cpu_argmax(uint32_t rows, uint32_t cols, const float *a, int32_t *out);

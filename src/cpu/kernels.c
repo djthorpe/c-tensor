@@ -441,24 +441,50 @@ void cpu_softmax_backward_acc(uint32_t rows, uint32_t cols, const float *y, cons
     }
 }
 
+// How many rows have a label
+static uint32_t cpu_count_labels(uint32_t rows, const int32_t *labels)
+{
+    uint32_t count = 0;
+    for (uint32_t i = 0; i < rows; i++)
+    {
+        count += labels[i] != TENSOR_IGNORE;
+    }
+    return count;
+}
+
 // -log(p[label]) = -log(exp(z[label] - max) / sum) = log(sum) - (z[label] - max)
 float cpu_cross_entropy(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels)
 {
+    uint32_t count = cpu_count_labels(rows, labels);
     float loss = 0;
     for (uint32_t i = 0; i < rows; i++)
     {
+        if (labels[i] == TENSOR_IGNORE)
+        {
+            continue;
+        }
         const float *row = logits + i * cols;
         float max = cpu_row_max(cols, row);
         float sum = cpu_row_expsum(cols, row, max);
         loss += logf(sum) - (row[labels[i]] - max);
     }
-    return loss / rows;
+    return count > 0 ? loss / count : 0;
 }
 
-void cpu_cross_entropy_backward_acc(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels, float scale, float *out)
+void cpu_cross_entropy_backward_acc(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels, float g, float *out)
 {
+    uint32_t count = cpu_count_labels(rows, labels);
+    if (count == 0)
+    {
+        return;
+    }
+    float scale = g / count;
     for (uint32_t i = 0; i < rows; i++)
     {
+        if (labels[i] == TENSOR_IGNORE)
+        {
+            continue;
+        }
         const float *row = logits + i * cols;
         float max = cpu_row_max(cols, row);
         float sum = cpu_row_expsum(cols, row, max);

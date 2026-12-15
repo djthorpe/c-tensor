@@ -89,3 +89,6 @@ target_link_libraries(digits tensor)
 
 add_executable(names examples/names/main.c examples/names/names.c)
 target_link_libraries(names tensor)
+
+add_executable(names_rnn examples/names_rnn/main.c examples/names/names.c)
+target_link_libraries(names_rnn tensor)

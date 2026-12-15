@@ -80,6 +80,46 @@ bool names_load(tensor_pool_t *pool, const char *path, names_t *train, names_t *
     return ok;
 }
 
+void names_shuffle(names_t *list, tensor_math_rand_generator_t *rng)
+{
+    for (uint32_t i = list->count; i > 1; i--)
+    {
+        uint32_t j = (uint32_t)(tensor_math_rand_uint64(rng) % i);
+        char name[NAMES_MAX + 1];
+        memcpy(name, list->names[i - 1], sizeof(name));
+        memmove(list->names[i - 1], list->names[j], sizeof(name));
+        memcpy(list->names[j], name, sizeof(name));
+    }
+}
+
+bool names_batch(tensor_pool_t *pool, const names_t *list, uint32_t start, uint32_t n, tensor_t **x, tensor_t **y)
+{
+    uint32_t longest = 0;
+    for (uint32_t i = 0; i < n; i++)
+    {
+        uint32_t len = (uint32_t)strlen(list->names[start + i]);
+        longest = len > longest ? len : longest;
+    }
+    *x = tensor_create_int32(pool, (uint32_t[]){longest + 1, n, 0}, NULL);
+    *y = tensor_create_int32(pool, (uint32_t[]){longest + 1, n, 0}, NULL);
+    if (*x == NULL || *y == NULL)
+    {
+        return false;
+    }
+    int32_t *px = tensor_data_int32(*x), *py = tensor_data_int32(*y);
+    for (uint32_t i = 0; i < n; i++)
+    {
+        const char *name = list->names[start + i];
+        uint32_t len = (uint32_t)strlen(name);
+        for (uint32_t t = 0; t <= longest; t++)
+        {
+            px[t * n + i] = t > 0 && t <= len ? names_number(name[t - 1]) : NAMES_EDGE;
+            py[t * n + i] = t < len ? names_number(name[t]) : t == len ? NAMES_EDGE : TENSOR_IGNORE;
+        }
+    }
+    return true;
+}
+
 bool names_contain(const names_t *list, const char *name)
 {
     for (uint32_t i = 0; i < list->count; i++)
