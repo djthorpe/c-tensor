@@ -124,7 +124,67 @@ Yes, by a little. One run could be luck, so these are averages over three, each 
 
 With as many weights, the GRU is slightly better, and the worst of its three runs beat the best of the RNN's. Names are short, though, so they don't ask much of a memory. A GRU should have more to gain on longer text, where there's more to remember.
 
+### How translation works
+
 GRUs were introduced in [2014](https://arxiv.org/abs/1406.1078), for translating between languages. They're a simpler version of the **LSTM** ("long short-term memory") from 1997, which has three gates and a second memory. For years, much of translation and speech recognition was done with one or the other.
+
+You can't translate one word at a time. "The black cat" is "le chat noir" in French: the words are in a different order, and other sentences don't even have the same number of them. So you need to read the whole sentence before you start writing.
+
+That takes two networks, and the memory is what connects them:
+
+```mermaid
+flowchart LR
+    subgraph encoder
+        e1["step"] -->|h| e2["step"] -->|h| e3["step"]
+    end
+    subgraph decoder
+        d1["step"] -->|h| d2["step"] -->|h| d3["step"] -->|h| d4["step"]
+    end
+    the --> e1
+    black --> e2
+    cat --> e3
+    e3 ==>|h| d1
+    s["start"] --> d1 --> le
+    le2["le"] --> d2 --> chat
+    chat2["chat"] --> d3 --> noir
+    noir2["noir"] --> d4 --> stop["end"]
+```
+
+- The **encoder** reads the English, one word at a time. Its predictions aren't needed, only the memory it ends up with.
+- The **decoder** writes the French. It works just like making up a name, picking a word and feeding it back in, but its memory starts with what the encoder read, and not empty.
+
+With this library, it would look like this, where `word` makes a tensor from one word's number:
+
+```c
+nn_embedding(encoder, ENGLISH_WORDS, SIZE, 1);
+nn_gru(encoder, SIZE, HIDDEN);
+
+nn_embedding(decoder, FRENCH_WORDS, SIZE, 1);
+nn_gru(decoder, SIZE, HIDDEN);
+nn_linear(decoder, HIDDEN, FRENCH_WORDS);
+
+// Read the English
+nn_state_t state = {0};
+for (int i = 0; i < length; i++)
+{
+    nn_forward_step(pool, encoder, word(pool, english[i]), &state);
+}
+
+// Write the French, starting from the same memory
+int32_t next = START;
+do
+{
+    tensor_t *logits = nn_forward_step(pool, decoder, word(pool, next), &state);
+    next = tensor_data_int32(tensor_argmax(pool, logits))[0];
+    // print the word
+} while (next != END);
+```
+
+The same `state` can go from one to the other because both have their GRU in the same place, second, and with the same `HIDDEN` size.
+
+To train it, you need sentences which people have already translated. The decoder gets the real French words as its input, and the loss is how badly it predicts each next one. The gradient goes back through the decoder, through the memory, and into the encoder, so both learn together. Nobody tells the encoder what to remember about a sentence, only whether the translation was any good.
+
+A real system needs millions of sentences and far bigger networks, so there's no example to run here.
 
 ## In the code
 
@@ -152,6 +212,8 @@ The RNN here gets exactly the same loss as the one in `names_rnn`, 1.971, becaus
 
 ## What limits it
 
-However good the gates are, everything the network knows about a name so far has to fit into 72 numbers, and it has to decide what to keep before it knows what will be useful. **Attention** ([#12](https://github.com/djthorpe/c-tensor/issues/12)) takes another way: keep every step, and look back at whichever ones matter.
+However good the gates are, everything the network knows about a name so far has to fit into 72 numbers, and it has to decide what to keep before it knows what will be useful.
+
+Translation makes this much worse. The whole sentence has to fit through that one arrow between the encoder and the decoder, and the longer the sentence, the more gets lost. **Attention** ([#12](https://github.com/djthorpe/c-tensor/issues/12)) was [invented for this](https://arxiv.org/abs/1409.0473): keep the memory from every step, and look back at whichever ones matter.
 
 The program exits with a failure unless the GRU's test loss beats the letter-frequency guess by at least 0.5.
