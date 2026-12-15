@@ -21,6 +21,39 @@ make iris   # classify real flowers by species, with cross-entropy
 
 The [examples](examples/README.md) are meant to be read in order.
 
+## Notes
+
+A *tensor* is a multi-dimensional array (the "shape") of numbers, with a defined set of operations
+for manipulating them. They aren't specific to machine learning, but are the fundamental building blocks
+for implementation.
+
+*Machine Learning* uses tensors to represent data, model parameters, and intermediate computations. There
+are two phases to any network of tensor operations:
+
+- *Inference* is computing the output of the network given input data, through a network of tensor operations.
+- *Training* is updating the model parameters based on the difference between the predicted output and the true labels, typically using backpropagation and gradient descent, based on the error (or "loss") of the inference given the
+current set of weights (or "parameters") and the expected output (or "labels").
+
+In this repository, there are also several layers of implementation:
+
+- The representation of the tensor itself, including its shape, data, and gradient.
+- The implementation of tensor operations, including their forward and backward passes for autograd.
+- One or more "kernels" that perform the actual arithmetic on the underlying data buffers, potentially optimized for different hardware backends.
+- The higher-level abstractions, such as layers and networks, built on top of the basic tensor operations and kernels.
+
+There are many examples (in some sort of order) that demonstrate how to use the library for different tasks, from simple XOR problems with four input combinations to real-world - and large - datasets. Each takes a *set of training data* and optionally a *set of test data*, and shows how to define the network, run inference, and perform training, so that you can generally and hopefully precisely predict an output given a set of input data, beyond the training set.
+
+Later, using this basis for predicting the next element in a sequence or the next value in a dataset becomes possible, demonstrating the power and flexibility of neural networks built on top of the tensor library.
+
+The first example is basically a "hello, world" of Neural Networks: given four "states" (two binary inputs), how can
+you predict the output which corresponds to the XOR binary operation? Using math-only, it's not possible to do direct math
+of the two inputs to produce the output. So, you have to provide a "hidden layer" in between, which
+provides a non-linear transformation that allows the network to learn the XOR function.
+
+As things get progressively more complex, the examples illustrate how to build deeper networks, handle larger datasets, and leverage the various layers of implementation provided by the library. This includes using a GPU for accelerated computation. At some point, it's not possible to do this on your own computer (even with a GPU) and the scale of the "state of the art" will become more apparent.
+
+For additional notes, check each example's README file, which are all indexed in the [examples](examples/README.md) directory. If you find mistakes, please file an issue (or send a pull request) and I'll update.
+
 ## Layout
 
 - `include/tensor/` — public API.
@@ -30,6 +63,4 @@ The [examples](examples/README.md) are meant to be read in order.
 - `src/cpu/kernels.c` — all the arithmetic, on plain float buffers. Another
   backend (a GPU) would supply its own versions of these.
 - `tests/gradcheck.c` — compares backprop with finite differences.
-- `examples/xor/` — training loop, with the network written out by hand.
-- `examples/xor_nn/` — the same with layers.
-- `examples/iris/` — classification of a real dataset, with a test set.
+- `examples` — contains various example projects demonstrating the use of the library for different tasks.

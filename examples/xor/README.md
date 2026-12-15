@@ -15,9 +15,34 @@ No single straight line separates the 1s from the 0s, so one layer can't learn i
 make xor
 ```
 
+Training:
+
+```bash
+step     0  loss 0.279146
+step   500  loss 0.002207
+step  1000  loss 0.000782
+step  1500  loss 0.000448
+step  2000  loss 0.000306
+step  2500  loss 0.000230
+step  3000  loss 0.000182
+step  3500  loss 0.000150
+step  4000  loss 0.000127
+step  4500  loss 0.000110
+step  5000  loss 0.000097
+```
+
+Inference after training:
+
+```bash
+0 xor 0 = 0.010  (want 0)
+0 xor 1 = 0.992  (want 1)
+1 xor 0 = 0.990  (want 1)
+1 xor 1 = 0.011  (want 0)
+```
+
 ## The network
 
-Two inputs, four hidden units, one output. Every input connects to every hidden unit, and every hidden unit to the output.
+The example here writes out the tensor network by hand, showing the connections between inputs, hidden units, and the output: Two inputs, four hidden units, one output. Every input connects to every hidden unit, and every hidden unit to the output.
 
 ```mermaid
 flowchart LR
@@ -28,11 +53,11 @@ flowchart LR
 
 - Each hidden unit: `h = tanh(w·x + b)`, with weights `W1 [2,4]` and biases `b1 [4]`.
 - The output: `y = sigmoid(w·h + b)`, with weights `W2 [4,1]` and bias `b2 [1]`. Sigmoid keeps it between 0 and 1.
-- That's 17 parameters in all.
+- That's 17 weights ("parameters") in all.
 
 ## The computation graph
 
-All four examples go through at once, as the rows of `x`. Each box is one tensor operation. Shapes are in brackets. Parameters are the rounded boxes.
+All four presented pairs of inputs to expected output pairs go through at once, as the rows of `x`. Each box is one tensor operation. Shapes are in brackets. Parameters are the rounded boxes.
 
 ```mermaid
 flowchart TD
@@ -52,7 +77,7 @@ flowchart TD
     sq --> mean["mean: loss [ ]"]
 ```
 
-The loss is the mean squared error: `mean((y − target)²)`.
+The "loss" is the mean squared error: `mean((y − target)²)` and is used in the backward pass to compute gradients for all parameters.
 
 ## One training step
 
@@ -60,14 +85,16 @@ The loss is the mean squared error: `mean((y − target)²)`.
 2. **Backward.** `tensor_backward(loss)` walks the graph bottom to top. Each operation turns the gradient of its output into gradients of its inputs (the chain rule). At the end, every parameter's `grad` holds d(loss)/d(parameter).
 3. **Update.** `tensor_sgd` moves each parameter a small step against its gradient: `p -= 1.0 × grad`.
 
-The step's tensors are in a pool that is reset each time. The parameters, `x` and `target` are in a second pool that lasts the whole run.
+The step's tensors are in a memory pool that is reset each time. The parameters, `x` and `target` are in a second pool that lasts the whole run.
 
 ## Gradients through each operation
 
-What backward does at each box, where `g` is the gradient arriving from below:
+Gradients are computed during the backward pass, flowing from the loss back through each operation to the inputs and parameters, to determine the rate of change of the loss with respect to each parameter.
+
+Tensor libraries often automatically compute these gradients for you ("autograd"), so you don't have to manually implement the backward pass for each operation. What backward does at each box, where `g` is the gradient arriving from below:
 
 | Operation | Gradient to inputs |
-|---|---|
+| --- | --- |
 | `mean` of N values | each input gets `g / N` |
 | `mul` d × d | d is used twice, so it gets `2 · d · g` |
 | `sub` y − target | y gets `g` (target is a constant, so it gets nothing) |
