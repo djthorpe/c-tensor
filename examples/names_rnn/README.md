@@ -32,10 +32,10 @@ It takes about five seconds. The network in `names` sees three characters, and s
 
 In `names`, the network looks through a window. By the sixth letter it can't see how the name began, and making the window wider needs more weights.
 
-An RNN has no window. It has a memory, which here is 128 numbers, called `h`. It starts as zeros, and each character changes it:
+An RNN has no window. It has a memory, which here is 128 numbers, called `h`. It starts as zeros, and each character turns it into a new memory, `h'`:
 
 ```
-h = tanh(x · wx + h · wh + bh)
+h' = tanh(x · wx + h · wh + bh)
 ```
 
 - `x` is the character's row in the embedding table, as before
@@ -43,7 +43,7 @@ h = tanh(x · wx + h · wh + bh)
 - `h · wh` is what's kept from the old memory
 - `tanh` keeps every number between -1 and 1, however long the name is
 
-The prediction comes from the memory alone: `h · wy + by` gives the 27 logits.
+The prediction comes from the new memory alone: `h' · wy + by` gives the 27 logits.
 
 Nobody decides what the 128 numbers should mean. As with the embeddings, they start out meaningless, and training finds something useful to keep in them.
 
@@ -64,7 +64,33 @@ flowchart LR
     s4 --> p4[".?"]
 ```
 
-It looks like four networks in a row, but every `step` uses the same `wx`, `wh` and `bh`. The filters in [conv](../conv/README.md) are used at every position in an image, and these weights are used at every position in a name. So:
+It's drawn as a line, but it's really a loop, going round once for each character:
+
+```
+h = 0
+for each character:
+    x = embedding[character]
+    h' = tanh(x · wx + h · wh + bh)
+    prediction = softmax(h' · wy + by)
+    h = h'
+```
+
+The last line is what makes the network **recurrent**: the new memory, `h'`, becomes the `h` for the next step. What comes out of a step goes back into the same step next time. The networks in the earlier examples are **feedforward**: numbers go in at one end and out at the other, and nothing is kept for the next input.
+
+Only two things going into a step change from one to the next: the character, `x`, and the memory, `h`. The weights stay as they are. They only change in training, when the optimiser updates them after a whole batch of names.
+
+Here's the trained network going round the loop, with the first three of the 128 numbers in its memory:
+
+| Step | Reads | Memory before | Memory after | Likeliest next |
+| --- | --- | --- | --- | --- |
+| 1 | `.` | 0, 0, 0, ... | -0.48, -0.30, 0.06, ... | `a` 11%, `j` 9%, `m` 8% |
+| 2 | `a` | -0.48, -0.30, 0.06, ... | 0.91, 0.99, 0.91, ... | `l` 20%, `n` 19%, `r` 18% |
+| 3 | `n` | 0.91, 0.99, 0.91, ... | -1.00, -0.82, 0.78, ... | `n` 25%, `g` 21%, `t` 16% |
+| 4 | `n` | -1.00, -0.82, 0.78, ... | -1.00, 0.98, 1.00, ... | `a` 53%, `e` 18%, `i` 11% |
+
+Each step's "after" is the next step's "before". Look at steps 3 and 4: both read `n`, with the same weights, so the only difference is the memory. That's enough to change the prediction. After "an" another `n` is the likeliest, but after "ann" it's a vowel, as in "anna" or "annie".
+
+The filters in [conv](../conv/README.md) are used at every position in an image, and an RNN's weights are used at every position in a name. So:
 
 - a longer name needs more steps, but no more weights
 - what it learns about "n" in one place applies in every other
@@ -82,7 +108,7 @@ Most of the weights are in `wh`, as every number in the memory can affect every 
 
 ## Backpropagation through time
 
-How do you train weights which are used many times over? The same way as any others. The library needed no new code for it.
+How do you train weights which are used many times over? The same way as any others: `tensor_backward` doesn't need to know that there's a loop.
 
 The loop in `rnn_loss` calls `rnn_step` once for each character, and every operation records its inputs. At the end there's one long graph, as in the diagram, and `tensor_backward` walks back through it: from the last character to the first.
 

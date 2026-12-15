@@ -90,7 +90,7 @@ Trains a convolutional network and a dense one on the same digits, then tests bo
 
 - filters: a small set of weights used at every position in the image
 - max pooling, to shrink the image between layers
-- `conv2d` built from a matrix multiply, with one new operation
+- `conv2d` as a matrix multiply, after copying out the patch of image at each position
 - better accuracy with far fewer parameters
 
 ## 8. [digits](digits/README.md): train once, use it later
@@ -127,6 +127,6 @@ make names_rnn
 Learns from the same names with a recurrent network (RNN), which reads one character at a time. It shows:
 
 - a memory, passed from each step to the next
-- the same weights used at every step, and why that needs no new backpropagation code
+- the same weights used at every step, and how ordinary backpropagation trains them
 - batches of names with different lengths, using padding
 - vanishing gradients again: why it's hard to learn to remember

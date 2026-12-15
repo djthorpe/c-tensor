@@ -51,7 +51,7 @@ static void rnn_create(rnn_t *rnn, tensor_pool_t *pool, tensor_math_rand_generat
 }
 
 // Read one character of each name, and return the new memory:
-//   h = tanh(x . wx + h . wh + bh)
+//   h' = tanh(x . wx + h . wh + bh)
 static tensor_t *rnn_step(tensor_pool_t *pool, const rnn_t *rnn, tensor_t *chars, tensor_t *h)
 {
     tensor_t *x = tensor_gather(pool, rnn->embedding, chars);
