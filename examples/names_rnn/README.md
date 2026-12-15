@@ -118,7 +118,7 @@ This has a grand name, **backpropagation through time**, but it's ordinary backp
 
 ## Names of different lengths
 
-Training on 32 names at once is quicker than one at a time, but names aren't all the same length. `names_batch` makes each name a column, and pads the short ones. This is "al" and "bob":
+Training on a single batch of names is quicker than one name at a time, but names aren't all the same length. `names_batch` makes each name a column, and pads the short ones. This one is a batch of two, "al" and "bob":
 
 | Position | Sees | Should predict |
 | --- | --- | --- |
