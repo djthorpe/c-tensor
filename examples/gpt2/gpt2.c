@@ -5,6 +5,8 @@
 #include <tensor/tensor.h>
 #include "gpt2.h"
 
+#define PATH_SIZE 1024
+
 ///////////////////////////////////////////////////////////////////////////////
 // WHERE EACH WEIGHT GOES
 //
@@ -146,4 +148,62 @@ nn_t *gpt2_load(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const ch
     *bpe = net ? tensor_bpe_from_gguf(pool, file) : NULL;
     tensor_pool_destroy(work);
     return *bpe ? net : NULL;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// PACKED COPIES
+
+// Make the copies. Saving either gives it another name until it's complete, so an
+// interrupted run doesn't leave half of one.
+static bool pack(const char *path, tensor_dtype_t dtype, const char *weights, const char *tokens)
+{
+    tensor_pool_t *pool = tensor_pool_create((size_t)640 * 1024 * 1024);
+    if (pool == NULL)
+    {
+        fprintf(stderr, "gpt2: out of memory\n");
+        return false;
+    }
+    tensor_pool_use_grad(pool, false);
+    tensor_bpe_t *bpe = NULL;
+    nn_t *net = gpt2_load(pool, NULL, path, &bpe);
+    bool ok = net != NULL && tensor_bpe_save(bpe, tokens) && nn_save_as(net, weights, dtype);
+    tensor_pool_destroy(pool);
+    return ok;
+}
+
+// Whether there's a copy, made after the original was put there. Without the original,
+// any copy will do.
+static bool is_current(const char *copy, const char *path)
+{
+    struct stat made, original;
+    if (stat(copy, &made) != 0)
+    {
+        return false;
+    }
+
+    // Not the time it was modified, as a file which is moved or copied here can keep an
+    // old one. If both are in the same second, it's safer to make the copy again.
+    return stat(path, &original) != 0 || made.st_mtime > original.st_ctime;
+}
+
+nn_t *gpt2_load_packed(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const char *path, tensor_dtype_t dtype, tensor_bpe_t **bpe)
+{
+    const char *type = dtype == TENSOR_FLOAT16 ? "f16" : dtype == TENSOR_Q8 ? "q8" : "q4";
+    char weights[PATH_SIZE], tokens[PATH_SIZE];
+
+    // Each has its own tokenizer, so that a new original can't leave one with the
+    // wrong tokens
+    int a = snprintf(weights, sizeof(weights), "%s.packed-%s", path, type), b = snprintf(tokens, sizeof(tokens), "%s.packed-%s.tokens", path, type);
+    if (a >= PATH_SIZE || b >= PATH_SIZE)
+    {
+        fprintf(stderr, "gpt2: the path is too long\n");
+        return NULL;
+    }
+    if ((!is_current(weights, path) || !is_current(tokens, path)) && !pack(path, dtype, weights, tokens))
+    {
+        fprintf(stderr, "gpt2: can't make a packed copy of %s\n", path);
+        return NULL;
+    }
+    *bpe = tensor_bpe_load(pool, tokens);
+    return *bpe ? nn_load(pool, rng, weights) : NULL;
 }

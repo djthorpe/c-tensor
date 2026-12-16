@@ -31,8 +31,8 @@ constant uint BLOCK = 8;
 constant uint THREADS = 512; // 16 teams of 32. Must match metal.m
 
 // How b is stored. The kernel below is compiled once for each type, with a
-// different value here. The numbers are those of tensor_dtype_t. See packed.c for what's in a
-// block.
+// different value here. The numbers are those of tensor_dtype_t. See packed.c for
+// what's in a block.
 constant uint TYPE [[function_constant(0)]];
 constant uint FLOAT16 = 2, Q8 = 3, Q4 = 4; // Anything else is float32
 constant uint PACKED = 32;                 // Numbers in a block
@@ -89,8 +89,9 @@ kernel void matmul(
     {
         const uint p = t * TILE;
         // Copy the next tiles, sharing the work between the threads. Beyond the
-        // edges of a matrix, they're filled with zeros. If b is packed, a row of
-        // its tile is exactly one block, and this is where it's unpacked.
+        // edges of a matrix, they're filled with zeros. If b is packed, this is
+        // where it's unpacked: a row of its tile is exactly one block, or a column
+        // if it's transposed.
         for (uint i = me; i < TILE * TILE; i += THREADS)
         {
             const uint y = i / TILE, x = i % TILE;

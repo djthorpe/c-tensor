@@ -354,7 +354,8 @@ bool nn_save(nn_t *nn, const char *path);
  * quantisation example.
  *
  * Biases and other small weights stay float32. So does a matrix whose rows
- * aren't a whole number of blocks, except with TENSOR_FLOAT16.
+ * aren't a whole number of blocks, except with TENSOR_FLOAT16. With TENSOR_Q4, a
+ * table shared with nn_scores is TENSOR_Q8, as scores need more precision.
  *
  * The network itself doesn't change. It can't be packed already: each time would
  * lose more, so always start from the original.

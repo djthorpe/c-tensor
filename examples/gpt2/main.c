@@ -100,9 +100,18 @@ static bool write_text(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tens
 
 int main(int argc, char **argv)
 {
-    if (argc < 2)
+    // How many bits to store each weight in
+    const char *bits = "32";
+    if (argc > 2 && strcmp(argv[1], "-b") == 0)
     {
-        fprintf(stderr, "usage: %s <gpt2.f16.gguf> [prompt ...]\n", argv[0]);
+        bits = argv[2];
+        argc -= 2;
+        argv += 2;
+    }
+    tensor_dtype_t dtype = strcmp(bits, "16") == 0 ? TENSOR_FLOAT16 : strcmp(bits, "8") == 0 ? TENSOR_Q8 : strcmp(bits, "4") == 0 ? TENSOR_Q4 : TENSOR_FLOAT32;
+    if (argc < 2 || (dtype == TENSOR_FLOAT32 && strcmp(bits, "32") != 0))
+    {
+        fprintf(stderr, "usage: gpt2 [-b 32|16|8|4] <gpt2.f16.gguf> [prompt ...]\n");
         return EXIT_FAILURE;
     }
     tensor_pool_t *params = tensor_pool_create((size_t)640 * 1024 * 1024);
@@ -118,7 +127,8 @@ int main(int argc, char **argv)
     tensor_use_gpu(true);
     double start = now();
     tensor_bpe_t *bpe = NULL;
-    nn_t *net = gpt2_load(params, tensor_math_rand_generator_create(params, 1), argv[1], &bpe);
+    tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(params, 1);
+    nn_t *net = dtype == TENSOR_FLOAT32 ? gpt2_load(params, rng, argv[1], &bpe) : gpt2_load_packed(params, rng, argv[1], dtype, &bpe);
     nn_memory_t *memory = net ? nn_memory_create(params, net) : NULL;
     if (memory == NULL)
     {
@@ -135,7 +145,9 @@ int main(int argc, char **argv)
         // Plan ahead, as in the lazy example
         tensor_pool_lazy(step, TENSOR_LAZY_REUSE | TENSOR_LAZY_BATCH);
         ok = ok && show_best(step, net, bpe, "The capital of France is") && show_best(step, net, bpe, "She opened the door and") &&
-             show_best(step, net, bpe, "2, 4, 6, 8,") && show_best(step, net, bpe, "for (int i = 0; i <");
+             show_best(step, net, bpe, "2, 4, 6, 8,") && show_best(step, net, bpe, "for (int i = 0; i <") &&
+             show_best(step, net, bpe, "The capital of Australia is the city of") &&
+             show_best(step, net, bpe, "Canberra is the capital of Australia. The capital of Australia is the city of");
         tensor_pool_lazy(step, 0);
         if (!ok)
         {

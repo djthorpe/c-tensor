@@ -13,6 +13,7 @@
 #include "../examples/gpt2/gpt2.h"
 
 #define PATH "gpt2_file_test.gguf"
+#define PACKED PATH ".packed-f16"
 #define TOKENS 258 // Single bytes, one pair, and the end of a text
 #define WIDTH 6
 #define HEADS 2
@@ -101,9 +102,9 @@ static void add_tokenizer(tensor_gguf_t *file)
     tensor_gguf_set_strings(file, "tokenizer.ggml.merges", pairs, 1);
 }
 
-static bool make(tensor_pool_t *pool, weights_t *w, damage_t damage)
+static bool make(tensor_pool_t *pool, weights_t *w, damage_t damage, uint64_t seed)
 {
-    tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(pool, 1);
+    tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(pool, seed);
     tensor_gguf_t *file = tensor_gguf_create(pool);
     tensor_gguf_set_string(file, "general.architecture", "gpt2");
     tensor_gguf_set_uint32(file, "gpt2.block_count", damage == MANY_BLOCKS ? UINT32_MAX : BLOCKS);
@@ -277,13 +278,41 @@ static double difference(const weights_t *w, const int32_t *tokens, const float 
     return worst;
 }
 
+// Load it with float16 weights, and check it all, including that it has the scores of
+// what's in w
+static bool load_packed(tensor_pool_t *pool, const weights_t *w, const int32_t *tokens)
+{
+    tensor_bpe_t *bpe = NULL;
+    nn_t *net = gpt2_load_packed(pool, NULL, PATH, TENSOR_FLOAT16, &bpe);
+    tensor_t *table = net ? nn_find(net, 0, "weight") : NULL, *query = net ? nn_find(net, 1, "query") : NULL;
+    if (table == NULL || query == NULL || tensor_dtype(table) != TENSOR_FLOAT16 || tensor_dtype(query) != TENSOR_FLOAT16)
+    {
+        return false;
+    }
+    tensor_t *scores = nn_forward(pool, net, tensor_create_int32(pool, (uint32_t[]){1, LENGTH, 0}, tokens));
+    return tensor_bpe_count(bpe) == TOKENS && tensor_bpe_end(bpe) == TOKENS - 1 && scores != NULL && difference(w, tokens, tensor_data(scores)) < 1e-4;
+}
+
+static void test_packed(tensor_pool_t *pool, const int32_t *tokens)
+{
+    remove(PACKED);
+    remove(PACKED ".tokens");
+    weights_t w = {0};
+    check("packed: makes a copy", make(pool, &w, NOTHING, 1) && load_packed(pool, &w, tokens));
+    check("packed: a new original", make(pool, &w, NOTHING, 2) && load_packed(pool, &w, tokens));
+    check("packed: only from the copy", remove(PATH) == 0 && load_packed(pool, &w, tokens));
+    tensor_bpe_t *bpe = NULL;
+    check("packed: the tokenizer is missing", remove(PACKED ".tokens") == 0 && gpt2_load_packed(pool, NULL, PATH, TENSOR_FLOAT16, &bpe) == NULL);
+    check("packed: nothing else is left behind", remove(PACKED) == 0);
+}
+
 int main(void)
 {
     tensor_pool_t *pool = tensor_pool_create(8 << 20);
     tensor_pool_use_grad(pool, false);
     weights_t w = {0};
     tensor_bpe_t *bpe = NULL;
-    nn_t *net = make(pool, &w, NOTHING) ? gpt2_load(pool, NULL, PATH, &bpe) : NULL;
+    nn_t *net = make(pool, &w, NOTHING, 1) ? gpt2_load(pool, NULL, PATH, &bpe) : NULL;
     check("loads", net != NULL && tensor_bpe_count(bpe) == TOKENS && tensor_bpe_end(bpe) == TOKENS - 1);
     int32_t tokens[LENGTH] = {3, 256, 100, 3, 257};
     tensor_t *scores = nn_forward(pool, net, tensor_create_int32(pool, (uint32_t[]){1, LENGTH, 0}, tokens));
@@ -291,10 +320,12 @@ int main(void)
     printf("     largest difference: %g\n", worst);
     check("the same scores as plain loops", worst < 1e-4);
 
+    test_packed(pool, tokens);
+
     const char *names[] = {"", "too many blocks", "a table of tokens which isn't a matrix", "a missing weight", "a weight with the wrong shape"};
     for (int damage = MANY_BLOCKS; damage <= WRONG_SHAPE; damage++)
     {
-        check(names[damage], make(pool, &w, (damage_t)damage) && gpt2_load(pool, NULL, PATH, &bpe) == NULL && bpe == NULL);
+        check(names[damage], make(pool, &w, (damage_t)damage, 1) && gpt2_load(pool, NULL, PATH, &bpe) == NULL && bpe == NULL);
     }
     check("no file", remove(PATH) == 0 && gpt2_load(pool, NULL, PATH, &bpe) == NULL);
     tensor_pool_destroy(pool);

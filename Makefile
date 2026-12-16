@@ -105,9 +105,9 @@ quantisation: books_model books
 	@$(BUILD_DIR)/quantisation $(BOOKS_MODEL) $(BOOKS_TOKENS) $(BUILD_DIR) $(BOOKS_DIR)/*.txt
 
 # Downloads the network the first time (330 MB). To choose how the text starts:
-# make gpt2 PROMPT="Once upon a time"
+# make gpt2 PROMPT="Once upon a time", or BITS=8 to use less memory
 gpt2: build gpt2-data
-	@$(BUILD_DIR)/gpt2 $(GPT2_DIR)/gpt2.f16.gguf $${PROMPT:+"$$PROMPT"}
+	@$(BUILD_DIR)/gpt2 $(if $(BITS),-b $(BITS)) $(GPT2_DIR)/gpt2.f16.gguf $${PROMPT:+"$$PROMPT"}
 
 # The network and its tokenizer are only useful together, so train if either is
 # missing. Only training needs the books.

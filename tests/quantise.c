@@ -111,6 +111,11 @@ static void test_operations(tensor_pool_t *pool, tensor_math_rand_generator_t *r
             tensor_t *a = tensor_matmul(pool, x, packed), *b = tensor_matmul(pool, x, back);
             same = same && memcmp(tensor_data(a), tensor_data(b), 2 * n * m * sizeof(float)) == 0;
 
+            // By the transpose
+            tensor_t *y = tensor_randn(pool, rng, (uint32_t[]){2, n, m, 0}, 1);
+            a = tensor_matmul_t(pool, y, packed), b = tensor_matmul_t(pool, y, back);
+            same = same && a && b && memcmp(tensor_data(a), tensor_data(b), 2 * n * k * sizeof(float)) == 0;
+
             tensor_t *index = tensor_create_int32(pool, (uint32_t[]){2, 2, 0}, (int32_t[]){(int32_t)k - 1, 0, (int32_t)k / 2, 0});
             a = tensor_gather(pool, packed, index);
             b = tensor_gather(pool, back, index);
@@ -131,6 +136,25 @@ static void test_operations(tensor_pool_t *pool, tensor_math_rand_generator_t *r
     }
 }
 
+// A row which is too long to unpack all at once
+static void test_long(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
+{
+    tensor_pool_zero(pool);
+    const uint32_t k = 4096 + 64;
+    tensor_t *x = tensor_randn(pool, rng, (uint32_t[]){3, k, 0}, 1), *w = tensor_randn(pool, rng, (uint32_t[]){2, k, 0}, 1);
+    bool ok = true;
+    for (int i = 0; i < 3; i++)
+    {
+        tensor_t *packed = tensor_pack(pool, w, types[i]);
+        tensor_t *a = tensor_matmul_t(pool, x, packed), *b = tensor_matmul_t(pool, x, tensor_unpack(pool, packed));
+        for (uint32_t j = 0; j < 6; j++)
+        {
+            ok = ok && fabsf(tensor_data(a)[j] - tensor_data(b)[j]) < 1e-3f;
+        }
+    }
+    check("long rows", ok);
+}
+
 static void test_refused(tensor_pool_t *pool)
 {
     tensor_pool_zero(pool);
@@ -140,8 +164,8 @@ static void test_refused(tensor_pool_t *pool)
     check("only float32 can be packed", tensor_pack(pool, q, TENSOR_Q8) == NULL && tensor_pack(pool, w, TENSOR_INT32) == NULL && tensor_unpack(pool, w) == NULL);
     check("other operations", tensor_add(pool, q, q) == NULL && tensor_matmul(pool, q, w) == NULL && tensor_relu(pool, q) == NULL && tensor_slice(pool, q, 1, 1) == NULL);
     tensor_t *square = tensor_pack(pool, tensor_mat(pool, 32, 32, NULL), TENSOR_Q4);
-    check("packed times packed", tensor_matmul(pool, square, square) == NULL && tensor_gather(pool, square, square) == NULL);
-    check("no gradients", tensor_param(pool, q) == NULL && tensor_matmul(pool, tensor_param(pool, x), q) == NULL);
+    check("packed times packed", tensor_matmul(pool, square, square) == NULL && tensor_matmul_t(pool, square, square) == NULL && tensor_gather(pool, square, square) == NULL);
+    check("no gradients", tensor_param(pool, q) == NULL && tensor_matmul(pool, tensor_param(pool, x), q) == NULL && tensor_matmul_t(pool, tensor_param(pool, w), q) == NULL);
 }
 
 static long file_size(const char *path)
@@ -241,6 +265,7 @@ int main(void)
     test_float16();
     test_blocks();
     test_operations(pool, tensor_math_rand_generator_create(keep, 1));
+    test_long(pool, tensor_math_rand_generator_create(keep, 4));
     test_refused(pool);
     test_network(pool);
     tensor_pool_destroy(keep);

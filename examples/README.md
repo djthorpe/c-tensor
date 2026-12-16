@@ -273,5 +273,7 @@ Writes text with GPT-2, a network with 124 million parameters which OpenAI train
 - how the same layers become a much larger network
 - what GPT-2 does differently: GELU, biases, and one table used at both ends
 - what it takes to read someone else's file: names, rows and columns, and the tokenizer
-- what a network learns from millions of web pages, and why it still makes things up
+- what a network learns from millions of web pages
+- what hallucinations are, and why they happen
+- how packing it into 8 bits takes a quarter of the memory, and why one table can't have 4
 - how to check that it's calculated correctly
