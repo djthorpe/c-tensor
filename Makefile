@@ -3,6 +3,7 @@ BUILD_TYPE ?= RelWithDebInfo
 MNIST_DIR := examples/mnist/data
 BOOKS_DIR := examples/tokens/data
 GPT2_DIR := examples/gpt2/data
+FACTS_DIR := examples/finetune/data
 DIGITS_MODEL := $(BUILD_DIR)/digits.gguf
 BOOKS_MODEL := $(BUILD_DIR)/books.gguf
 BOOKS_TOKENS := $(BUILD_DIR)/books_tokens.gguf
@@ -11,7 +12,7 @@ CMAKE := $(shell which cmake)
 # Set to ON to use the GPU of a Mac: make CTENSOR_METAL=ON test
 CTENSOR_METAL ?= OFF
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data clean
 
 all: build
 
@@ -109,6 +110,20 @@ quantisation: books_model books
 gpt2: build gpt2-data
 	@$(BUILD_DIR)/gpt2 $(if $(BITS),-b $(BITS)) $(GPT2_DIR)/gpt2.f16.gguf $${PROMPT:+"$$PROMPT"}
 
+# Writes with GPT-2, and with it after some more training. It's trained first if there
+# isn't a saved network. The training is on books, or with make finetune TRAINED=lora,
+# one of the others below.
+TRAINED ?= books
+finetune: build gpt2-data
+	@test -f $(BUILD_DIR)/gpt2_$(TRAINED).gguf || $(MAKE) --no-print-directory finetune_$(TRAINED)
+	@$(BUILD_DIR)/finetune $(if $(filter lora,$(TRAINED)),-l) $(GPT2_DIR)/gpt2.f16.gguf $(BUILD_DIR)/gpt2_$(TRAINED).gguf $${PROMPT:+"$$PROMPT"}
+
+finetune_books finetune_lora: finetune_%: build gpt2-data books
+	@$(BUILD_DIR)/finetune_train $* $(GPT2_DIR)/gpt2.f16.gguf $(BUILD_DIR)/gpt2_$*.gguf $(BOOKS_DIR)/*.txt
+
+finetune_facts finetune_unsure: finetune_%: build gpt2-data finetune-data
+	@$(BUILD_DIR)/finetune_train $* $(GPT2_DIR)/gpt2.f16.gguf $(BUILD_DIR)/gpt2_$*.gguf $(FACTS_DIR)/countryInfo.txt $(FACTS_DIR)/*.xml
+
 # The network and its tokenizer are only useful together, so train if either is
 # missing. Only training needs the books.
 books_model: build
@@ -122,6 +137,9 @@ books:
 
 gpt2-data:
 	@examples/gpt2/download.sh $(GPT2_DIR)
+
+finetune-data:
+	@examples/finetune/download.sh $(FACTS_DIR)
 
 clean:
 	@rm -rf $(BUILD_DIR)

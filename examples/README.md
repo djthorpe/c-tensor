@@ -274,6 +274,18 @@ Writes text with GPT-2, a network with 124 million parameters which OpenAI train
 - what GPT-2 does differently: GELU, biases, and one table used at both ends
 - what it takes to read someone else's file: names, rows and columns, and the tokenizer
 - what a network learns from millions of web pages
-- what hallucinations are, and why they happen
 - how packing it into 8 bits takes a quarter of the memory, and why one table can't have 4
 - how to check that it's calculated correctly
+
+## 22. [finetune](finetune/README.md): training GPT-2 some more
+
+```bash
+make CTENSOR_METAL=ON finetune
+```
+
+Starts from GPT-2's weights, and trains them some more: on the books, on facts, and to say "I don't know". The first time, it trains for about 25 minutes. It shows:
+
+- how much of a head start someone else's weights are
+- how LoRA trains a four-hundredth of the numbers, and saves 1.2 MB instead of a whole network
+- what hallucinations are, and why they happen
+- why teaching it the right answers isn't enough, and what training it to say "I don't know" looks like

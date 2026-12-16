@@ -378,6 +378,50 @@ bool nn_save_as(nn_t *nn, const char *path, tensor_dtype_t dtype);
  */
 nn_t *nn_load(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const char *path);
 
+///////////////////////////////////////////////////////////////////////////////
+// LORA
+//
+// A way to train a large network some more, without changing its weights. Beside the
+// query and value of every nn_transformer, it adds two thin matrices, and only those
+// are trained:
+//
+//     query = x . W + x . down . up + b
+//
+// down is [width, rank], and up is [rank, width]. With a small rank they have far
+// fewer numbers than W, which is [width, width], so they need little memory to train,
+// and little room to save.
+
+/**
+ * Add the matrices to a network which is only to be used: one built with gradients
+ * turned off, as for nn_create. Afterwards it can be trained as usual, but only they
+ * change. At first they make no difference, as up starts at zero.
+ *
+ * @param rank        How thin they are: 8, for example
+ * @return            false, after printing the reason, on error
+ */
+bool nn_lora(nn_t *nn, uint32_t rank);
+
+/**
+ * Add what was trained to the network's own weights, w += down . up, and take the
+ * matrices away. The network gives the same results, apart from rounding, and can be
+ * saved with nn_save.
+ */
+bool nn_lora_merge(nn_t *nn);
+
+/**
+ * Save only the matrices which nn_lora added. They're no use without the network.
+ */
+bool nn_lora_save(nn_t *nn, const char *path);
+
+/**
+ * Add matrices saved by nn_lora_save to the network they were trained with, in place
+ * of calling nn_lora
+ *
+ * @return            false, after printing the reason, on error. The network is as it
+ *                    was.
+ */
+bool nn_lora_load(nn_t *nn, const char *path);
+
 /**
  * Print the layers and their shapes
  */

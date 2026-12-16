@@ -180,5 +180,11 @@ target_link_libraries(lazy tensor)
 add_executable(gpt2 examples/gpt2/main.c examples/gpt2/gpt2.c)
 target_link_libraries(gpt2 tensor)
 
+add_executable(finetune_train examples/finetune/train.c examples/finetune/finetune.c examples/finetune/facts.c examples/gpt2/gpt2.c examples/tokens/books.c)
+target_link_libraries(finetune_train tensor)
+
+add_executable(finetune examples/finetune/main.c examples/gpt2/gpt2.c)
+target_link_libraries(finetune tensor)
+
 add_executable(quantisation examples/quantisation/main.c examples/tokens/books.c)
 target_link_libraries(quantisation tensor)

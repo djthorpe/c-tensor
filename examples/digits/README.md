@@ -77,4 +77,4 @@ These are the other common formats:
 | [safetensors](https://github.com/huggingface/safetensors) | Hugging Face | A JSON header, then the values | It needs a JSON parser, and metadata can only be text. Otherwise just as good. |
 | [NPY and NPZ](https://numpy.org/doc/stable/reference/generated/numpy.lib.format.html) | NumPy | One array, or a zip file of several | There's no standard place to describe the network |
 | [PyTorch `.pt`](https://pytorch.org/docs/stable/notes/serialization.html) | PyTorch | A zip file of Python objects, stored with pickle | It's hard to read without Python. Loading one can also run code hidden in it, unless the loader restricts that, as PyTorch now does by default. |
-| [ONNX](https://onnx.ai) | Moving models between frameworks | The weights, and every operation as a graph | It describes far more than we need, and uses Protocol Buffers |
+| [ONNX](https://onnx.ai) | Moving models between frameworks | The weights, and every operation as a graph | It describes far more than is needed here, and uses Protocol Buffers |

@@ -16,7 +16,7 @@ tensors, gradients and backpropagation.
 - Against steps which go too far: gradient clipping, with `tensor_clip_grad`.
 - A small layer API (`tensor/nn.h`) for building networks from linear, convolution, embedding, recurrent (RNN and GRU), transformer and activation layers.
 - Writing text with a small GPT, using `nn_generate`, which can [remember what it has read](examples/faster_writing/README.md).
-- Running [GPT-2](examples/gpt2/README.md), with the weights OpenAI published.
+- Running [GPT-2](examples/gpt2/README.md), with the weights OpenAI published, and [training it some more](examples/finetune/README.md), with or without LoRA.
 - Turning text into tokens and back, with byte-pair encoding (`tensor/bpe.h`). It can learn its own tokens, or load GPT-2's.
 - The slowest operations on the [GPU of a Mac](examples/metal/README.md), with Metal.
 - Saving and loading networks as [GGUF](examples/digits/README.md) files, the format llama.cpp uses (`tensor/gguf.h`).
@@ -24,7 +24,7 @@ tensors, gradients and backpropagation.
 
 ## Setup
 
-You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). The `mnist`, `tokens`, `books_gpt` and `gpt2` examples also use curl, to download their data.
+You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). The `mnist`, `tokens`, `books_gpt`, `gpt2` and `finetune` examples also use curl, to download their data.
 
 On macOS, Apple's command line tools include git, make and clang. CMake comes from [Homebrew](https://brew.sh):
 
@@ -94,6 +94,7 @@ make CTENSOR_METAL=ON faster_writing # write the same text with and without reme
 make CTENSOR_METAL=ON lazy # train a GPT in less than a third of the memory, and half of the time, by planning ahead
 make CTENSOR_METAL=ON quantisation # store the network trained on books in fewer bits
 make CTENSOR_METAL=ON gpt2     # write with GPT-2, using the weights OpenAI published (downloads 330 MB the first time)
+make CTENSOR_METAL=ON finetune # train GPT-2 some more on the books, then write with it
 ```
 
 The [examples](examples/README.md) are meant to be read in order.

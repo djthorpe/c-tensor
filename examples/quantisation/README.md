@@ -22,7 +22,7 @@ The last file is a seventh of the size, and the network is nearly as good.
 
 ## Why do this?
 
-**So that it fits in memory.** A network has to be in memory to be used. Ours is tiny, but these are [two sizes of Llama 3.1](https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md):
+**So that it fits in memory.** A network has to be in memory to be used. The one here is tiny, but these are [two sizes of Llama 3.1](https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md):
 
 | Weights | float32 | `Q4_K_M`, about 5 bits each |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ Packed, the smaller one fits on an ordinary laptop. That's how people run models
 
 **Large networks get faster too.** To write one token, a network reads every one of its weights. When there are gigabytes of them, the processor spends most of its time waiting for memory, so fewer bytes means less waiting. The page above has the 8 billion weights writing 29 tokens each second in float16, 51 in 8 bits, and 72 in about 5 bits.
 
-Ours doesn't. It's so small that memory keeps up, and unpacking the numbers is extra work. See [below](#unpacking-on-the-gpu) for why that hardly shows when it reads, but does when it writes.
+The network here doesn't. It's so small that memory keeps up, and unpacking the numbers is extra work. See [below](#unpacking-on-the-gpu) for why that hardly shows when it reads, but does when it writes.
 
 ## How to store a number in 4 bits
 
@@ -41,7 +41,7 @@ Ours doesn't. It's so small that memory keeps up, and unpacking the numbers is e
 
 One scale for a whole network wouldn't work well. A single large weight would need a large scale, and then all the small ones would be rounded to zero. So the weights are cut into **blocks** of 32, and each block has its own scale.
 
-This is the first block of our network:
+This is the first block of the network:
 
 ```
 One block of 32 weights. The furthest from zero is 0.3353, so the scale is 0.3353 / -8 = -0.04191
