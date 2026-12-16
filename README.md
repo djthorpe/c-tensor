@@ -1,7 +1,6 @@
 # c-tensor
 
-A small tensor library in C, written to learn how neural networks train:
-tensors, gradients and backpropagation.
+A small tensor library in C, written to learn how neural networks train.
 
 - float32 tensors, up to 4 dimensions, allocated from memory pools; int32 tensors for labels.
 - Views, which share values without copying them: `slice` and `reshape`.
