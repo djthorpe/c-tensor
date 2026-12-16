@@ -36,7 +36,7 @@ static nn_t *create(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
 
 // Read n names, all at once, and return the mean loss over all their
 // characters. Sets nchars to how many there were.
-static tensor_t *names_loss(tensor_pool_t *pool, nn_t *net, const names_t *list, uint32_t start, uint32_t n, uint32_t *nchars)
+static tensor_t *names_loss(tensor_pool_t *pool, nn_t *net, const names_t *list, uint32_t start, uint32_t n, bool train, uint32_t *nchars)
 {
     tensor_t *x, *y;
     if (!names_batch(pool, list, start, n, &x, &y))
@@ -53,7 +53,7 @@ static tensor_t *names_loss(tensor_pool_t *pool, nn_t *net, const names_t *list,
     // The batch has a name in each column, but the network reads rows
     x = tensor_transpose(pool, x, 0, 1);
     y = tensor_transpose(pool, y, 0, 1);
-    tensor_t *logits = nn_forward_train(pool, net, x);
+    tensor_t *logits = train ? nn_forward_train(pool, net, x) : nn_forward(pool, net, x);
     return tensor_cross_entropy(pool, tensor_reshape(pool, logits, (uint32_t[]){total, NAMES_CHARS, 0}),
                                 tensor_reshape(pool, y, (uint32_t[]){total, 0}));
 }
@@ -69,7 +69,7 @@ static float epoch(tensor_pool_t *pool, nn_t *net, const names_t *list, float lr
     {
         tensor_pool_zero(pool);
         uint32_t n = list->count - i < BATCH ? list->count - i : BATCH;
-        tensor_t *loss = names_loss(pool, net, list, i, n, &nchars);
+        tensor_t *loss = names_loss(pool, net, list, i, n, lr > 0, &nchars);
         float rate = lr + (next - lr) * i / list->count;
         if (loss == NULL || (lr > 0 && (!tensor_backward(loss) || !nn_adam(net, rate))))
         {

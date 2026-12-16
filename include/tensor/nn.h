@@ -218,7 +218,7 @@ typedef struct nn_memory_instance nn_memory_t;
 /**
  * Create an empty memory, with room for as many tokens as the network can read.
  * Make a new one if the network has been trained since, as what it remembers
- * would be out of date.
+ * would be out of date, or if layers have been added.
  *
  * @param pool        The pool for the memory. It must last as long as it's used.
  * @param nn          The network, which must start with nn_tokens

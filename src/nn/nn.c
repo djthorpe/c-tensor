@@ -114,8 +114,9 @@ typedef struct
 struct nn_memory_instance
 {
     nn_t *nn;
-    int32_t *tokens; // What has been read
-    uint32_t n;      // How many
+    uint32_t nlayers; // How many layers it has room for
+    int32_t *tokens;  // What has been read
+    uint32_t n;       // How many
     nn_remembered_t layers[NN_MAX_LAYERS];
 };
 
@@ -908,6 +909,7 @@ nn_memory_t *nn_memory_create(tensor_pool_t *pool, nn_t *nn)
         return NULL;
     }
     memory->nn = nn;
+    memory->nlayers = nn->nlayers;
     for (uint32_t i = 0; i < nn->nlayers; i++)
     {
         if (nn->layers[i].type == NN_TRANSFORMER)
@@ -939,6 +941,11 @@ uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, nn_memory_t *memory, int32_t
     if (memory != NULL && memory->nn != nn)
     {
         fprintf(stderr, "nn: the memory belongs to another network\n");
+        return 0;
+    }
+    if (memory != NULL && memory->nlayers != nn->nlayers)
+    {
+        fprintf(stderr, "nn: the network has more layers than when the memory was created\n");
         return 0;
     }
     uint32_t length = tensor_dim(nn->layers[0].positions, 0);

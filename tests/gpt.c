@@ -335,6 +335,8 @@ static void test_generate(tensor_pool_t *pool, tensor_math_rand_generator_t *rng
     check("generate: the same with a memory", ok);
     check("generate: a memory needs a smaller pool", peaks[1] < peaks[0]);
     check("generate: another network's memory", nn_generate(step, net, memory, some, 1, 4, -1, 0) == 0);
+    nn_dropout(readers[1], 0.5f);
+    check("generate: a memory from before a layer was added", nn_generate(step, readers[1], memory, some, 1, 4, -1, 0) == 0);
     check("a memory needs tokens", nn_memory_create(pool, NULL) == NULL);
 
     // Only training makes room for gradients
