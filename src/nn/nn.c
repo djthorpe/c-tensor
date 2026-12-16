@@ -1601,13 +1601,28 @@ static void nn_lora_weights(nn_layer_t *layer, nn_weights_t *weights[NN_LORA_WEI
     weights[1] = &layer->block.value;
 }
 
+// Whether LoRA can be added to the network. Prints the reason if it can't.
+static bool nn_can_lora(const nn_t *nn)
+{
+    bool ok = nn != NULL && !nn->failed && nn->frozen && !nn->packed && nn->rank == 0;
+    if (!ok)
+    {
+        fprintf(stderr, "nn: LoRA needs a network with float32 weights, and no room for gradients\n");
+    }
+    return ok;
+}
+
 // Add the matrices. To load them they don't need random numbers, and rng is NULL: the
 // next ones are then the same as without the matrices.
 static bool nn_lora_add(nn_t *nn, uint32_t rank, tensor_math_rand_generator_t *rng)
 {
-    if (nn == NULL || nn->failed || !nn->frozen || nn->packed || nn->rank > 0 || rank == 0)
+    if (!nn_can_lora(nn))
     {
-        fprintf(stderr, "nn: LoRA needs a network with float32 weights, and no room for gradients\n");
+        return false;
+    }
+    if (rank == 0)
+    {
+        fprintf(stderr, "nn: the rank can't be zero\n");
         return false;
     }
 
@@ -1724,6 +1739,10 @@ bool nn_lora_save(nn_t *nn, const char *path)
 
 bool nn_lora_load(nn_t *nn, const char *path)
 {
+    if (!nn_can_lora(nn))
+    {
+        return false;
+    }
     FILE *f = fopen(path, "rb");
     long size = f && fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
     if (f != NULL)
@@ -1741,7 +1760,7 @@ bool nn_lora_load(nn_t *nn, const char *path)
     }
 
     // Check all of it before changing the network
-    for (uint32_t i = 0; ok && nn != NULL && i < nn->nlayers; i++)
+    for (uint32_t i = 0; ok && i < nn->nlayers; i++)
     {
         static const char *names[] = {"query.down", "query.up", "value.down", "value.up"};
         uint32_t in = nn->layers[i].type == NN_TRANSFORMER ? tensor_dim(nn->layers[i].block.query.w, 0) : 0;

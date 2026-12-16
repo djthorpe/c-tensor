@@ -573,6 +573,18 @@ static void test_lora(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
     check("lora: saved and loaded", nn_lora_save(net, PATH) && nn_load(pool, rng, PATH) == NULL && nn_lora_load(other, PATH) && worst_difference(after, nn_forward(pool, other, x)) == 0);
     check("lora: loading uses no random numbers", tensor_math_rand_uint64(used) == tensor_math_rand_uint64(same_seed));
     check("lora: into another network", !nn_lora_load(from, PATH) && !nn_lora_load(NULL, PATH));
+
+    // One where the transformer didn't fit in its pool, so that it has no weights
+    tensor_pool_t *small = tensor_pool_create(256 * 1024);
+    tensor_pool_use_grad(small, false);
+    nn_t *failed = nn_create(small, rng);
+    nn_tokens(failed, TOKENS, WIDTH, LENGTH);
+    while (tensor_pool_alloc(small, 16, NULL) != NULL)
+    {
+    }
+    nn_transformer(failed, WIDTH, HEADS);
+    check("lora: a network which failed to build", nn_find(failed, 0, "weight") != NULL && !nn_lora(failed, 2) && !nn_lora_load(failed, PATH));
+    tensor_pool_destroy(small);
     check("lora: merged", nn_lora_merge(net) && nn_find(net, 1, "query.down") == NULL && worst_difference(after, nn_forward(pool, net, x)) < 1e-4f && worst_difference(before, after) > 0.01f);
     check("lora: saved after merging", nn_save(net, PATH) && worst_difference(after, nn_forward(pool, nn_load(pool, rng, PATH), x)) < 1e-4f);
     check("lora: from something else", !nn_lora_load(net, PATH) && !nn_lora_load(net, "nope"));
