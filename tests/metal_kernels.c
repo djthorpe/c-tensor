@@ -67,6 +67,34 @@ static void test_matmul(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
     }
 }
 
+// When the second matrix is packed
+static void test_packed(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
+{
+    const tensor_dtype_t types[] = {TENSOR_FLOAT16, TENSOR_Q8, TENSOR_Q4};
+    const char *names[] = {"float16", "Q8", "Q4"};
+    const uint32_t sizes[][3] = {{1, 1, 32}, {33, 31, 64}, {65, 40, 96}, {3, 200, 1024}, {300, 129, 32}};
+    for (int i = 0; i < 3; i++)
+    {
+        bool ok = true;
+        for (size_t s = 0; s < sizeof(sizes) / sizeof(sizes[0]); s++)
+        {
+            uint32_t n = sizes[s][0], k = sizes[s][1], m = sizes[s][2];
+            tensor_pool_zero(pool);
+            float *a = tensor_data(tensor_randn(pool, rng, (uint32_t[]){n * k, 0}, 1));
+            float *b = tensor_data(tensor_randn(pool, rng, (uint32_t[]){k * m, 0}, 1));
+            void *packed = tensor_pool_alloc(pool, cpu_packed_size(types[i], k * m), NULL);
+            cpu_pack(types[i], k * m, b, packed);
+            float *got = tensor_data(tensor_vec(pool, n * m + 1, NULL)), *want = tensor_data(tensor_vec(pool, n * m + 1, NULL));
+            got[n * m] = want[n * m] = 7; // To check that it's left alone
+            cpu_matmul_packed(n, k, m, a, types[i], packed, want);
+            ok = ok && metal_matmul_packed(n, k, m, a, types[i], packed, got) && difference(n * m + 1, got, want) < 1e-4f;
+        }
+        char name[64];
+        snprintf(name, sizeof(name), "packed: %s", names[i]);
+        check(name, ok);
+    }
+}
+
 // The operations which work on one row at a time
 static void test_rows(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
 {
@@ -387,6 +415,7 @@ int main(void)
     tensor_pool_t *pool = tensor_pool_create(256 << 20);
     tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(tensor_pool_create(4096), 1);
     test_matmul(pool, rng);
+    test_packed(pool, rng);
     test_rows(pool, rng);
     test_simple(pool, rng);
     test_transpose(pool, rng);

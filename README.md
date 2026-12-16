@@ -91,7 +91,7 @@ make CTENSOR_METAL=ON books_gpt # train a GPT on books, then write with it (abou
 make CTENSOR_METAL=ON turns # have a conversation with the network trained on books
 make CTENSOR_METAL=ON faster_writing # write the same text with and without remembering what's been read
 make CTENSOR_METAL=ON lazy # train a GPT in less than a third of the memory, and half of the time, by planning ahead
-make quantisation # store the network trained on books in fewer bits
+make CTENSOR_METAL=ON quantisation # store the network trained on books in fewer bits
 ```
 
 The [examples](examples/README.md) are meant to be read in order.

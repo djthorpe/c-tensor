@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <tensor/tensor.h>
+#include "kernel/cpu/kernels.h"
 #include "kernel/metal/kernels.h"
 #include "kernels_metal.h" // kernels.metal as an array of bytes, made by CMake
 
@@ -44,6 +45,9 @@ typedef struct
 typedef enum
 {
     KERNEL_MATMUL,
+    KERNEL_MATMUL_FLOAT16,
+    KERNEL_MATMUL_Q8,
+    KERNEL_MATMUL_Q4,
     KERNEL_SOFTMAX,
     KERNEL_SOFTMAX_BACKWARD,
     KERNEL_CROSS_ENTROPY,
@@ -71,6 +75,9 @@ static const struct
     uint32_t operation;
 } about[KERNELS] = {
     [KERNEL_MATMUL] = {"matmul", TENSOR_GPU_MATMUL},
+    [KERNEL_MATMUL_FLOAT16] = {"matmul", TENSOR_GPU_MATMUL},
+    [KERNEL_MATMUL_Q8] = {"matmul", TENSOR_GPU_MATMUL},
+    [KERNEL_MATMUL_Q4] = {"matmul", TENSOR_GPU_MATMUL},
     [KERNEL_SOFTMAX] = {"softmax", TENSOR_GPU_SOFTMAX},
     [KERNEL_SOFTMAX_BACKWARD] = {"softmax_backward", TENSOR_GPU_SOFTMAX},
     [KERNEL_CROSS_ENTROPY] = {"cross_entropy", TENSOR_GPU_CROSS_ENTROPY},
@@ -88,6 +95,15 @@ static const struct
     [KERNEL_RELU_BACKWARD] = {"relu_backward", TENSOR_GPU_ELEMENTWISE},
     [KERNEL_FILL] = {"fill", TENSOR_GPU_ELEMENTWISE},
     [KERNEL_TRANSPOSE] = {"transpose", TENSOR_GPU_TRANSPOSE},
+};
+
+// The type of the second matrix, for the kernels which multiply. It's built into
+// each when it's compiled, so it doesn't have to be checked for every number.
+static const uint32_t types[KERNELS] = {
+    [KERNEL_MATMUL] = TENSOR_FLOAT32,
+    [KERNEL_MATMUL_FLOAT16] = TENSOR_FLOAT16,
+    [KERNEL_MATMUL_Q8] = TENSOR_Q8,
+    [KERNEL_MATMUL_Q4] = TENSOR_Q4,
 };
 
 // Some memory for a kernel to use
@@ -155,7 +171,9 @@ static bool metal_kernels(void)
         ready = true;
         for (int i = 0; i < KERNELS; i++)
         {
-            id<MTLFunction> function = [library newFunctionWithName:@(about[i].name)];
+            MTLFunctionConstantValues *type = [[MTLFunctionConstantValues alloc] init];
+            [type setConstantValue:&types[i] type:MTLDataTypeUInt atIndex:0];
+            id<MTLFunction> function = [library newFunctionWithName:@(about[i].name) constantValues:type error:&error];
             kernels[i] = function ? [device newComputePipelineStateWithFunction:function error:&error] : nil;
             if (kernels[i] == nil)
             {
@@ -163,7 +181,7 @@ static bool metal_kernels(void)
                 fprintf(stderr, "metal: can't compile %s: %s\n", about[i].name, error.localizedDescription.UTF8String);
                 abort();
             }
-            NSUInteger threads = i == KERNEL_MATMUL ? THREADS : TEAM;
+            NSUInteger threads = i <= KERNEL_MATMUL_Q4 ? THREADS : TEAM;
             ready = ready && kernels[i].threadExecutionWidth == TEAM && kernels[i].maxTotalThreadsPerThreadgroup >= threads;
         }
     });
@@ -247,7 +265,7 @@ static bool metal_run(metal_kernel_t kernel, int nmemory, const metal_memory_t *
         [encoder setBuffer:found[i] offset:offsets[i] atIndex:(NSUInteger)i];
     }
     [encoder setBytes:args length:size atIndex:(NSUInteger)nmemory];
-    if (kernel == KERNEL_MATMUL)
+    if (kernel <= KERNEL_MATMUL_Q4)
     {
         [encoder setThreadgroupMemoryLength:TILE * TILE * sizeof(float) atIndex:0];
         [encoder setThreadgroupMemoryLength:TILE * TILE * sizeof(float) atIndex:1];
@@ -384,6 +402,22 @@ bool metal_matmul(uint32_t batch, uint32_t n, uint32_t k, uint32_t m,
         matmul_args_t args = {.n = n, .k = k, .m = m, .ta = ta, .tb = tb, .acc = acc};
         MTLSize tiles = MTLSizeMake(((NSUInteger)m + TILE - 1) / TILE, ((NSUInteger)n + TILE - 1) / TILE, batch);
         return metal_run(KERNEL_MATMUL, 3, memory, &args, sizeof(args), tiles, THREADS);
+    }
+}
+
+bool metal_matmul_packed(uint32_t n, uint32_t k, uint32_t m, const float *a, tensor_dtype_t dtype, const void *b, float *out)
+{
+    @autoreleasepool
+    {
+        const metal_memory_t memory[] = {
+            {a, (size_t)n * k * sizeof(float)},
+            {b, cpu_packed_size(dtype, (size_t)k * m)},
+            {out, (size_t)n * m * sizeof(float)},
+        };
+        metal_kernel_t kernel = dtype == TENSOR_FLOAT16 ? KERNEL_MATMUL_FLOAT16 : dtype == TENSOR_Q8 ? KERNEL_MATMUL_Q8 : KERNEL_MATMUL_Q4;
+        matmul_args_t args = {.n = n, .k = k, .m = m};
+        MTLSize tiles = MTLSizeMake(((NSUInteger)m + TILE - 1) / TILE, ((NSUInteger)n + TILE - 1) / TILE, 1);
+        return metal_run(kernel, 3, memory, &args, sizeof(args), tiles, THREADS);
     }
 }
 

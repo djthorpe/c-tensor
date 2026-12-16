@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <tensor/tensor.h>
 
 // The GPU in a Mac, through Apple's Metal. Only in builds with CTENSOR_METAL.
 // In others, or when there's no suitable GPU, these all return false or NULL,
@@ -32,6 +33,9 @@ bool metal_has(const void *mem, size_t size);
 bool metal_matmul(uint32_t batch, uint32_t n, uint32_t k, uint32_t m,
                   const float *a, bool ta, const float *b, bool tb,
                   float *out, bool acc);
+
+// As cpu_matmul_packed. Waits for the result, unless there's a batch.
+bool metal_matmul_packed(uint32_t n, uint32_t k, uint32_t m, const float *a, tensor_dtype_t dtype, const void *b, float *out);
 
 // As the cpu_ functions with the same names. Like metal_matmul, they wait for the
 // result unless there's a batch, and return false without changing anything if the
@@ -99,6 +103,7 @@ static inline bool metal_has(const void *mem, size_t size)
 
 // The kernels are never there to call
 #define metal_matmul(...) false
+#define metal_matmul_packed(...) false
 #define metal_softmax(...) false
 #define metal_softmax_backward_acc(...) false
 #define metal_layernorm(...) false
