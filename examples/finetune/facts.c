@@ -145,7 +145,10 @@ static void shuffle(tensor_math_rand_generator_t *rng, int *order, int n)
     for (int i = 0; i < n; i++)
     {
         int j = (int)(tensor_math_rand_uint64(rng) % (uint64_t)(i + 1));
-        order[i] = order[j];
+        if (j != i)
+        {
+            order[i] = order[j];
+        }
         order[j] = i;
     }
 }
@@ -291,7 +294,7 @@ int articles_ask(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_bpe
     int right = 0;
     for (int i = 0; i < ARTICLE_QUESTIONS; i++)
     {
-        char said[64];
+        char said[64] = "";
         bool ok = answer(pool, net, memory, bpe, questions[i].prompt, said) && strncmp(said, questions[i].answer, strlen(questions[i].answer)) == 0;
         printf("    %s %s [%s]\n", ok ? "right" : "wrong", questions[i].prompt, said);
         right += ok;

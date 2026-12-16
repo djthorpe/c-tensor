@@ -1601,11 +1601,13 @@ static void nn_lora_weights(nn_layer_t *layer, nn_weights_t *weights[NN_LORA_WEI
     weights[1] = &layer->block.value;
 }
 
-bool nn_lora(nn_t *nn, uint32_t rank)
+// Add the matrices. To load them they don't need random numbers, and rng is NULL: the
+// next ones are then the same as without the matrices.
+static bool nn_lora_add(nn_t *nn, uint32_t rank, tensor_math_rand_generator_t *rng)
 {
-    if (nn == NULL || nn->failed || !nn->frozen || nn->packed || nn->rank > 0 || nn->rng == NULL || rank == 0)
+    if (nn == NULL || nn->failed || !nn->frozen || nn->packed || nn->rank > 0 || rank == 0)
     {
-        fprintf(stderr, "nn: nn_lora needs a network with float32 weights, a random number generator, and no room for gradients\n");
+        fprintf(stderr, "nn: LoRA needs a network with float32 weights, and no room for gradients\n");
         return false;
     }
 
@@ -1621,7 +1623,7 @@ bool nn_lora(nn_t *nn, uint32_t rank)
         {
             // One starts at zero, so at first nothing changes. They can't both be, as
             // then neither would have a gradient.
-            added[i][j][0] = tensor_param(nn->pool, tensor_randn(nn->pool, nn->rng, (uint32_t[]){width, rank, 0}, 1 / sqrtf((float)width)));
+            added[i][j][0] = tensor_param(nn->pool, rng ? tensor_randn(nn->pool, rng, (uint32_t[]){width, rank, 0}, 1 / sqrtf((float)width)) : tensor_mat(nn->pool, width, rank, NULL));
             added[i][j][1] = tensor_param(nn->pool, tensor_mat(nn->pool, rank, width, NULL));
             ok = added[i][j][0] != NULL && added[i][j][1] != NULL;
             any = true;
@@ -1645,6 +1647,16 @@ bool nn_lora(nn_t *nn, uint32_t rank)
     }
     nn->rank = rank;
     return true;
+}
+
+bool nn_lora(nn_t *nn, uint32_t rank)
+{
+    if (nn != NULL && nn->rng == NULL)
+    {
+        fprintf(stderr, "nn: nn_lora needs a random number generator\n");
+        return false;
+    }
+    return nn_lora_add(nn, rank, nn ? nn->rng : NULL);
 }
 
 bool nn_lora_merge(nn_t *nn)
@@ -1744,7 +1756,7 @@ bool nn_lora_load(nn_t *nn, const char *path)
             }
         }
     }
-    ok = ok && nn_lora(nn, rank);
+    ok = ok && nn_lora_add(nn, rank, NULL);
     for (uint32_t i = 0; ok && i < nn->nlayers; i++)
     {
         char name[NN_NAME_SIZE];

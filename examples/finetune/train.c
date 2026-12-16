@@ -110,6 +110,11 @@ static bool library_load(tensor_pool_t *pool, tensor_bpe_t *bpe, int n, char **p
         ok = books_load(work, 1, &paths[i], &book) && text_add(&library->train, bpe, book.train, book.ntrain, true) &&
              text_end(&library->train, bpe) && text_create(pool, &library->test[i], (uint32_t)book.ntest) &&
              text_add(&library->test[i], bpe, book.test, book.ntest, true);
+        if (ok && library->test[i].size <= LENGTH)
+        {
+            fprintf(stderr, "%s is too short\n", paths[i]);
+            ok = false;
+        }
     }
     tensor_pool_destroy(work);
     return ok;
@@ -140,13 +145,19 @@ static bool train_books(model_t *model, tensor_pool_t *data, int n, char **paths
 
     // As many steps as it takes to read as much as there is in the books
     training_t training = {.steps = library.train.size / (BATCH * LENGTH), .rate = rate};
+    if (training.steps == 0)
+    {
+        fprintf(stderr, "not enough text for one step\n");
+        return false;
+    }
+    const uint32_t reports = training.steps < BOOKS_REPORTS ? training.steps : BOOKS_REPORTS;
     double before[BOOKS], after[BOOKS], first = library_test(model, &library, before), last = first, time = 0;
     printf("%u tokens to learn from, in %u steps\n\nbefore                    test %.3f bits a letter\n", library.train.size, training.steps, first);
     fflush(stdout);
-    for (uint32_t i = 0; i < BOOKS_REPORTS; i++)
+    for (uint32_t i = 0; i < reports; i++)
     {
         double start = now();
-        double loss = text_train(model->step, model->net, model->rng, &library.train, &training, training.steps * (i + 1) / BOOKS_REPORTS);
+        double loss = text_train(model->step, model->net, model->rng, &library.train, &training, training.steps * (i + 1) / reports);
         time += now() - start;
         last = isnan(loss) ? NAN : library_test(model, &library, after);
         if (isnan(last))

@@ -526,7 +526,12 @@ static float worst_difference(tensor_t *a, tensor_t *b)
     float worst = a != NULL && b != NULL ? 0 : NAN;
     for (uint32_t i = 0; a != NULL && b != NULL && i < tensor_nelems(a); i++)
     {
-        worst = fmaxf(worst, fabsf(tensor_data(a)[i] - tensor_data(b)[i]));
+        float difference = fabsf(tensor_data(a)[i] - tensor_data(b)[i]);
+        if (isnan(difference))
+        {
+            return NAN; // fmaxf would ignore it
+        }
+        worst = fmaxf(worst, difference);
     }
     return worst;
 }
@@ -539,7 +544,8 @@ static void test_lora(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
     check("lora: needs a network without gradients", !nn_lora(from, 2));
     nn_save(from, PATH);
     tensor_pool_use_grad(pool, false);
-    nn_t *net = nn_load(pool, rng, PATH), *other = nn_load(pool, rng, PATH);
+    tensor_math_rand_generator_t *used = tensor_math_rand_generator_create(pool, 7), *same_seed = tensor_math_rand_generator_create(pool, 7);
+    nn_t *net = nn_load(pool, rng, PATH), *other = nn_load(pool, used, PATH);
     tensor_pool_use_grad(pool, true);
     tensor_t *before = nn_forward(pool, net, x);
     check("lora: nothing to merge or save", !nn_lora_merge(net) && !nn_lora_save(net, PATH));
@@ -565,6 +571,7 @@ static void test_lora(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
     tensor_t *after = nn_forward(pool, net, x);
     check("lora: can't be saved as a whole network", !nn_save(net, PATH));
     check("lora: saved and loaded", nn_lora_save(net, PATH) && nn_load(pool, rng, PATH) == NULL && nn_lora_load(other, PATH) && worst_difference(after, nn_forward(pool, other, x)) == 0);
+    check("lora: loading uses no random numbers", tensor_math_rand_uint64(used) == tensor_math_rand_uint64(same_seed));
     check("lora: into another network", !nn_lora_load(from, PATH) && !nn_lora_load(NULL, PATH));
     check("lora: merged", nn_lora_merge(net) && nn_find(net, 1, "query.down") == NULL && worst_difference(after, nn_forward(pool, net, x)) < 1e-4f && worst_difference(before, after) > 0.01f);
     check("lora: saved after merging", nn_save(net, PATH) && worst_difference(after, nn_forward(pool, nn_load(pool, rng, PATH), x)) < 1e-4f);
