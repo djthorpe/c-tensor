@@ -36,13 +36,22 @@ static double now(void)
 // GPT-2, ready to be trained
 typedef struct
 {
-    tensor_pool_t *params, *step;
+    tensor_pool_t *params, *step, *remembered;
     tensor_math_rand_generator_t *rng;
     tensor_bpe_t *bpe;
     nn_t *net;
-    nn_memory_t *memory;
+    nn_memory_t *memory; // See remember
     size_t start; // How much of the pool to go back to, to load it again
 } model_t;
+
+// Start with an empty memory. After the weights have changed, what it remembers is out of
+// date.
+static bool remember(model_t *model)
+{
+    tensor_pool_zero(model->remembered);
+    model->memory = nn_memory_create(model->remembered, model->net);
+    return model->memory != NULL;
+}
 
 // Load GPT-2, or load it again as it was. With lora, its own weights don't change.
 static bool load(model_t *model, const char *path, bool lora)
@@ -53,8 +62,9 @@ static bool load(model_t *model, const char *path, bool lora)
         // the tokenizer
         model->params = tensor_pool_create((size_t)2300 * 1024 * 1024);
         model->step = tensor_pool_create((size_t)8 * 1024 * 1024 * 1024);
+        model->remembered = tensor_pool_create((size_t)128 * 1024 * 1024);
         model->rng = model->params ? tensor_math_rand_generator_create(model->params, 1) : NULL;
-        if (model->rng == NULL || model->step == NULL)
+        if (model->rng == NULL || model->step == NULL || model->remembered == NULL)
         {
             fprintf(stderr, "out of memory\n");
             return false;
@@ -68,11 +78,10 @@ static bool load(model_t *model, const char *path, bool lora)
     {
         return false;
     }
-    model->memory = nn_memory_create(model->params, model->net);
 
     // Plan each step ahead, as in the lazy example
     tensor_pool_lazy(model->step, TENSOR_LAZY_REUSE | TENSOR_LAZY_BATCH);
-    return model->memory != NULL;
+    return remember(model);
 }
 
 // Save the network. Its tokens are still GPT-2's. With lora, save only what was added.
@@ -217,9 +226,13 @@ static bool train_facts(model_t *model, tensor_pool_t *data, int n, char **paths
     ask_everything(model, &countries);
     training_t training = {.steps = FACTS_STEPS, .rate = FACTS_RATE};
     double start = now(), loss = text_train(model->step, model->net, model->rng, &text, &training, training.steps);
+    if (isnan(loss) || !remember(model))
+    {
+        return false;
+    }
     printf("\n  after %u steps, %.1f minutes\n", training.steps, (now() - start) / 60);
     ask_everything(model, &countries);
-    return isfinite(loss);
+    return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -253,7 +266,7 @@ static bool train_unsure(model_t *model, const char *path, tensor_pool_t *data, 
             ok = countries_question(&text, model->bpe, model->rng, &countries, honest);
         }
         training_t training = {.steps = UNSURE_STEPS, .rate = UNSURE_RATE};
-        if (!ok || isnan(text_train(model->step, model->net, model->rng, &text, &training, training.steps)))
+        if (!ok || isnan(text_train(model->step, model->net, model->rng, &text, &training, training.steps)) || !remember(model))
         {
             return false;
         }
@@ -308,6 +321,7 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
     ok = save(&model, argv[3], lora);
+    tensor_pool_destroy(model.remembered);
     tensor_pool_destroy(model.step);
     tensor_pool_destroy(model.params);
     tensor_pool_destroy(data);

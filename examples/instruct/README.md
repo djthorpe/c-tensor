@@ -78,15 +78,13 @@ These are questions which it wasn't trained on:
 
 | | GPT-2 | After reading the questions once |
 | --- | --- | --- |
-| Stops by itself within 100 tokens | 0 of 60 | 37 of 60 |
-| Gets the capital of a country right | 12 of 152 | 67 of 152 |
-| Bits per letter for the answers which people wrote | 0.899 | 0.796 |
-
-**TODO: the final run, with the settings chosen from the comparison.**
+| Stops by itself within 100 tokens | 0 of 60 | 54 of 60 |
+| Gets the capital of a country right | 12 of 152 | 74 of 152 |
+| Bits per letter for the answers which people wrote | 0.899 | 0.795 |
 
 ### It knew more than it could say
 
-Nobody set out to teach it capitals. Only 11 of the 152 are asked about in the training, but it gets 67 right, instead of 12.
+Nobody set out to teach it capitals. Only 11 of the 152 are asked about in the training, but it gets 74 right, instead of 12.
 
 It had read most of them on the web already. Asked to finish "The capital of Japan is the city of", GPT-2 says Tokyo. Asked a question, it didn't. The training taught it how to use what it knew, and this is most of what instruction tuning does.
 
@@ -99,7 +97,7 @@ Answer: The telephone was invented by William Shakespeare in 1620.
 
 ```
 Question: What is 2 + 2?
-Answer: 2 + 2 is a mathematical formula that describes the number of possible values of a given number.
+Answer: 2 + 2 is a number that is used to represent the number of times a number is divided by 2.
 ```
 
 It has learned what an answer looks like: short, in a full sentence, and sure of itself. It hasn't learned whether the answer is right. Before the training, it was plain that GPT-2 was rambling. Now its mistakes look like answers, which makes them easier to believe. The [finetune](../finetune/README.md#hallucinations) example has more about why it makes things up.
@@ -120,7 +118,7 @@ Mixing up the order shows what the network is really doing. Each of 105 question
 | --- | --- | --- | --- |
 | GPT-2 | 99 of 105 | 12 of 105 | 53% |
 | Trained on them as they are | 16 of 105 | 91 of 105 | 51% |
-| Trained on each in both orders | 87 of 105 | 20 of 105 | 51% |
+| Trained on each in both orders | 88 of 105 | 16 of 105 | 50% |
 
 GPT-2 copies the order of the question: "string or percussion" becomes "the first is string, the second is percussion".
 
@@ -132,18 +130,16 @@ That takes away the wrong rule, but doesn't give it the right one. It's still on
 
 ## How much is enough?
 
-More training isn't always better. This is the same training, going through the questions a second time:
+More training isn't always better. This is a longer run, which goes through the questions twice. The learning rate falls more slowly, so it isn't quite the same halfway as the network above:
 
-| | Once | Twice |
+| | After once | After twice |
 | --- | --- | --- |
-| Loss on the questions it's trained on | 2.390 | 1.918 |
-| Bits per letter for answers kept apart | 0.792 | 0.797 |
-| Stops by itself | 38 of 60 | 47 of 60 |
-| Capitals | 71 of 152 | 74 of 152 |
+| Loss on the questions it's trained on | 2.330 | 1.870 |
+| Bits per letter for answers kept apart | 0.790 | 0.798 |
+| Stops by itself | 50 of 60 | 57 of 60 |
+| Capitals | 72 of 152 | 76 of 152 |
 
 The loss keeps falling on what it's trained on, but not on the rest. It has started to learn those answers by heart, which is [overfitting](../overfitting/README.md). It still gets better at stopping.
-
-**TODO: learning rates, from the comparison.**
 
 ## With LoRA
 
@@ -153,18 +149,23 @@ The loss keeps falling on what it's trained on, but not on the rest. It has star
 make CTENSOR_METAL=ON instruct LORA=1
 ```
 
+It has far fewer numbers to change, so it goes through the questions twice:
+
 | | All the weights | LoRA |
 | --- | --- | --- |
-| Stops by itself | **TODO** | **TODO** |
-| Capitals | **TODO** | **TODO** |
-| Bits per letter for answers kept apart | **TODO** | **TODO** |
-| Memory for the network, gradients and Adam | 2.1 GB | 0.6 GB |
-| Memory for each step, on top of that | 2.4 GB | **TODO** |
+| Stops by itself | 54 of 60 | 56 of 60 |
+| Capitals | 74 of 152 | 63 of 152 |
+| Bits per letter for answers kept apart | 0.795 | 0.794 |
+| Time, on an M4 Max | 4.9 minutes | 5.1 minutes |
+| Memory for the network, gradients and Adam | 2.0 GB | 0.5 GB |
+| Memory for each step, on top of that | 2.4 GB | 1.9 GB |
 | What's saved | 251 MB | 1.2 MB |
+
+It stops as reliably and writes as well, for a quarter of the memory for the network. It gets fewer capitals right.
 
 ## What limits it
 
 - **It only knows what GPT-2 knew.** Larger networks know more to begin with, so the same training gives far better answers.
-- **It's easily lost.** Asked for three animals which live in the sea, it says "the sea lion, sea lion, and sea lion". It always takes the likeliest token, and repeating itself is often likely.
+- **It's easily lost.** Asked what to eat for breakfast, it says "Breakfast is a great breakfast for breakfast. It is a great breakfast for lunch and dinner." It always takes the likeliest token, and repeating itself is often likely.
 - **It answers one question at a time.** It doesn't remember the last one. A chatbot is trained on whole conversations, and reads all of what was said each time: see [turns](../turns/README.md#how-chatbots-do-it).
 - **Every answer in the training counts as equally good.** There's no way to show it that one answer is better than another, or that "I don't know" is better than making something up. For that it needs to see pairs, a better answer and a worse one. That's called **preference tuning**, and it's what comes next.

@@ -302,3 +302,38 @@ Trains GPT-2 on questions which people have answered, then asks it some others. 
 - how to learn only from the answers, and how it learns to stop
 - that it can know something without being able to say it
 - how a network finds the easiest rule in its data, which can be the wrong one
+
+## What's changed since GPT-2
+
+GPT-2 is from 2019. The models people use today are still transformers which guess the next token, and everything above applies to them. These are the main differences.
+
+**Far more text.** This has changed the results most. GPT-2 learned from 40 GB of web pages, about 9 billion tokens. [SmolLM2](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct), from 2024, has a version of nearly the same size, with 135 million weights. It was trained on 2 trillion, over 200 times as many.
+
+**Small changes to each layer.** Most open models now have these, or something like them:
+
+| | GPT-2 | Now | Why |
+| --- | --- | --- | --- |
+| Position | a learned row of numbers for each place, up to 1,024 | [rotary positions](https://arxiv.org/abs/2104.09864): turn the queries and keys by an angle which depends on the place | the score depends on how far apart two tokens are |
+| Normalisation | layernorm | [RMSNorm](https://arxiv.org/abs/1910.07467), which doesn't subtract the mean | less work, and about as good |
+| Thinking | two linear layers, with GELU | a third one, [which is multiplied in](https://arxiv.org/abs/2002.05202) as a gate, as in a [GRU](names_gru/README.md) | better results for the same size |
+| Attention | every head has its own keys and values | [several heads share them](https://arxiv.org/abs/2305.13245) | much less to [remember](faster_writing/README.md) while writing |
+
+**Mixture of experts.** In each block of GPT-2, every token goes through the same two linear layers, which hold most of the weights. A mixture of experts has many copies of those layers, each with its own weights. A small extra layer, the **router**, picks a few of them for each token, and the others do nothing:
+
+| | Experts in a layer | Used for each token | Weights | Used for each token |
+| --- | --- | --- | --- | --- |
+| [Mixtral 8x7B](https://arxiv.org/abs/2401.04088) (2024) | 8 | 2 | 47 billion | 13 billion |
+| [DeepSeek-V3](https://arxiv.org/abs/2412.19437) (2024) | 257 | 9 | 671 billion | 37 billion |
+
+So a network can have the weights of a large one to store what it knows in, with about the work of a much smaller one for each token. It doesn't save any memory, as any expert might be needed for the next token. The router is also harder to train: if it sends everything to a few favourites, the others never learn. Meta chose not to use it for [Llama 3](https://arxiv.org/abs/2407.21783), to keep the training stable.
+
+The idea isn't new: [this paper](https://arxiv.org/abs/1701.06538) used it in 2017, before there were transformers. It spread once networks became so large that running all of one for every token was too expensive.
+
+**More training afterwards.** Chatbots are trained to [answer](instruct/README.md), then to prefer better answers, and many to work through a problem in steps before answering.
+
+### What's missing here
+
+- The four changes in the first table. With those, the library could run SmolLM2, and compare it with GPT-2 at the same size. Better small models, such as Qwen3-0.6B, need little more.
+- A mixture of experts. There are some small enough to run on a laptop.
+- Training on pairs of better and worse answers.
+- Searching text by what it means, to give a network the facts it needs ([#82](https://github.com/djthorpe/c-tensor/issues/82)). It uses [embeddings](names/README.md#embeddings), as `names` does for letters, but with one row of numbers for a whole sentence. Sentences with similar meanings get similar rows, so the closest rows to a question are the best places to look for its answer.

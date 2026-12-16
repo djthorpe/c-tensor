@@ -12,9 +12,10 @@
 #include "../gpt2/gpt2.h"
 #include "instruct.h"
 
-#define TIMES 2    // How many times to go through the questions
+#define TIMES 1    // How many times to go through the questions
 #define RATE 5e-5f // Learning rate
 #define LORA_RANK 8
+#define LORA_TIMES 2
 #define LORA_RATE 3e-3f
 #define CLIP 1.0f // The largest size of the gradients
 
@@ -52,13 +53,22 @@ static void shuffle(tensor_math_rand_generator_t *rng, uint32_t *order, uint32_t
     }
 }
 
-static void print_test(const instruct_test_t *t)
+// Ask it everything, and print the results
+static bool test(asked_t *asked, tensor_pool_t *remembered, const dolly_list_t *list, const countries_t *countries, instruct_test_t *t)
 {
+    // What it remembers is out of date once the weights have changed
+    tensor_pool_zero(remembered);
+    asked->memory = nn_memory_create(remembered, asked->net);
+    if (asked->memory == NULL || !instruct_test(asked, list, countries, t))
+    {
+        return false;
+    }
     printf("    answers people wrote   %.3f bits a letter\n", t->bits);
     printf("    stops by itself        %d of %d\n", t->ended, t->asked);
     printf("    which is which         %d of %d when in the same order as the question, %d of %d when not\n", t->right[0], t->choices, t->right[1], t->choices);
     printf("    capitals               %d of %d\n", t->capitals, t->countries);
     fflush(stdout);
+    return true;
 }
 
 int main(int argc, char **argv)
@@ -79,8 +89,9 @@ int main(int argc, char **argv)
     tensor_pool_t *params = tensor_pool_create((size_t)2300 * 1024 * 1024);
     tensor_pool_t *step = tensor_pool_create((size_t)6 * 1024 * 1024 * 1024);
     tensor_pool_t *data = tensor_pool_create((size_t)64 * 1024 * 1024);
+    tensor_pool_t *remembered = tensor_pool_create((size_t)128 * 1024 * 1024);
     tensor_math_rand_generator_t *rng = params ? tensor_math_rand_generator_create(params, 1) : NULL;
-    if (rng == NULL || step == NULL || data == NULL)
+    if (rng == NULL || step == NULL || data == NULL || remembered == NULL)
     {
         fprintf(stderr, "out of memory\n");
         return EXIT_FAILURE;
@@ -98,9 +109,8 @@ int main(int argc, char **argv)
     {
         return EXIT_FAILURE;
     }
-    asked.memory = nn_memory_create(params, asked.net);
     uint32_t *order = tensor_pool_alloc(data, (rows.n + 1) * sizeof(uint32_t), NULL);
-    if (asked.memory == NULL || order == NULL || rows.n < ROWS)
+    if (order == NULL || rows.n < ROWS)
     {
         fprintf(stderr, "out of memory, or there are too few questions\n");
         return EXIT_FAILURE;
@@ -110,16 +120,15 @@ int main(int argc, char **argv)
     tensor_pool_lazy(step, TENSOR_LAZY_REUSE | TENSOR_LAZY_BATCH);
     printf("%u questions to learn from. Kept apart: %zu, and %zu with two things to tell apart\n\n  before\n", rows.n, list.ntest, list.nchoices);
     instruct_test_t before, after = {0};
-    if (!instruct_test(&asked, &list, &countries, &before))
+    if (!test(&asked, remembered, &list, &countries, &before))
     {
         return EXIT_FAILURE;
     }
-    print_test(&before);
 
-    const uint32_t each = rows.n / ROWS, steps = TIMES * each;
+    const uint32_t times = lora ? LORA_TIMES : TIMES, each = rows.n / ROWS, steps = times * each;
     double time = 0;
     size_t peak = 0;
-    for (uint32_t t = 0; t < TIMES; t++)
+    for (uint32_t t = 0; t < times; t++)
     {
         shuffle(rng, order, rows.n);
         double start = now(), total = 0;
@@ -137,11 +146,10 @@ int main(int argc, char **argv)
         }
         time += now() - start;
         printf("\n  after %u steps, %.1f minutes (training loss %.3f)\n", (t + 1) * each, time / 60, total / each);
-        if (!instruct_test(&asked, &list, &countries, &after))
+        if (!test(&asked, remembered, &list, &countries, &after))
         {
             return EXIT_FAILURE;
         }
-        print_test(&after);
     }
     printf("\nMemory: %.1f GB for the network and Adam, and up to %.1f GB for each step\n", tensor_pool_used(params) / 1e9, peak / 1e9);
     if (!(after.bits < before.bits) || after.ended <= before.ended)
@@ -154,6 +162,7 @@ int main(int argc, char **argv)
     // network.
     remove(argv[3]);
     bool ok = lora ? nn_lora_save(asked.net, argv[3]) : nn_save_as(asked.net, argv[3], TENSOR_FLOAT16);
+    tensor_pool_destroy(remembered);
     tensor_pool_destroy(data);
     tensor_pool_destroy(step);
     tensor_pool_destroy(params);

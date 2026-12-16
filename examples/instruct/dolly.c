@@ -169,7 +169,7 @@ bool dolly_load(tensor_pool_t *pool, const char *path, dolly_list_t *list)
     }
     bool ok = true;
     size_t n = 0, nchoices = 0;
-    while (ok && list->ntrain < MAX_QUESTIONS && fgets(line, sizeof(line), f) != NULL)
+    while (ok && list->ntrain + 1 < MAX_QUESTIONS && fgets(line, sizeof(line), f) != NULL)
     {
         if (!json_text(line, "instruction", question) || !json_text(line, "context", context) || !json_text(line, "response", answer))
         {
@@ -181,33 +181,27 @@ bool dolly_load(tensor_pool_t *pool, const char *path, dolly_list_t *list)
             continue;
         }
         choice_t c;
-        if (choice_read(d.question, d.answer, &c))
+        bool choice = choice_read(d.question, d.answer, &c);
+        if (choice && nchoices++ % CHOICE_EVERY == 0)
         {
-            if (nchoices++ % CHOICE_EVERY == 0)
-            {
-                list->choices[list->nchoices++] = c;
-                continue;
-            }
-
-            // In most of these, the first thing is the second kind. So that it can't learn
-            // that instead, there's another with the things the other way round.
-            snprintf(context, sizeof(context), "%s %s or %s: %s, %s", c.start, c.kinds[0], c.kinds[1], c.things[1], c.things[0]);
-            dolly_t other = {keep(pool, context), keep(pool, d.answer)};
-            if (other.question == NULL || other.answer == NULL || list->ntrain == MAX_QUESTIONS - 1)
-            {
-                ok = false;
-                continue;
-            }
-            list->train[list->ntrain++] = other;
+            list->choices[list->nchoices++] = c;
+            continue;
         }
         d = (dolly_t){keep(pool, d.question), keep(pool, d.answer)};
         ok = d.question != NULL && d.answer != NULL;
         if (n++ % TEST_EVERY == 0)
         {
             list->test[list->ntest++] = d;
+            continue;
         }
-        else
+        list->train[list->ntrain++] = d;
+        if (choice && ok)
         {
+            // In most of these, the first thing is the second kind. So that it can't learn
+            // that instead, there's another with the things the other way round.
+            snprintf(question, sizeof(question), "%s %s or %s: %s, %s", c.start, c.kinds[0], c.kinds[1], c.things[1], c.things[0]);
+            d.question = keep(pool, question);
+            ok = d.question != NULL;
             list->train[list->ntrain++] = d;
         }
     }
