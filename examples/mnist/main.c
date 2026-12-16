@@ -88,7 +88,7 @@ int main(int argc, char **argv)
         for (uint32_t i = 0; i < steps; i++)
         {
             tensor_pool_zero(step);
-            tensor_t *logits = nn_forward(step, net, mnist_batch(step, &train, i * BATCH, BATCH));
+            tensor_t *logits = nn_forward_train(step, net, mnist_batch(step, &train, i * BATCH, BATCH));
             tensor_t *labels = tensor_slice(step, train.labels, i * BATCH, BATCH);
             tensor_t *loss = tensor_cross_entropy(step, logits, labels);
             if (!tensor_backward(loss))

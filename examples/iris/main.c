@@ -100,7 +100,7 @@ int main(void)
     for (int i = 0; i <= STEPS; i++)
     {
         tensor_pool_zero(step);
-        tensor_t *logits = nn_forward(step, net, x);
+        tensor_t *logits = nn_forward_train(step, net, x);
         tensor_t *loss = tensor_cross_entropy(step, logits, y);
         if (!tensor_backward(loss))
         {

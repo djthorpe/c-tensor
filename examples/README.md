@@ -221,3 +221,16 @@ You and the network trained on books take turns to speak, as Romeo and Juliet, o
 - why the network has to be stopped at the end of its turn
 - that the script is its only memory, and what happens when it gets too long
 - how chatbots do the same
+
+## 18. [faster_writing](faster_writing/README.md): remembering what's been read
+
+```bash
+make CTENSOR_METAL=ON faster_writing
+```
+
+Writes the same text twice with the network trained on books, and compares the time and memory. It shows:
+
+- why reading everything again for each new token is a waste
+- which parts of attention can be remembered: the keys and values, known as a KV cache
+- what that costs in memory
+- why gradients are only needed for training

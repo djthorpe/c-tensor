@@ -77,7 +77,7 @@ In [names_gpt](../names_gpt/README.md#finishing-a-name) the network stopped by c
 
 ## The script is its only memory
 
-The network doesn't remember anything between turns. Its parameters don't change as you talk. It only seems to follow the conversation because it reads the whole script again, every time. That's why the number of tokens it reads keeps growing.
+The network doesn't remember anything between turns. Its parameters don't change as you talk. It only seems to follow the conversation because it's given the whole script again, every time. That's why the number of tokens it reads keeps growing.
 
 It can only read 128 tokens at once, and some of that has to be kept free for the reply. When the script gets too long, the program leaves out the oldest turns, and as far as the network knows, they never happened. In the conversation above, by the fifth line it has forgotten the first three turns.
 
@@ -95,4 +95,6 @@ A chatbot works in the same way. Each time you send a message, the model reads t
 
 - **It doesn't really answer you.** The replies sound like Shakespeare, and are about the right length, but they're only what might come next in a play. Answering questions would need more training, on conversations.
 - **It doesn't stay in character.** There are only 125 speeches by Juliet, out of more than 31,000. Her name tells the network to write a speech, but not much about who she is.
-- **It reads everything again** for each new token, even though most of the script hasn't changed. It's quick for 128 tokens, but for a long conversation it would be very slow.
+- **It forgets quickly**, as it can only read 128 tokens.
+
+Giving it the whole script each time sounds slow, but most of it hasn't changed since the last turn. The next example, [faster_writing](../faster_writing/README.md), shows how it avoids reading that part again.

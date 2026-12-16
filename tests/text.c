@@ -83,7 +83,7 @@ int main(void)
     remove(PATH);
 
     // Character 3 isn't in the input, so its row gets no gradient
-    tensor_backward(tensor_sum(pool, nn_forward(pool, net, tensor_create_int32(pool, (uint32_t[]){1, 3, 0}, (int32_t[]){0, 1, 2}))));
+    tensor_backward(tensor_sum(pool, nn_forward_train(pool, net, tensor_create_int32(pool, (uint32_t[]){1, 3, 0}, (int32_t[]){0, 1, 2}))));
     const float *g = tensor_grad(nn_weight(net, 0));
     check("embedding: only rows used get a gradient", g[0] != 0 && g[2 * 4] != 0 && g[3 * 4] == 0 && g[4 * 4] == 0);
 

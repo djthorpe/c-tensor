@@ -197,7 +197,6 @@ This is how prompts work in much larger models too. They've read many kinds of t
 - **It doesn't make sense.** The grammar is often nearly right, but there's no story. It has learned which words go together, and very little about what they mean.
 - **It makes up words.** Rarer words are in several tokens, and it can put pieces together which don't belong.
 - **It hasn't read much.** 3.5 million tokens is a lot of books for a person, but GPT-2 learned from thousands of times more, with a network over 20 times larger.
-- **It writes slowly.** For each new token, it reads all the others again, though only one has been added.
-- **It trains slowly.** Only the matrix multiplications run on the GPU. They used to take most of the time, but now they take about a fifth of it, and the CPU does the rest.
+- **It trains slowly.** Only the matrix multiplications run on the GPU. That makes them so fast that they're only about a fifth of the time, and the CPU does the rest.
 
 The program which trains it exits with a failure, without saving anything, unless the test loss is at least 1 better than guessing from how common each token is.

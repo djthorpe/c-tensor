@@ -61,7 +61,7 @@ static uint32_t count(tensor_t *y)
 
 // Read n names, and return the mean loss over all their characters. Sets
 // nchars to how many there were.
-static tensor_t *names_loss(tensor_pool_t *pool, nn_t *net, const names_t *list, uint32_t start, uint32_t n, uint32_t *nchars)
+static tensor_t *names_loss(tensor_pool_t *pool, nn_t *net, const names_t *list, uint32_t start, uint32_t n, bool train, uint32_t *nchars)
 {
     tensor_t *x, *y;
     if (!names_batch(pool, list, start, n, &x, &y))
@@ -74,7 +74,8 @@ static tensor_t *names_loss(tensor_pool_t *pool, nn_t *net, const names_t *list,
     tensor_t *loss = tensor_scalar(pool, 0);
     for (uint32_t t = 0; loss != NULL && t < tensor_dim(x, 0); t++)
     {
-        tensor_t *logits = nn_forward_step(pool, net, position(pool, x, t), &state);
+        tensor_t *letters = position(pool, x, t);
+        tensor_t *logits = train ? nn_forward_step_train(pool, net, letters, &state) : nn_forward_step(pool, net, letters, &state);
         tensor_t *next = labels(pool, y, t);
         if (logits == NULL || next == NULL)
         {
@@ -98,7 +99,7 @@ static float epoch(tensor_pool_t *pool, model_t *model, const names_t *list, boo
     {
         tensor_pool_zero(pool);
         uint32_t n = list->count - i < BATCH ? list->count - i : BATCH;
-        tensor_t *loss = names_loss(pool, model->net, list, i, n, &nchars);
+        tensor_t *loss = names_loss(pool, model->net, list, i, n, train, &nchars);
         if (loss == NULL || (train && (!tensor_backward(loss) || !nn_adam(model->net, LEARNING_RATE))))
         {
             return NAN;
@@ -162,7 +163,7 @@ static bool trace(tensor_pool_t *pool, model_t *model, float sizes[TRACE + 1])
     nn_state_t state = {0};
     for (uint32_t t = 0; t <= TRACE; t++)
     {
-        logits = nn_forward_step(pool, model->net, position(pool, x, t), &state);
+        logits = nn_forward_step_train(pool, model->net, position(pool, x, t), &state);
         h[t] = state.h[MEMORY];
     }
     if (!tensor_backward(tensor_cross_entropy(pool, logits, labels(pool, y, TRACE))))

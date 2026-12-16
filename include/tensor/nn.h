@@ -153,7 +153,8 @@ void nn_layernorm(nn_t *nn, uint32_t width);
 
 /**
  * Run the network on a batch of inputs, to use it or to test it. A network with
- * recurrent layers needs nn_forward_step instead.
+ * recurrent layers needs nn_forward_step instead. The result has no gradients,
+ * which saves about half of the memory: to train, use nn_forward_train.
  *
  * @param pool        The pool for this step's tensors
  * @param nn          The network
@@ -165,9 +166,8 @@ void nn_layernorm(nn_t *nn, uint32_t width);
 tensor_t *nn_forward(tensor_pool_t *pool, nn_t *nn, tensor_t *x);
 
 /**
- * The same, for a training step: dropout layers are switched on
- *
- * Without any dropout layers there's no difference between the two.
+ * The same, for a training step: the result has gradients, for tensor_backward,
+ * and dropout layers are switched on
  */
 tensor_t *nn_forward_train(tensor_pool_t *pool, nn_t *nn, tensor_t *x);
 
@@ -190,8 +190,9 @@ typedef struct
  * Run a network with recurrent layers on one step of a batch of sequences,
  * such as one character from each of several names
  *
- * Call it once for each step, with the same state. The steps join up into one
- * graph, so tensor_backward on a loss at the end goes back through them all.
+ * Call it once for each step, with the same state. When training, the steps join
+ * up into one graph, so tensor_backward on a loss at the end goes back through
+ * them all.
  * The memory is in the step's pool, so it's lost when that's zeroed.
  *
  * @param pool        The pool for this step's tensors
@@ -204,14 +205,36 @@ typedef struct
 tensor_t *nn_forward_step(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_state_t *state);
 
 /**
- * The same, for training: dropout layers are switched on
+ * The same, for training: with gradients, and dropout layers switched on
  */
 tensor_t *nn_forward_step_train(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_state_t *state);
+
+/**
+ * What a network with transformers remembers of the tokens it has read: the keys
+ * and values at every position, in every nn_transformer. See nn_generate.
+ */
+typedef struct nn_memory_instance nn_memory_t;
+
+/**
+ * Create an empty memory, with room for as many tokens as the network can read.
+ * Make a new one if the network has been trained since, as what it remembers
+ * would be out of date, or if layers have been added.
+ *
+ * @param pool        The pool for the memory. It must last as long as it's used.
+ * @param nn          The network, which must start with nn_tokens
+ * @return            The memory, or NULL on error
+ */
+nn_memory_t *nn_memory_create(tensor_pool_t *pool, nn_t *nn);
 
 /**
  * Write text: carry on from some tokens, one at a time. The network reads all
  * the tokens so far, the next one is picked from its predictions by
  * tensor_sample, and that's added to the end, again and again.
+ *
+ * With a memory, it only reads the tokens which are new, which is much faster.
+ * The result is the same, apart from small differences in rounding. The memory
+ * can be used again, for the same text or another: anything at the start which
+ * hasn't changed isn't read again.
  *
  * The network starts with nn_tokens, and ends with one output for each token
  * there is. It needs its random number generator.
@@ -219,6 +242,7 @@ tensor_t *nn_forward_step_train(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_s
  * @param pool        A pool to work in, with room for the network to read max
  *                    tokens once. What it uses is freed again.
  * @param nn          The network
+ * @param memory      From nn_memory_create, or NULL to read everything each time
  * @param tokens      The tokens to start from, at least one. The new ones are
  *                    written after them.
  * @param n           How many there are to start from
@@ -229,7 +253,7 @@ tensor_t *nn_forward_step_train(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_s
  * @param temperature How adventurous to be: see tensor_sample
  * @return            How many tokens there are now, or zero on error
  */
-uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, int32_t *tokens, uint32_t n, uint32_t max, int32_t end, float temperature);
+uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, nn_memory_t *memory, int32_t *tokens, uint32_t n, uint32_t max, int32_t end, float temperature);
 
 /**
  * Gradient descent step on every parameter of the network

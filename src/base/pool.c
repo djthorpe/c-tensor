@@ -35,6 +35,8 @@ tensor_pool_t *tensor_pool_create(size_t memsize)
     pool->memsize = memsize;
     pool->memused = 0;
     pool->nallocs = 0;
+    pool->mempeak = 0;
+    pool->nograd = false;
     return pool;
 }
 
@@ -43,6 +45,7 @@ void tensor_pool_zero(tensor_pool_t *pool)
     assert(pool);
     pool->memused = 0;
     pool->nallocs = 0;
+    pool->mempeak = 0;
 }
 
 void tensor_pool_destroy(tensor_pool_t *pool)
@@ -82,6 +85,7 @@ void *tensor_pool_alloc(tensor_pool_t *pool, size_t size, uint32_t *id)
     }
     void *ptr = pool->mem + pool->memused;
     pool->memused += size;
+    pool->mempeak = pool->memused > pool->mempeak ? pool->memused : pool->mempeak;
 
     if (id != NULL)
     {
@@ -102,6 +106,20 @@ size_t tensor_pool_used(tensor_pool_t *pool)
 {
     assert(pool);
     return pool->memused;
+}
+
+size_t tensor_pool_peak(tensor_pool_t *pool)
+{
+    assert(pool);
+    return pool->mempeak;
+}
+
+bool tensor_pool_use_grad(tensor_pool_t *pool, bool on)
+{
+    assert(pool);
+    bool before = !pool->nograd;
+    pool->nograd = !on;
+    return before;
 }
 
 void tensor_pool_rewind(tensor_pool_t *pool, size_t used)

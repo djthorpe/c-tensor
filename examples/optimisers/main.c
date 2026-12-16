@@ -117,7 +117,7 @@ int main(int argc, char **argv)
             for (int o = 0; o < OPTIMISERS; o++)
             {
                 tensor_pool_zero(step);
-                tensor_t *logits = nn_forward(step, nets[o], mnist_batch(step, &train, i * BATCH, BATCH));
+                tensor_t *logits = nn_forward_train(step, nets[o], mnist_batch(step, &train, i * BATCH, BATCH));
                 tensor_t *labels = tensor_slice(step, train.labels, i * BATCH, BATCH);
                 tensor_t *loss = tensor_cross_entropy(step, logits, labels);
                 if (!tensor_backward(loss) || !update(nets[o], o))

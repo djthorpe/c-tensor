@@ -9,6 +9,12 @@ struct tensor_pool_instance
 
     // The number of allocations, used to give each one a unique id
     uint32_t nallocs;
+
+    // The most memory used since the pool was created or zeroed
+    size_t mempeak;
+
+    // Set if the results of operations don't get gradients
+    bool nograd;
 };
 
 #endif

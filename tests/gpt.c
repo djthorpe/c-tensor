@@ -284,9 +284,9 @@ static void test_generate(tensor_pool_t *pool, tensor_math_rand_generator_t *rng
     }
     tensor_pool_zero(step);
     int32_t tokens[LENGTH + 2] = {0, -7, -7, -7, -7, -7, -7, -7, -7};
-    check("generate", ok && nn_generate(step, net, tokens, 1, LENGTH + 1, -1, 0) == LENGTH + 1 && memcmp(tokens, count, sizeof(count)) == 0 && tokens[LENGTH + 1] == -7);
+    check("generate", ok && nn_generate(step, net, NULL, tokens, 1, LENGTH + 1, -1, 0) == LENGTH + 1 && memcmp(tokens, count, sizeof(count)) == 0 && tokens[LENGTH + 1] == -7);
     int32_t some[LENGTH + 1] = {0, 1, -7, -7, -7, -7, -7, -7};
-    check("generate: from several, to an end", nn_generate(step, net, some, 2, LENGTH + 1, 4, 0) == 4 && some[2] == 2 && some[3] == 3 && some[4] == -7);
+    check("generate: from several, to an end", nn_generate(step, net, NULL, some, 2, LENGTH + 1, 4, 0) == 4 && some[2] == 2 && some[3] == 3 && some[4] == -7);
     // A pool with room for the last step, and a little more for the tokens
     size_t before = tensor_pool_used(step);
     tensor_t *last = nn_forward(step, net, x);
@@ -294,10 +294,63 @@ static void test_generate(tensor_pool_t *pool, tensor_math_rand_generator_t *rng
     tensor_pool_t *small = tensor_pool_create(tensor_pool_used(step) - before + 1024);
     tensor_pool_rewind(step, before);
     some[0] = 0;
-    check("generate: frees each step", nn_generate(small, net, some, 1, LENGTH + 1, -1, 1) == LENGTH + 1 && tensor_pool_used(small) == 0);
+    check("generate: frees each step", nn_generate(small, net, NULL, some, 1, LENGTH + 1, -1, 1) == LENGTH + 1 && tensor_pool_used(small) == 0);
     tensor_pool_destroy(small);
 
-    check("generate: nothing to add", nn_generate(step, net, count, 4, 4, -1, 0) == 4 && count[4] == 4);
+    // With a memory it writes the same, though it reads each token only once. Use
+    // a deeper network, and pick at random, so that small mistakes would show.
+    nn_t *deep = nn_create(pool, rng);
+    nn_tokens(deep, TOKENS, WIDTH, LENGTH);
+    nn_transformer(deep, WIDTH, HEADS);
+    nn_dropout(deep, 0.5f);
+    nn_transformer(deep, WIDTH, 1);
+    nn_layernorm(deep, WIDTH);
+    nn_linear(deep, WIDTH, TOKENS);
+    const char *path = PATH;
+    ok = nn_save(deep, path);
+    tensor_pool_zero(step);
+    nn_memory_t *memory = NULL;
+    nn_t *readers[2];
+    for (int i = 0; i < 2; i++)
+    {
+        readers[i] = nn_load(pool, tensor_math_rand_generator_create(pool, 9), path);
+    }
+    remove(path);
+    memory = nn_memory_create(pool, readers[1]);
+    ok = ok && memory != NULL;
+    size_t peaks[2] = {0};
+    for (int i = 0; ok && i < 50; i++)
+    {
+        // Start again each time, with more or less in common with the last
+        int32_t a[LENGTH + 1] = {0, i / 2 % TOKENS, i % TOKENS}, b[LENGTH + 1];
+        memcpy(b, a, sizeof(a));
+        uint32_t from = 1 + (uint32_t)i % 3;
+        tensor_pool_zero(step);
+        ok = nn_generate(step, readers[0], NULL, a, from, LENGTH + 1, -1, 1) == LENGTH + 1;
+        peaks[0] = tensor_pool_peak(step);
+        tensor_pool_zero(step);
+        ok = ok && nn_generate(step, readers[1], memory, b, from, LENGTH + 1, -1, 1) == LENGTH + 1 && memcmp(a, b, sizeof(a)) == 0;
+        peaks[1] = i == 0 ? tensor_pool_peak(step) : peaks[1];
+    }
+    check("generate: the same with a memory", ok);
+    check("generate: a memory needs a smaller pool", peaks[1] < peaks[0]);
+    check("generate: another network's memory", nn_generate(step, net, memory, some, 1, 4, -1, 0) == 0);
+    nn_dropout(readers[1], 0.5f);
+    check("generate: a memory from before a layer was added", nn_generate(step, readers[1], memory, some, 1, 4, -1, 0) == 0);
+    check("a memory needs tokens", nn_memory_create(pool, NULL) == NULL);
+
+    // Only training makes room for gradients
+    tensor_pool_zero(step);
+    tensor_t *out = nn_forward(step, net, x);
+    size_t without = tensor_pool_used(step);
+    bool none = out != NULL && tensor_grad(out) == NULL;
+    tensor_pool_zero(step);
+    out = nn_forward_train(step, net, x);
+    check("gradients only when training", none && out != NULL && tensor_grad(out) != NULL && without < tensor_pool_used(step) * 2 / 3);
+    tensor_pool_use_grad(step, false);
+    check("gradients turned off", tensor_grad(nn_forward_train(step, net, x)) == NULL && !tensor_pool_use_grad(step, true));
+
+    check("generate: nothing to add", nn_generate(step, net, NULL, count, 4, 4, -1, 0) == 4 && count[4] == 4);
 
     // Mistakes
     for (uint32_t outputs = TOKENS - 1; outputs <= TOKENS + 1; outputs += 2)
@@ -305,16 +358,16 @@ static void test_generate(tensor_pool_t *pool, tensor_math_rand_generator_t *rng
         nn_t *uneven = nn_create(pool, rng);
         nn_tokens(uneven, TOKENS, WIDTH, LENGTH);
         nn_linear(uneven, WIDTH, outputs);
-        check("generate: the wrong number of outputs", nn_generate(step, uneven, some, 1, 4, -1, 0) == 0);
+        check("generate: the wrong number of outputs", nn_generate(step, uneven, NULL, some, 1, 4, -1, 0) == 0);
     }
-    check("generate: from nothing", nn_generate(step, net, some, 0, 4, -1, 0) == 0);
-    check("generate: too many", nn_generate(step, net, some, 1, LENGTH + 2, -1, 0) == 0);
+    check("generate: from nothing", nn_generate(step, net, NULL, some, 0, 4, -1, 0) == 0);
+    check("generate: too many", nn_generate(step, net, NULL, some, 1, LENGTH + 2, -1, 0) == 0);
     tensor_pool_t *tiny = tensor_pool_create(2048);
-    check("generate: pool is full", nn_generate(tiny, net, some, 1, 4, -1, 0) == 0);
+    check("generate: pool is full", nn_generate(tiny, net, NULL, some, 1, 4, -1, 0) == 0);
     tensor_pool_destroy(tiny);
     nn_t *other = nn_create(pool, rng);
     nn_linear(other, 1, TOKENS);
-    check("generate: not a network for tokens", nn_generate(step, other, some, 1, 4, -1, 0) == 0);
+    check("generate: not a network for tokens", nn_generate(step, other, NULL, some, 1, 4, -1, 0) == 0);
     tensor_pool_destroy(step);
 }
 

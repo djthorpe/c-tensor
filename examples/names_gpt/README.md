@@ -109,10 +109,10 @@ The **end token** is the same marker as the one at the start, number 0. In the t
 In the code, that's:
 
 ```c
-n = nn_generate(pool, net, tokens, n, 16, 0, temperature);
+n = nn_generate(pool, net, NULL, tokens, n, 16, 0, temperature);
 ```
 
-`tokens` holds the `n` tokens to start from, and the new ones are written after them. The 16 is the most it can hold, so a name which hasn't ended after 15 letters is cut off. The 0 is the end token. `nn_generate` has to be told, because it works with any kind of tokens, not only letters. It returns how many tokens there are now.
+The `NULL` means that it reads all the letters again for each new one. A later example, [faster_writing](../faster_writing/README.md), puts something better there. `tokens` holds the `n` tokens to start from, and the new ones are written after them. The 16 is the most it can hold, so a name which hasn't ended after 15 letters is cut off. The 0 is the end token. `nn_generate` has to be told, because it works with any kind of tokens, not only letters. It returns how many tokens there are now.
 
 Nothing in the training was about finishing names. It comes for free, because the network learned to carry on from every position of every name. What you give it to start from is called a **prompt**. A chatbot works this way too: your question is the prompt, and the answer is what the model thinks comes next.
 
@@ -120,7 +120,7 @@ Even for "xa", which few names start with, it finds endings which sound like nam
 
 ## What limits it
 
-- `nn_generate` reads all the letters again for each new one, though only the last has changed. For 15 letters that's 1 + 2 + 3 and so on up to 15, or 120 letters read instead of 15. For a page of text it would be far worse.
+- `nn_generate` reads all the letters again for each new one, though only the last has changed. For 15 letters that's 1 + 2 + 3 and so on up to 15, or 120 letters read instead of 15. For a page of text it would be far worse. [faster_writing](../faster_writing/README.md) fixes this.
 - It can't go past the last position it was trained with, 16 here. There's no row in the table for the ones after that.
 - 7,200 names are all it has ever seen. To write sentences, it would need a lot more text, and a bigger network to learn from it.
 

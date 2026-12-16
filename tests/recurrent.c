@@ -89,7 +89,7 @@ static tensor_t *run(tensor_pool_t *pool, nn_t *net, tensor_t *x, uint32_t steps
     tensor_t *y = NULL;
     for (uint32_t t = 0; t < steps; t++)
     {
-        y = nn_forward_step(pool, net, tensor_reshape(pool, tensor_slice(pool, x, t, 1), (uint32_t[]){BATCH, IN, 0}), &state);
+        y = nn_forward_step_train(pool, net, tensor_reshape(pool, tensor_slice(pool, x, t, 1), (uint32_t[]){BATCH, IN, 0}), &state);
     }
     return tensor_sum(pool, y);
 }
@@ -143,7 +143,7 @@ static void test(const char *name, layer_fn layer, bool gru)
     bool ok = file != NULL;
     for (uint32_t t = 0; ok && t < STEPS; t++)
     {
-        tensor_t *y = nn_forward_step(pool, net, tensor_reshape(pool, tensor_slice(pool, x, t, 1), (uint32_t[]){BATCH, IN, 0}), &state);
+        tensor_t *y = nn_forward_step_train(pool, net, tensor_reshape(pool, tensor_slice(pool, x, t, 1), (uint32_t[]){BATCH, IN, 0}), &state);
         ok = y != NULL && y == state.h[0];
         for (int i = 0; ok && i < BATCH; i++)
         {
