@@ -10,7 +10,7 @@ CMAKE := $(shell which cmake)
 # Set to ON to use the GPU of a Mac: make CTENSOR_METAL=ON test
 CTENSOR_METAL ?= OFF
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train turns clean
 
 all: build
 
@@ -84,6 +84,13 @@ books_gpt: build $(BOOKS_MODEL)
 
 books_gpt_train: build books
 	@$(BUILD_DIR)/books_gpt_train $(BOOKS_MODEL) $(BOOKS_TOKENS) $(BOOKS_DIR)/*.txt
+
+# A conversation with the network trained by books_gpt. To choose the characters:
+# make turns YOU=macbeth THEM="lady macbeth"
+YOU ?= romeo
+THEM ?= juliet
+turns: build $(BOOKS_MODEL)
+	@$(BUILD_DIR)/turns $(BOOKS_MODEL) $(BOOKS_TOKENS) "$(YOU)" "$(THEM)"
 
 $(BOOKS_MODEL): | build books
 	@$(BUILD_DIR)/books_gpt_train $(BOOKS_MODEL) $(BOOKS_TOKENS) $(BOOKS_DIR)/*.txt

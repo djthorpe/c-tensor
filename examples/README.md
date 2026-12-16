@@ -208,3 +208,16 @@ Trains a GPT on the tokens from those books, with the GPU, and then writes with 
 - perplexity: how unsure the network is
 - what helps when training a larger network: a learning rate which climbs and then falls, and a limit on the size of the gradients
 - how the prompt decides the style, from a play to a novel
+
+## 17. [turns](turns/README.md): a conversation with a character
+
+```bash
+make CTENSOR_METAL=ON turns
+```
+
+You and the network trained on books take turns to speak, as Romeo and Juliet, or any characters you like. There's no new training. It shows:
+
+- what a prompt is, and how a conversation becomes one
+- why the network has to be stopped at the end of its turn
+- that the script is its only memory, and what happens when it gets too long
+- how chatbots do the same

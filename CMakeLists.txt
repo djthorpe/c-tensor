@@ -155,3 +155,6 @@ target_link_libraries(books_gpt_train tensor)
 
 add_executable(books_gpt examples/books_gpt/main.c)
 target_link_libraries(books_gpt tensor)
+
+add_executable(turns examples/turns/main.c)
+target_link_libraries(turns tensor)
