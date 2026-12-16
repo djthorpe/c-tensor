@@ -222,13 +222,37 @@ GPT-2 is this network with a few details changed, and much more of everything:
 
 | | Here | GPT-2 small |
 | --- | --- | --- |
-| Reads | letters | pieces of words |
+| Reads | letters | tokens: whole words, or pieces of them |
 | Choices for what comes next | 27 | 50,257 |
 | Furthest it can look back | 16 | 1,024 |
 | Layers | 2 | 12 |
 | Heads | 2 | 12 |
 | Width | 28 | 768 |
 | Parameters | 21,363 | 124 million |
+
+### From letters to tokens
+
+Nothing in the network knows that it's reading letters. Each one is only a number from 0 to 26, which picks a row of the embedding. Those numbers could stand for anything, and the general name for them is **tokens**.
+
+This example has 27 tokens: 26 letters, and a marker for the start and end of a name. Language models use pieces of words:
+
+- A common word is one token. A rare one is split into several: "unlearnable" might be `un`, `learn` and `able`.
+- With letters, a page would have several times as many positions, and attention would take far longer.
+- With whole words, there would be too many to list, and none for a new name or a spelling mistake.
+
+With more tokens, the embedding has more rows and the last layer has more outputs. Everything in between works the same way.
+
+### Generating text
+
+GPT writes in the same way as this example makes up names:
+
+1. Read all the tokens so far, and work out a probability for each possible next token.
+2. Pick one at random, using those probabilities. This is called **sampling**, and the [temperature](../names/README.md#temperature) decides how adventurous it is.
+3. Add it to the end, and go back to the first step, until the token picked is the one which marks the end.
+
+So a language model writes one token at a time, which is why you often see a chatbot's answer appear piece by piece.
+
+### Where it came from
 
 Attention was first added to [translation networks](../names_gru/README.md#how-translation-works), so that the decoder could look back at every word of the sentence. In 2017 a paper called [Attention Is All You Need](https://arxiv.org/abs/1706.03762) removed the recurrent part and kept only the attention. That was the first transformer.
 
