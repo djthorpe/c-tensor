@@ -3,12 +3,14 @@ BUILD_TYPE ?= RelWithDebInfo
 MNIST_DIR := examples/mnist/data
 BOOKS_DIR := examples/tokens/data
 DIGITS_MODEL := $(BUILD_DIR)/digits.gguf
+BOOKS_MODEL := $(BUILD_DIR)/books.gguf
+BOOKS_TOKENS := $(BUILD_DIR)/books_tokens.gguf
 CMAKE := $(shell which cmake)
 
 # Set to ON to use the GPU of a Mac: make CTENSOR_METAL=ON test
 CTENSOR_METAL ?= OFF
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train clean
 
 all: build
 
@@ -74,6 +76,17 @@ metal: build
 
 tokens: build books
 	@$(BUILD_DIR)/tokens $(BOOKS_DIR)/*.txt
+
+# Uses the saved network, training one first if there isn't one. To choose how the
+# text starts: make books_gpt PROMPT="Once upon a time"
+books_gpt: build $(BOOKS_MODEL)
+	@$(BUILD_DIR)/books_gpt $(BOOKS_MODEL) $(BOOKS_TOKENS) $(if $(PROMPT),"$(PROMPT)")
+
+books_gpt_train: build books
+	@$(BUILD_DIR)/books_gpt_train $(BOOKS_MODEL) $(BOOKS_TOKENS) $(BOOKS_DIR)/*.txt
+
+$(BOOKS_MODEL): | build books
+	@$(BUILD_DIR)/books_gpt_train $(BOOKS_MODEL) $(BOOKS_TOKENS) $(BOOKS_DIR)/*.txt
 
 mnist-data:
 	@examples/mnist/download.sh $(MNIST_DIR)

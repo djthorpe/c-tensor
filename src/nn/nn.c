@@ -892,6 +892,13 @@ void nn_weight_decay(nn_t *nn, float lr, float decay)
     }
 }
 
+float nn_clip_grad(nn_t *nn, float max)
+{
+    tensor_t *params[NN_MAX_PARAMS];
+    size_t nparams = nn_params(nn, params);
+    return nparams > 0 ? tensor_clip_grad(params, nparams, max) : NAN;
+}
+
 void nn_zero_grad(nn_t *nn)
 {
     tensor_t *params[NN_MAX_PARAMS];

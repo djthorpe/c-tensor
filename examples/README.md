@@ -195,3 +195,16 @@ Learns how to cut text into tokens, from the books of Shakespeare, Dickens, Aust
 - byte-pair encoding: joining the pair found together most often, again and again
 - which tokens it finds, and how it copes with a word it has never seen
 - how many tokens to have
+
+## 16. [books_gpt](books_gpt/README.md): writing like the books
+
+```bash
+make CTENSOR_METAL=ON books_gpt
+```
+
+Trains a GPT on the tokens from those books, with the GPU, and then writes with it. The training takes about 35 minutes, but only the first time. It shows:
+
+- how a long text becomes training examples
+- perplexity: how unsure the network is
+- what helps when training a larger network: a learning rate which climbs and then falls, and a limit on the size of the gradients
+- how the prompt decides the style, from a play to a novel
