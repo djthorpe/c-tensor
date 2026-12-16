@@ -186,6 +186,11 @@ int main(int argc, char **argv)
     }
     uint32_t ntrain = tensor_nelems(train), ntest = tensor_nelems(held), count = tensor_bpe_count(bpe);
     printf("%u tokens to learn from, %u kept back for testing\n\n", ntrain, ntest);
+    if (ntrain <= LENGTH || ntest <= BATCH * LENGTH)
+    {
+        fprintf(stderr, "not enough text: it needs more than %d tokens to learn from, and more than %d for testing\n", LENGTH, BATCH * LENGTH);
+        return EXIT_FAILURE;
+    }
 
     tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(params, 1);
     nn_t *net = create(params, rng, count);
@@ -236,7 +241,10 @@ int main(int argc, char **argv)
             total = 0;
         }
     }
-    // Only now, so that a run which is stopped early isn't mistaken for a whole one
+    // Only now, so that a run which is stopped early isn't mistaken for a whole
+    // one. A network from an earlier run might not match this tokenizer, so take
+    // it away first. If saving fails, it's then clear that there's no network.
+    remove(argv[1]);
     bool saved = tensor_bpe_save(bpe, argv[2]) && nn_save(net, argv[1]);
     tensor_pool_destroy(step);
     tensor_pool_destroy(params);
