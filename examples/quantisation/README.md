@@ -3,17 +3,19 @@
 A network is mostly a long list of numbers, its weights. In the other examples, each weight is a float32, which takes 32 bits: 4 bytes. This example stores the weights of the network from [books_gpt](../books_gpt/README.md) in 16, 8 and 4 bits. This is called **quantisation**.
 
 ```bash
-make quantisation
+make CTENSOR_METAL=ON quantisation
 ```
 
-It takes about a minute. If you haven't run `books_gpt`, it trains that network first, so add `CTENSOR_METAL=ON` to use a Mac's GPU for that. These are the results on an M4 Max:
+It takes about 15 seconds with a Mac's GPU. Without one it takes about a minute, and reads only a tenth of the text to test the network. If you haven't run `books_gpt`, it trains that network first, which takes longer. These are the results on an M4 Max:
 
 ```
-  weights      file   test loss  perplexity   to write a token
-  float32   21.2 MB      3.8728        48.1           0.44 ms
-  float16   10.7 MB      3.8728        48.1           1.01 ms
-  8 bits     5.8 MB      3.8729        48.1           0.57 ms
-  4 bits     3.1 MB      3.8846        48.6           1.23 ms
+The whole network, tested on 391168 tokens with the GPU:
+
+  weights      file   test loss  perplexity   to read 2048 tokens   to write one
+  float32   21.2 MB      4.0508        57.4               6.2 ms        0.46 ms
+  float16   10.7 MB      4.0508        57.4               6.1 ms        1.06 ms
+  8 bits     5.8 MB      4.0508        57.4               6.4 ms        0.59 ms
+  4 bits     3.1 MB      4.0581        57.9               6.5 ms        1.27 ms
 ```
 
 The last file is a seventh of the size, and the network is nearly as good.
@@ -31,7 +33,7 @@ Packed, the smaller one fits on an ordinary laptop. That's how people run models
 
 **Large networks get faster too.** To write one token, a network reads every one of its weights. When there are gigabytes of them, the processor spends most of its time waiting for memory, so fewer bytes means less waiting. The page above has the 8 billion weights writing 29 tokens each second in float16, 51 in 8 bits, and 72 in about 5 bits.
 
-Ours got slower. It's so small that memory keeps up, and unpacking the numbers is extra work.
+Ours doesn't. It's so small that memory keeps up, and unpacking the numbers is extra work. See [below](#unpacking-on-the-gpu) for why that hardly shows when it reads, but does when it writes.
 
 ## How to store a number in 4 bits
 
@@ -75,7 +77,7 @@ Each number it works out is a sum of hundreds of weights, times their inputs. So
 
 In practice, you notice three things:
 
-**It's slightly less sure of the right token.** [Perplexity](../books_gpt/README.md) goes from 48.1 to 48.6 with 4 bits. That's as if it were choosing between 48.6 tokens each time, instead of 48.1. With 16 or 8 bits, there's no difference worth measuring.
+**It's slightly less sure of the right token.** [Perplexity](../books_gpt/README.md) goes from 57.4 to 57.9 with 4 bits. That's as if it were choosing between 57.9 tokens each time, instead of 57.4. With 16 or 8 bits, there's no difference worth measuring.
 
 **It writes something else.** All four start with the same prompt, and use the same random numbers:
 
@@ -102,6 +104,14 @@ The weights stay packed in memory. [Matrix multiplication](../../src/kernel/cpu/
 Only the large matrices are packed. Biases and [layernorm](../names_attention/README.md) are a tiny part of the network, so they stay as they are.
 
 **Train first, then pack.** Training changes each weight by a tiny amount at each step, much less than the steps between the packed numbers. They'd be rounded straight back to where they were. So a packed network can be used, but not trained.
+
+## Unpacking on the GPU
+
+The [GPU's kernel](../metal/README.md#the-kernel) cuts matrices into tiles of 32 × 32, and copies each tile into a small, fast memory before it multiplies. A block is 32 numbers, so each row of a tile is exactly one block. The weights are unpacked during that copy, and nothing else has to change.
+
+Each number is unpacked once, and then used 32 times. So reading 2,048 tokens takes only about 5% longer with 4 bits.
+
+Writing is different. It goes one token at a time, so each weight is unpacked, used once, and forgotten. There's also too little work to be worth sending to the GPU, so the CPU does it. That's why the last column goes up so much more.
 
 ## In the real world
 
@@ -133,8 +143,7 @@ To choose those scales, you have to know how large the numbers in between get, s
 
 ## What limits it
 
-- **It only uses the CPU.** The times above are all without a GPU, to compare them fairly.
-- **Unpacking could be faster.** The code is written to be easy to read. Many processors have an instruction which unpacks several float16 numbers at once, and others which multiply 8-bit integers without making them floats first.
-- **It's tested on part of the books.** It reads 40,960 tokens of the text which was kept back, about a tenth of it, so the losses aren't the same as in [books_gpt](../books_gpt/README.md).
+- **Unpacking could be faster on the CPU.** The code is written to be easy to read. Many processors have an instruction which unpacks several float16 numbers at once, and others which multiply 8-bit integers without making them floats first.
+- **Looking up tokens is done by the CPU.** It only unpacks the rows it needs, which is very little work.
 
 The program exits with a failure if the losses aren't close to each other: within 0.01 for 16 and 8 bits, and 0.05 for 4.

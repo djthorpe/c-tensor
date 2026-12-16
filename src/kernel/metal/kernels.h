@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <tensor/tensor.h>
 
 // The GPU in a Mac, through Apple's Metal. Only in builds with CTENSOR_METAL.
 // In others, or when there's no suitable GPU, these all return false or NULL,
@@ -32,6 +33,9 @@ bool metal_has(const void *mem, size_t size);
 bool metal_matmul(uint32_t batch, uint32_t n, uint32_t k, uint32_t m,
                   const float *a, bool ta, const float *b, bool tb,
                   float *out, bool acc);
+
+// As cpu_matmul_packed. Waits for the result, unless there's a batch.
+bool metal_matmul_packed(uint32_t n, uint32_t k, uint32_t m, const float *a, tensor_dtype_t dtype, const void *b, float *out);
 
 // As the cpu_ functions with the same names. Like metal_matmul, they wait for the
 // result unless there's a batch, and return false without changing anything if the
@@ -63,6 +67,10 @@ bool metal_begin(void);
 
 // Returns true between metal_begin and metal_end
 bool metal_batching(void);
+
+// How many kernels this thread has sent to the GPU. The results can be exactly the
+// same as the CPU's, so the tests use this to check which one did the work.
+uint64_t metal_sent(void);
 
 // Wait for everything in the batch so far. The CPU has to do this before it reads
 // or writes memory which the GPU may be using. Does nothing without a batch.
@@ -99,6 +107,7 @@ static inline bool metal_has(const void *mem, size_t size)
 
 // The kernels are never there to call
 #define metal_matmul(...) false
+#define metal_matmul_packed(...) false
 #define metal_softmax(...) false
 #define metal_softmax_backward_acc(...) false
 #define metal_layernorm(...) false
