@@ -85,6 +85,8 @@ books_gpt: build $(BOOKS_MODEL)
 books_gpt_train: build books
 	@$(BUILD_DIR)/books_gpt_train $(BOOKS_MODEL) $(BOOKS_TOKENS) $(BOOKS_DIR)/*.txt
 
+# It's only saved once the training is finished, so keep it if make is stopped
+.PRECIOUS: $(BOOKS_MODEL)
 $(BOOKS_MODEL): | build books
 	@$(BUILD_DIR)/books_gpt_train $(BOOKS_MODEL) $(BOOKS_TOKENS) $(BOOKS_DIR)/*.txt
 
