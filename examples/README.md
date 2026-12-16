@@ -241,9 +241,10 @@ Writes the same text twice with the network trained on books, and compares the t
 make CTENSOR_METAL=ON lazy
 ```
 
-Puts the operations in a list instead of running them straight away, and plans the memory before running it. It trains the same GPT in three ways. It shows:
+Puts the operations in a list instead of running them straight away, and plans the memory before running it. Then it sends the list to the GPU in one go. It trains the same GPT in four ways. It shows:
 
 - why a step of training needs so much memory
 - how long each result is needed, and how they can share the same place
 - why training needs more memory than only using a network
+- why a GPU spends so much time waiting, and how to avoid it
 - what you give up: most results can't be read afterwards

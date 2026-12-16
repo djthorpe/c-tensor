@@ -29,6 +29,18 @@ typedef struct
     float scale;
 } rows_args_t;
 
+typedef struct
+{
+    uint32_t rows, cols;
+    float scale;
+} reduce_args_t;
+
+typedef struct
+{
+    uint32_t a, middle, b, inner;
+    uint32_t acc;
+} transpose_args_t;
+
 typedef enum
 {
     KERNEL_MATMUL,
@@ -38,6 +50,17 @@ typedef enum
     KERNEL_CROSS_ENTROPY_BACKWARD,
     KERNEL_LAYERNORM,
     KERNEL_LAYERNORM_BACKWARD,
+    KERNEL_MEAN_LOSS,
+    KERNEL_REDUCE_ACC,
+    KERNEL_MULTIPLY_REDUCE_ACC,
+    KERNEL_ADD,
+    KERNEL_ADD_ACC,
+    KERNEL_MULTIPLY,
+    KERNEL_MULTIPLY_ACC,
+    KERNEL_RELU,
+    KERNEL_RELU_BACKWARD,
+    KERNEL_FILL,
+    KERNEL_TRANSPOSE,
     KERNELS,
 } metal_kernel_t;
 
@@ -54,6 +77,17 @@ static const struct
     [KERNEL_CROSS_ENTROPY_BACKWARD] = {"cross_entropy_backward", TENSOR_GPU_CROSS_ENTROPY},
     [KERNEL_LAYERNORM] = {"layernorm", TENSOR_GPU_LAYERNORM},
     [KERNEL_LAYERNORM_BACKWARD] = {"layernorm_backward", TENSOR_GPU_LAYERNORM},
+    [KERNEL_MEAN_LOSS] = {"mean_loss", TENSOR_GPU_CROSS_ENTROPY},
+    [KERNEL_REDUCE_ACC] = {"reduce_acc", TENSOR_GPU_ELEMENTWISE},
+    [KERNEL_MULTIPLY_REDUCE_ACC] = {"multiply_reduce_acc", TENSOR_GPU_ELEMENTWISE},
+    [KERNEL_ADD] = {"add", TENSOR_GPU_ELEMENTWISE},
+    [KERNEL_ADD_ACC] = {"add_acc", TENSOR_GPU_ELEMENTWISE},
+    [KERNEL_MULTIPLY] = {"multiply", TENSOR_GPU_ELEMENTWISE},
+    [KERNEL_MULTIPLY_ACC] = {"multiply_acc", TENSOR_GPU_ELEMENTWISE},
+    [KERNEL_RELU] = {"relu", TENSOR_GPU_ELEMENTWISE},
+    [KERNEL_RELU_BACKWARD] = {"relu_backward", TENSOR_GPU_ELEMENTWISE},
+    [KERNEL_FILL] = {"fill", TENSOR_GPU_ELEMENTWISE},
+    [KERNEL_TRANSPOSE] = {"transpose", TENSOR_GPU_TRANSPOSE},
 };
 
 // Some memory for a kernel to use
@@ -62,6 +96,8 @@ typedef struct
     const void *mem;
     size_t size;
 } metal_memory_t;
+
+#define METAL_MEMORY_MAX 4 // Most memory a kernel uses
 
 static atomic_uint enabled = TENSOR_GPU_ALL; // The operations to use the GPU for
 static id<MTLDevice> device;
@@ -74,6 +110,15 @@ static bool ready; // Set once they're compiled, if this GPU can run them
 // only use it while holding the lock.
 static NSMutableArray<id<MTLBuffer>> *buffers;
 static pthread_mutex_t buffers_lock = PTHREAD_MUTEX_INITIALIZER;
+
+// The batch which this thread is putting together. The first two are NULL until
+// something is added to it. Objective-C doesn't look after objects which belong
+// to a thread, so they're kept as plain pointers, and released by metal_wait.
+static _Thread_local struct
+{
+    void *commands, *encoder;
+    bool open;
+} batch;
 
 ///////////////////////////////////////////////////////////////////////////////
 // PRIVATE METHODS
@@ -145,30 +190,61 @@ static id<MTLBuffer> metal_buffer(const void *mem, size_t size, NSUInteger *offs
     return found;
 }
 
-// Run a kernel and wait for it. Its buffers are the memory, in order, and then
-// the arguments. There are this many groups, of this many threads. Returns
-// false, without running it, if it's turned off or the GPU can't use the memory.
+// Wait until the GPU has finished some commands
+static void metal_finish(id<MTLCommandBuffer> commands, const char *what)
+{
+    [commands commit];
+    [commands waitUntilCompleted];
+    if (commands.status != MTLCommandBufferStatusCompleted)
+    {
+        // It may have written some of the result, so there's no going back
+        fprintf(stderr, "metal: %s failed on the GPU: %s\n", what, commands.error.localizedDescription.UTF8String);
+        abort();
+    }
+}
+
+// Run a kernel, and wait for it unless there's a batch. Its buffers are the
+// memory, in order, and then the arguments. There are this many groups, of this
+// many threads. Returns false, without running it, if it's turned off or the GPU
+// can't use the memory.
 static bool metal_run(metal_kernel_t kernel, int nmemory, const metal_memory_t *memory, const void *args, size_t size, MTLSize groups, NSUInteger threads)
 {
     if (!(enabled & about[kernel].operation) || !metal_kernels())
     {
         return false;
     }
+    id<MTLBuffer> found[METAL_MEMORY_MAX];
+    NSUInteger offsets[METAL_MEMORY_MAX];
+    for (int i = 0; i < nmemory; i++)
+    {
+        found[i] = metal_buffer(memory[i].mem, memory[i].size, &offsets[i]);
+        if (found[i] == nil)
+        {
+            return false;
+        }
+    }
 
-    // Write down what to do, send it to the GPU, and wait until it's done
-    id<MTLCommandBuffer> commands = [queue commandBuffer];
-    id<MTLComputeCommandEncoder> encoder = [commands computeCommandEncoder];
+    // Write down what to do. The kernels in an encoder run one after another.
+    id<MTLCommandBuffer> commands = nil;
+    id<MTLComputeCommandEncoder> encoder;
+    if (batch.encoder != NULL)
+    {
+        encoder = (__bridge id<MTLComputeCommandEncoder>)batch.encoder;
+    }
+    else
+    {
+        commands = [queue commandBuffer];
+        encoder = [commands computeCommandEncoder];
+        if (batch.open)
+        {
+            batch.commands = (void *)CFBridgingRetain(commands);
+            batch.encoder = (void *)CFBridgingRetain(encoder);
+        }
+    }
     [encoder setComputePipelineState:kernels[kernel]];
     for (int i = 0; i < nmemory; i++)
     {
-        NSUInteger offset;
-        id<MTLBuffer> buffer = metal_buffer(memory[i].mem, memory[i].size, &offset);
-        if (buffer == nil)
-        {
-            [encoder endEncoding];
-            return false;
-        }
-        [encoder setBuffer:buffer offset:offset atIndex:(NSUInteger)i];
+        [encoder setBuffer:found[i] offset:offsets[i] atIndex:(NSUInteger)i];
     }
     [encoder setBytes:args length:size atIndex:(NSUInteger)nmemory];
     if (kernel == KERNEL_MATMUL)
@@ -176,15 +252,21 @@ static bool metal_run(metal_kernel_t kernel, int nmemory, const metal_memory_t *
         [encoder setThreadgroupMemoryLength:TILE * TILE * sizeof(float) atIndex:0];
         [encoder setThreadgroupMemoryLength:TILE * TILE * sizeof(float) atIndex:1];
     }
-    [encoder dispatchThreadgroups:groups threadsPerThreadgroup:MTLSizeMake(threads, 1, 1)];
-    [encoder endEncoding];
-    [commands commit];
-    [commands waitUntilCompleted];
-    if (commands.status != MTLCommandBufferStatusCompleted)
+    if (threads == 1)
     {
-        // It may have written some of the result, so there's no going back
-        fprintf(stderr, "metal: %s failed on the GPU: %s\n", about[kernel].name, commands.error.localizedDescription.UTF8String);
-        abort();
+        // Threads on their own can be put in groups of any size
+        [encoder dispatchThreads:groups threadsPerThreadgroup:MTLSizeMake(kernels[kernel].maxTotalThreadsPerThreadgroup, 1, 1)];
+    }
+    else
+    {
+        [encoder dispatchThreadgroups:groups threadsPerThreadgroup:MTLSizeMake(threads, 1, 1)];
+    }
+
+    // Send it to the GPU, and wait until it's done
+    if (!batch.open)
+    {
+        [encoder endEncoding];
+        metal_finish(commands, about[kernel].name);
     }
     return true;
 }
@@ -195,6 +277,24 @@ static bool metal_run_rows(metal_kernel_t kernel, uint32_t rows, rows_args_t arg
     @autoreleasepool
     {
         return metal_run(kernel, nmemory, memory, &args, sizeof(args), MTLSizeMake(rows, 1, 1), TEAM);
+    }
+}
+
+// The same, for the kernels which have one thread for each value
+static bool metal_run_values(metal_kernel_t kernel, uint32_t n, const void *args, size_t size, int nmemory, const metal_memory_t *memory)
+{
+    @autoreleasepool
+    {
+        return metal_run(kernel, nmemory, memory, args, size, MTLSizeMake(n, 1, 1), 1);
+    }
+}
+
+// The same, for the kernels which have a team of threads for each column
+static bool metal_run_columns(metal_kernel_t kernel, reduce_args_t args, int nmemory, const metal_memory_t *memory)
+{
+    @autoreleasepool
+    {
+        return metal_run(kernel, nmemory, memory, &args, sizeof(args), MTLSizeMake(args.cols, 1, 1), TEAM);
     }
 }
 
@@ -301,33 +401,26 @@ bool metal_softmax_backward_acc(uint32_t rows, uint32_t cols, const float *y, co
 
 bool metal_cross_entropy(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels, float *loss)
 {
-    // Somewhere for the GPU to put the loss for each row
-    float *losses = enabled & TENSOR_GPU_CROSS_ENTROPY ? metal_alloc(rows * sizeof(float)) : NULL;
+    // Somewhere for the GPU to put the loss for each row. It can be freed before
+    // the batch is done, as the batch holds on to it too.
+    float *losses = enabled & TENSOR_GPU_CROSS_ENTROPY && metal_has(loss, sizeof(float)) ? metal_alloc(rows * sizeof(float)) : NULL;
     if (losses == NULL)
     {
         return false;
     }
+    uint32_t count = metal_count_labels(rows, labels);
     const metal_memory_t memory[] = {{logits, (size_t)rows * cols * sizeof(float)}, {labels, rows * sizeof(int32_t)}, {losses, rows * sizeof(float)}};
-    bool ok = metal_run_rows(KERNEL_CROSS_ENTROPY, rows, (rows_args_t){cols, 0}, 3, memory);
-    if (ok)
-    {
-        double sum = 0;
-        for (uint32_t i = 0; i < rows; i++)
-        {
-            sum += losses[i];
-        }
-        uint32_t count = metal_count_labels(rows, labels);
-        *loss = count > 0 ? (float)(sum / count) : 0;
-    }
+    bool ok = metal_run_rows(KERNEL_CROSS_ENTROPY, rows, (rows_args_t){cols, 0}, 3, memory) &&
+              metal_run_rows(KERNEL_MEAN_LOSS, 1, (rows_args_t){rows, count > 0 ? 1.0f / count : 0}, 2, (metal_memory_t[]){{losses, rows * sizeof(float)}, {loss, sizeof(float)}});
     metal_free(losses);
     return ok;
 }
 
-bool metal_cross_entropy_backward_acc(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels, float g, float *out)
+bool metal_cross_entropy_backward_acc(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels, const float *g, float *out)
 {
     uint32_t count = metal_count_labels(rows, labels);
     size_t size = (size_t)rows * cols * sizeof(float);
-    return count > 0 && metal_run_rows(KERNEL_CROSS_ENTROPY_BACKWARD, rows, (rows_args_t){cols, g / count}, 3, (metal_memory_t[]){{logits, size}, {labels, rows * sizeof(int32_t)}, {out, size}});
+    return count > 0 && metal_run_rows(KERNEL_CROSS_ENTROPY_BACKWARD, rows, (rows_args_t){cols, 1.0f / count}, 4, (metal_memory_t[]){{logits, size}, {labels, rows * sizeof(int32_t)}, {g, sizeof(float)}, {out, size}});
 }
 
 bool metal_layernorm(uint32_t rows, uint32_t cols, const float *x, float *out)
@@ -340,4 +433,99 @@ bool metal_layernorm_backward_acc(uint32_t rows, uint32_t cols, const float *x, 
 {
     size_t size = (size_t)rows * cols * sizeof(float);
     return metal_run_rows(KERNEL_LAYERNORM_BACKWARD, rows, (rows_args_t){cols, 0}, 4, (metal_memory_t[]){{x, size}, {y, size}, {g, size}, {out, size}});
+}
+
+bool metal_add(uint32_t n, const float *a, float scale, uint32_t nb, const float *b, float *out)
+{
+    size_t size = n * sizeof(float);
+    return metal_run_values(KERNEL_ADD, n, &(rows_args_t){nb, scale}, sizeof(rows_args_t), 3, (metal_memory_t[]){{a, size}, {b, nb * sizeof(float)}, {out, size}});
+}
+
+bool metal_mul(uint32_t n, const float *a, uint32_t nb, const float *b, float *out)
+{
+    size_t size = n * sizeof(float);
+    return metal_run_values(KERNEL_MULTIPLY, n, &(rows_args_t){nb, 0}, sizeof(rows_args_t), 3, (metal_memory_t[]){{a, size}, {b, nb * sizeof(float)}, {out, size}});
+}
+
+bool metal_mul_acc(uint32_t n, const float *g, uint32_t nb, const float *b, float *out)
+{
+    size_t size = n * sizeof(float);
+    return metal_run_values(KERNEL_MULTIPLY_ACC, n, &(rows_args_t){nb, 0}, sizeof(rows_args_t), 3, (metal_memory_t[]){{g, size}, {b, nb * sizeof(float)}, {out, size}});
+}
+
+bool metal_axpy_acc(uint32_t n, float scale, const float *g, float *out)
+{
+    size_t size = n * sizeof(float);
+    return metal_run_values(KERNEL_ADD_ACC, n, &(rows_args_t){n, scale}, sizeof(rows_args_t), 2, (metal_memory_t[]){{g, size}, {out, size}});
+}
+
+bool metal_reduce_acc(uint32_t n, float scale, const float *g, uint32_t nb, float *out)
+{
+    return metal_run_columns(KERNEL_REDUCE_ACC, (reduce_args_t){n / nb, nb, scale}, 2, (metal_memory_t[]){{g, n * sizeof(float)}, {out, nb * sizeof(float)}});
+}
+
+bool metal_mul_reduce_acc(uint32_t n, const float *g, const float *a, uint32_t nb, float *out)
+{
+    return metal_run_columns(KERNEL_MULTIPLY_REDUCE_ACC, (reduce_args_t){n / nb, nb, 1}, 3, (metal_memory_t[]){{g, n * sizeof(float)}, {a, n * sizeof(float)}, {out, nb * sizeof(float)}});
+}
+
+bool metal_relu(uint32_t n, const float *a, float *out)
+{
+    size_t size = n * sizeof(float);
+    return metal_run_values(KERNEL_RELU, n, &(rows_args_t){n, 0}, sizeof(rows_args_t), 2, (metal_memory_t[]){{a, size}, {out, size}});
+}
+
+bool metal_relu_backward_acc(uint32_t n, const float *x, const float *g, float *out)
+{
+    size_t size = n * sizeof(float);
+    return metal_run_values(KERNEL_RELU_BACKWARD, n, &(rows_args_t){n, 0}, sizeof(rows_args_t), 3, (metal_memory_t[]){{x, size}, {g, size}, {out, size}});
+}
+
+bool metal_transpose(uint32_t outer, uint32_t a, uint32_t middle, uint32_t b, uint32_t inner, const void *x, void *out, bool acc)
+{
+    uint32_t n = outer * a * middle * b * inner;
+    transpose_args_t args = {.a = a, .middle = middle, .b = b, .inner = inner, .acc = acc};
+    return metal_run_values(KERNEL_TRANSPOSE, n, &args, sizeof(args), 2, (metal_memory_t[]){{x, n * sizeof(float)}, {out, n * sizeof(float)}});
+}
+
+bool metal_fill(uint32_t n, float value, float *out)
+{
+    return metal_run_values(KERNEL_FILL, n, &(rows_args_t){n, value}, sizeof(rows_args_t), 1, (metal_memory_t[]){{out, n * sizeof(float)}});
+}
+
+bool metal_begin(void)
+{
+    @autoreleasepool
+    {
+        batch.open = enabled != 0 && metal_kernels();
+        return batch.open;
+    }
+}
+
+bool metal_batching(void)
+{
+    return batch.open;
+}
+
+void metal_wait(void)
+{
+    if (batch.encoder == NULL)
+    {
+        return;
+    }
+    @autoreleasepool
+    {
+        // From here, they're released like any other object
+        id<MTLComputeCommandEncoder> encoder = CFBridgingRelease(batch.encoder);
+        id<MTLCommandBuffer> commands = CFBridgingRelease(batch.commands);
+        batch.encoder = batch.commands = NULL;
+        [encoder endEncoding];
+        metal_finish(commands, "a batch");
+    }
+}
+
+void metal_end(void)
+{
+    metal_wait();
+    batch.open = false;
 }

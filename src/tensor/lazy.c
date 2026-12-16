@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "tensor_private.h"
+#include "kernel/metal/kernels.h"
 
 ///////////////////////////////////////////////////////////////////////////////
 // HOW RUNNING LATER WORKS
@@ -252,7 +253,7 @@ static void lazy_zero_grad(tensor_t *t, uint32_t step)
     t = lazy_owner(t);
     if (t != NULL && t->grad_buffer != NULL && t->grad_buffer->first == step)
     {
-        memset(t->grad, 0, t->grad_buffer->size);
+        tensor_fill(t->nelems, 0, t->grad);
     }
 }
 
@@ -264,6 +265,7 @@ static void lazy_check(tensor_pool_t *pool, const tensor_buffer_t *buffers, uint
     {
         if (buffers[i].first != STEP_NONE && buffers[i].last == step)
         {
+            metal_wait();
             float *values = (float *)(mem + buffers[i].offset);
             for (size_t j = 0; j < buffers[i].size / sizeof(float); j++)
             {
@@ -372,6 +374,15 @@ bool tensor_list_run(tensor_pool_t *pool, tensor_t *t, tensor_t *back)
         p->grad = p->grad_buffer && p->grad_buffer->first != STEP_NONE ? (float *)(mem + p->grad_buffer->offset) : NULL;
     }
 
+    // With a batch, the steps below are only sent to the GPU, which runs them in
+    // the same order. A small network is quicker on the CPU.
+    double work = 0;
+    for (tensor_t *p = pool->first; p != NULL; p = p->later)
+    {
+        work += tensor_op_work(p);
+    }
+    bool batch = (pool->lazy & TENSOR_LAZY_BATCH) && tensor_list_worth(work) && metal_begin();
+
     // Forwards, then backwards
     uint32_t step = 0;
     for (tensor_t *p = pool->first; p != NULL; p = p->later, step++)
@@ -389,10 +400,15 @@ bool tensor_list_run(tensor_pool_t *pool, tensor_t *t, tensor_t *back)
         lazy_zero_grad(p->b, step);
         if (p == back)
         {
-            p->grad[0] = 1.0f; // d(loss)/d(loss) = 1
+            tensor_fill(1, 1, p->grad); // d(loss)/d(loss) = 1
         }
         tensor_op_backward(p);
         lazy_check(pool, buffers, n, mem, step);
+    }
+
+    if (batch)
+    {
+        metal_end();
     }
 
     // What's left is like any other tensor which has values: how it was made is

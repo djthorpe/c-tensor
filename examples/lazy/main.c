@@ -1,5 +1,5 @@
 // Put operations in a list and run them later, so that the results can share
-// memory: first for a network small enough to print, then for training a GPT.
+// memory, and the GPU can be sent many operations at once: first for a network small enough to print, then for training a GPT.
 
 #include <math.h>
 #include <stdio.h>
@@ -112,7 +112,8 @@ int main(void)
         return EXIT_FAILURE;
     }
 
-    if (!tensor_use_gpu(true))
+    bool gpu = tensor_use_gpu(true);
+    if (!gpu)
     {
         printf("\nThere's no GPU to use, so this will take about a minute. On a Mac with Apple silicon, add CTENSOR_METAL=ON\n");
     }
@@ -124,12 +125,14 @@ int main(void)
         {"straight away", 0},
         {"from a list", TENSOR_LAZY_LIST},
         {"... and reusing memory", TENSOR_LAZY_REUSE},
+        {"... and sent in batches", TENSOR_LAZY_REUSE | TENSOR_LAZY_BATCH},
     };
+    const size_t nways = gpu ? 4 : 3; // Batches are only for the GPU
     printf("\nOne step of training a GPT:\n\n");
-    printf("  operations run          memory      time       loss\n");
-    bool same = true;
+    printf("  operations run           memory      time       loss\n");
+    bool same = true, close = true;
     float first = 0;
-    for (size_t i = 0; i < sizeof(ways) / sizeof(ways[0]); i++)
+    for (size_t i = 0; i < nways; i++)
     {
         size_t memory;
         float loss;
@@ -139,15 +142,27 @@ int main(void)
             fprintf(stderr, "training failed\n");
             return EXIT_FAILURE;
         }
-        printf("  %-22s  %3.0f MB  %5.0f ms  %.7f\n", ways[i].name, memory / (1024.0 * 1024), time * 1e3, loss);
+        printf("  %-23s  %3.0f MB  %5.0f ms  %.7f\n", ways[i].name, memory / (1024.0 * 1024), time * 1e3, loss);
         fflush(stdout);
         first = i == 0 ? loss : first;
-        same = same && loss == first;
+        if (ways[i].flags & TENSOR_LAZY_BATCH)
+        {
+            // More of the work is on the GPU, which rounds differently
+            close = fabsf(loss - first) < 0.001f;
+        }
+        else
+        {
+            // Not just close: the same sums are done, in the same order
+            same = same && loss == first;
+        }
     }
     tensor_pool_destroy(step);
     tensor_pool_destroy(small);
 
-    // Not just close: the same sums are done, in the same order
-    printf("\nThe losses are %s\n", same ? "exactly the same" : "DIFFERENT");
-    return same ? EXIT_SUCCESS : EXIT_FAILURE;
+    printf("\nThe first three losses are %s\n", same ? "exactly the same" : "DIFFERENT");
+    if (gpu)
+    {
+        printf("The last one is %s\n", close ? "the same, apart from rounding" : "DIFFERENT");
+    }
+    return same && close ? EXIT_SUCCESS : EXIT_FAILURE;
 }

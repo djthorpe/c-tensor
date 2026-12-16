@@ -90,7 +90,7 @@ So the next largest parts are on the GPU too:
 
 These all work along rows, and no row needs to wait for another. So each row gets a team of 32 threads, which share out its numbers. Each thread adds up its own share, and then one instruction adds the 32 answers together.
 
-The others stay on the CPU: adding, multiplying number by number, `relu`, and Adam. They're so simple that the CPU takes about a tenth of a millisecond for a million numbers, which is as long as it takes to send the work to the GPU and wait.
+The others stay on the CPU: adding, multiplying number by number, `relu`, and Adam. They're so simple that the CPU takes about a tenth of a millisecond for a million numbers, which is as long as it takes to send the work to the GPU and wait. They're only worth sending [together with others](../lazy/README.md#sending-it-all-at-once).
 
 To choose which operations use the GPU, for a comparison like this one:
 
@@ -125,7 +125,7 @@ The results can differ in the last digit or so, because the numbers are added up
 
 ## What limits it
 
-- **Waiting.** The CPU sends one operation and waits for it before going on. While it waits it does nothing, and while it works the GPU does nothing. If it knew everything that was coming, it could send it all at once, and then the simple operations would be worth sending too ([#14](https://github.com/djthorpe/c-tensor/issues/14)).
+- **Waiting.** The CPU sends one operation and waits for it before going on. While it waits it does nothing, and while it works the GPU does nothing. A program which knows everything that's coming can send it all at once, and train more than twice as fast: see [lazy](../lazy/README.md#sending-it-all-at-once).
 - **Memory.** One step with the largest network here uses almost 2 GB, as every result is kept until the end of the step. Most of them aren't needed for that long: see [lazy](../lazy/README.md).
 
 The program exits with a failure if there's no GPU to use, or if the losses differ.

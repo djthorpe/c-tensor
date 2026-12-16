@@ -110,14 +110,93 @@ static void test_rows(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
         {
             labels[i] = i % 3 == 1 ? TENSOR_IGNORE : (int32_t)(i * 31 % cols);
         }
-        float loss, expected = cpu_cross_entropy(rows, cols, a, labels);
-        ok = ok && metal_cross_entropy(rows, cols, a, labels, &loss) && fabsf(loss - expected) <= 1e-5f * fabsf(expected);
+        float *loss = tensor_data(tensor_scalar(pool, 0)), *three = tensor_data(tensor_scalar(pool, 3));
+        float expected = cpu_cross_entropy(rows, cols, a, labels);
+        ok = ok && metal_cross_entropy(rows, cols, a, labels, loss) && fabsf(*loss - expected) <= 1e-5f * fabsf(expected);
         memcpy(got, y, n * sizeof(float));
         memcpy(want, y, n * sizeof(float));
         cpu_cross_entropy_backward_acc(rows, cols, a, labels, 3, want);
-        ok = ok && metal_cross_entropy_backward_acc(rows, cols, a, labels, 3, got) && difference(n + 1, got, want) < 1e-5f;
+        ok = ok && metal_cross_entropy_backward_acc(rows, cols, a, labels, three, got) && difference(n + 1, got, want) < 1e-5f;
         char name[64];
         snprintf(name, sizeof(name), "softmax, layernorm and cross-entropy [%u,%u]", rows, cols);
+        check(name, ok);
+    }
+}
+
+// The simple operations, where b can be broadcast. Each is sent by itself, and
+// then all of them in one batch.
+static void test_simple(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
+{
+    const uint32_t sizes[][2] = {{1, 1}, {5, 1}, {5, 5}, {96, 32}, {700, 7}, {5000, 100}, {6000, 6000}};
+    for (size_t s = 0; s < sizeof(sizes) / sizeof(sizes[0]); s++)
+    {
+        uint32_t n = sizes[s][0], nb = sizes[s][1];
+        bool ok = true;
+        for (int batch = 0; batch < 2; batch++)
+        {
+            tensor_pool_zero(pool);
+            float *a = tensor_data(tensor_randn(pool, rng, (uint32_t[]){n, 0}, 1));
+            float *b = tensor_data(tensor_randn(pool, rng, (uint32_t[]){nb, 0}, 1));
+            float *got[11], *want[11];
+            for (int i = 0; i < 11; i++)
+            {
+                // One more at the end, to check that it's left alone
+                got[i] = tensor_data(tensor_randn(pool, rng, (uint32_t[]){n + 1, 0}, 1));
+                want[i] = tensor_data(tensor_vec(pool, n + 1, got[i]));
+            }
+            cpu_add(n, a, nb, b, want[0]);
+            cpu_sub(n, a, nb, b, want[1]);
+            cpu_mul(n, a, nb, b, want[2]);
+            cpu_mul_acc(n, a, nb, b, want[3]);
+            cpu_axpy_acc(n, -2, a, want[4]);
+            cpu_reduce_acc(n, -1, a, nb, want[5]);
+            cpu_mul_reduce_acc(n, a, want[0], nb, want[6]);
+            cpu_relu(n, a, want[7]);
+            cpu_relu_backward_acc(n, a, want[0], want[8]);
+            for (uint32_t i = 0; i < n; i++)
+            {
+                want[9][i] = 4;
+            }
+            cpu_axpy_acc(n, 1, want[9], want[10]);
+
+            // Some of these read what an earlier one made
+            ok = ok && (!batch || metal_begin());
+            ok = ok && metal_add(n, a, 1, nb, b, got[0]) && metal_add(n, a, -1, nb, b, got[1]) && metal_mul(n, a, nb, b, got[2]);
+            ok = ok && metal_mul_acc(n, a, nb, b, got[3]) && metal_axpy_acc(n, -2, a, got[4]) && metal_reduce_acc(n, -1, a, nb, got[5]);
+            ok = ok && metal_mul_reduce_acc(n, a, got[0], nb, got[6]) && metal_relu(n, a, got[7]) && metal_relu_backward_acc(n, a, got[0], got[8]);
+            ok = ok && metal_fill(n, 4, got[9]) && metal_axpy_acc(n, 1, got[9], got[10]);
+            ok = ok && metal_batching() == batch;
+            metal_end();
+            for (int i = 0; i < 11; i++)
+            {
+                ok = ok && difference(n + 1, got[i], want[i]) < 1e-3f;
+            }
+        }
+        char name[64];
+        snprintf(name, sizeof(name), "simple operations, %u and %u values", n, nb);
+        check(name, ok);
+    }
+}
+
+static void test_transpose(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
+{
+    // Outer, a, middle, b, inner, as cpu_transpose
+    const uint32_t sizes[][5] = {{1, 1, 1, 1, 1}, {1, 5, 1, 7, 1}, {3, 4, 1, 16, 8}, {2, 3, 4, 5, 6}};
+    for (size_t s = 0; s < sizeof(sizes) / sizeof(sizes[0]); s++)
+    {
+        const uint32_t *d = sizes[s], n = d[0] * d[1] * d[2] * d[3] * d[4];
+        bool ok = true;
+        for (int acc = 0; acc < 2; acc++)
+        {
+            tensor_pool_zero(pool);
+            float *x = tensor_data(tensor_randn(pool, rng, (uint32_t[]){n, 0}, 1));
+            float *got = tensor_data(tensor_randn(pool, rng, (uint32_t[]){n + 1, 0}, 1));
+            float *want = tensor_data(tensor_vec(pool, n + 1, got));
+            cpu_transpose(d[0], d[1], d[2], d[3], d[4], x, want, acc);
+            ok = ok && metal_transpose(d[0], d[1], d[2], d[3], d[4], x, got, acc) && difference(n + 1, got, want) < 1e-6f;
+        }
+        char name[64];
+        snprintf(name, sizeof(name), "transpose [%u,%u,%u,%u,%u]", d[0], d[1], d[2], d[3], d[4]);
         check(name, ok);
     }
 }
@@ -181,10 +260,11 @@ static void test_library(tensor_pool_t *pool)
 
 // One training step of a GPT large enough to use the GPU. Copies the gradient
 // of the first weights, and returns the loss.
-static float train(tensor_pool_t *pool, bool gpu, float *grad, uint32_t size)
+static float train(tensor_pool_t *pool, bool gpu, uint32_t lazy, float *grad, uint32_t size)
 {
     tensor_use_gpu(gpu);
     tensor_pool_zero(pool);
+    tensor_pool_lazy(pool, lazy);
     tensor_pool_t *params = tensor_pool_create(64 << 20);
     tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(params, 1);
     nn_t *net = nn_create(params, rng);
@@ -203,6 +283,7 @@ static float train(tensor_pool_t *pool, bool gpu, float *grad, uint32_t size)
     float value = tensor_backward(loss) ? tensor_item(loss) : NAN;
     memcpy(grad, tensor_grad(nn_weight(net, 0)), size * sizeof(float));
     tensor_pool_destroy(params);
+    tensor_pool_lazy(pool, 0);
     tensor_use_gpu(true);
     return value;
 }
@@ -259,11 +340,16 @@ int main(void)
     tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(tensor_pool_create(4096), 1);
     test_matmul(pool, rng);
     test_rows(pool, rng);
+    test_simple(pool, rng);
+    test_transpose(pool, rng);
     test_library(pool);
 
     float cpu[10 * 128], gpu[10 * 128];
-    float a = train(pool, false, cpu, 10 * 128), b = train(pool, true, gpu, 10 * 128);
+    float a = train(pool, false, 0, cpu, 10 * 128), b = train(pool, true, 0, gpu, 10 * 128);
     check("training a GPT", fabsf(a - b) < 1e-4f && difference(10 * 128, cpu, gpu) < 1e-4f && cpu[0] != 0);
+
+    b = train(pool, true, TENSOR_LAZY_REUSE | TENSOR_LAZY_BATCH, gpu, 10 * 128);
+    check("training a GPT in batches", fabsf(a - b) < 1e-4f && difference(10 * 128, cpu, gpu) < 1e-4f && !metal_batching());
 
     test_threads();
 

@@ -63,12 +63,15 @@ void *tensor_pool_alloc(tensor_pool_t *pool, size_t size, uint32_t *id);
  */
 bool tensor_use_gpu(bool on);
 
-// The operations which can run on the GPU, forwards and backwards
+// The operations which can run on the GPU, forwards and backwards. The last two
+// are so simple that they only run there with TENSOR_LAZY_BATCH.
 #define TENSOR_GPU_MATMUL 1u
 #define TENSOR_GPU_SOFTMAX 2u
 #define TENSOR_GPU_CROSS_ENTROPY 4u
 #define TENSOR_GPU_LAYERNORM 8u
-#define TENSOR_GPU_ALL 15u
+#define TENSOR_GPU_ELEMENTWISE 16u // Add, subtract, multiply and relu
+#define TENSOR_GPU_TRANSPOSE 32u
+#define TENSOR_GPU_ALL 63u
 
 /**
  * Choose which operations run on the GPU, to compare them or to find a mistake:
@@ -121,6 +124,7 @@ bool tensor_pool_use_grad(tensor_pool_t *pool, bool on);
 #define TENSOR_LAZY_REUSE 2u // Use the memory of a result again after its last use
 #define TENSOR_LAZY_PRINT 4u // Print the list before running it
 #define TENSOR_LAZY_CHECK 8u // Fill memory with NAN after its last use, to find mistakes
+#define TENSOR_LAZY_BATCH 16u // Send operations to the GPU together, not one at a time
 
 /**
  * Choose when the operations in this pool run. At first they run straight away.
@@ -135,6 +139,10 @@ bool tensor_pool_use_grad(tensor_pool_t *pool, bool on);
  * the result which is run, and those given to tensor_keep, can be read
  * afterwards. Operations which pick numbers, such as tensor_argmax, always run
  * straight away, so their inputs must have been run.
+ *
+ * With TENSOR_LAZY_BATCH, the CPU only waits for the GPU at the end of the list,
+ * and simple operations are worth sending too. It does nothing without a GPU, or
+ * when the whole list is too little work to be worth sending.
  *
  * @param flags       Any of the above, or zero to run operations straight away
  * @return            The flags from before, to put them back afterwards

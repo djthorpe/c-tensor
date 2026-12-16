@@ -104,6 +104,14 @@ void tensor_op_forward(tensor_t *t);
 // Run one operation backwards: add its contribution to its inputs' gradients
 void tensor_op_backward(tensor_t *t);
 
+// Set every value, on the GPU if there's a batch
+void tensor_fill(uint32_t n, float value, float *out);
+
+// Roughly how many multiplications an operation does, and whether that many in a
+// list make it worth sending to the GPU
+double tensor_op_work(const tensor_t *t);
+bool tensor_list_worth(double work);
+
 // Which values tensor_op_backward reads: those of t, a and b
 void tensor_op_backward_reads(const tensor_t *t, bool *self, bool *a, bool *b);
 

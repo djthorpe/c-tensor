@@ -5,6 +5,7 @@
 #include <string.h>
 #include <tensor/nn.h>
 #include <tensor/tensor.h>
+#include "../src/kernel/metal/kernels.h"
 
 static int failures;
 
@@ -102,6 +103,7 @@ static tensor_t *gru_loss(tensor_pool_t *pool, nn_t *net)
 }
 
 // Train for a few steps. Sets the loss at each, and how much memory it took.
+// These networks are too small to be worth a batch, so start one here.
 static bool train(void (*create)(nn_t *), build_t build, uint32_t flags, float losses[STEPS], size_t *used)
 {
     tensor_pool_t *params = tensor_pool_create(1 << 20), *step = tensor_pool_create(4 << 20);
@@ -113,7 +115,13 @@ static bool train(void (*create)(nn_t *), build_t build, uint32_t flags, float l
     {
         tensor_pool_zero(step);
         tensor_t *loss = build(step, net);
-        ok = tensor_backward(loss) && nn_clip_grad(net, 1) > 0 && nn_adam(net, 0.01f);
+        if (flags & TENSOR_LAZY_BATCH)
+        {
+            metal_begin();
+        }
+        ok = tensor_backward(loss);
+        metal_end();
+        ok = ok && nn_clip_grad(net, 1) > 0 && nn_adam(net, 0.01f);
         losses[i] = ok ? tensor_item(loss) : NAN;
         *used = tensor_pool_used(step);
     }
@@ -124,12 +132,13 @@ static bool train(void (*create)(nn_t *), build_t build, uint32_t flags, float l
 
 static void test_training(const char *name, void (*create)(nn_t *), build_t build)
 {
-    float now[STEPS], list[STEPS], reuse[STEPS], checked[STEPS];
-    size_t used[4];
+    float now[STEPS], list[STEPS], reuse[STEPS], checked[STEPS], batch[STEPS];
+    size_t used[5];
     bool ok = train(create, build, 0, now, &used[0]) &&
               train(create, build, TENSOR_LAZY_LIST, list, &used[1]) &&
               train(create, build, TENSOR_LAZY_REUSE, reuse, &used[2]) &&
-              train(create, build, TENSOR_LAZY_REUSE | TENSOR_LAZY_CHECK, checked, &used[3]);
+              train(create, build, TENSOR_LAZY_REUSE | TENSOR_LAZY_CHECK, checked, &used[3]) &&
+              train(create, build, TENSOR_LAZY_REUSE | TENSOR_LAZY_BATCH, batch, &used[4]);
 
     // Exactly the same, as the same sums are done in the same order
     char text[128];
@@ -139,6 +148,16 @@ static void test_training(const char *name, void (*create)(nn_t *), build_t buil
     check(text, ok && memcmp(now, reuse, sizeof(now)) == 0);
     snprintf(text, sizeof(text), "%s: nothing is read after its last use", name);
     check(text, ok && memcmp(now, checked, sizeof(now)) == 0);
+
+    // The GPU rounds differently, and each step starts from the one before
+    float worst = 0;
+    for (int i = 0; ok && i < STEPS; i++)
+    {
+        worst = fmaxf(worst, fabsf(now[i] - batch[i]));
+        ok = isfinite(batch[i]);
+    }
+    snprintf(text, sizeof(text), "%s: nearly the same in batches (within %g)", name, worst);
+    check(text, ok && worst < 1e-4f);
     snprintf(text, sizeof(text), "%s: less memory (%zu, %zu and %zu KB)", name, used[0] / 1024, used[1] / 1024, used[2] / 1024);
     check(text, used[2] < used[0]);
 }

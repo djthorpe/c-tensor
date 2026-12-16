@@ -2,20 +2,23 @@
 
 In the other examples, each operation runs as soon as it's called. Here they're only written down, in a list. Nothing is worked out until the list is complete. This is called **lazy** running, and running straight away is called **eager**.
 
-The numbers come out exactly the same. So why wait? Because a program which can see the whole list can plan ahead. This example uses that to train a GPT in less than a third of the memory.
+So why wait? Because a program which can see the whole list can plan ahead. This example uses that to train a GPT in less than a third of the memory, and in less than half of the time.
 
 ```bash
 make CTENSOR_METAL=ON lazy
 ```
 
-It takes a few seconds with a Mac's GPU, or about a minute without. This is one step of training a network the size of [books_gpt](../books_gpt/README.md), in three ways:
+It takes a few seconds with a Mac's GPU, or about a minute without. This is one step of training a network the size of [books_gpt](../books_gpt/README.md), on an M4 Max. Each row does what the row before did, and one more thing:
 
 ```
-  operations run          memory      time       loss
-  straight away           818 MB     61 ms  8.4521542
-  from a list             818 MB     58 ms  8.4521542
-  ... and reusing memory  240 MB     59 ms  8.4521542
+  operations run           memory      time       loss
+  straight away            818 MB     61 ms  8.4521542
+  from a list              818 MB     61 ms  8.4521542
+  ... and reusing memory   240 MB     61 ms  8.4521542
+  ... and sent in batches  240 MB     27 ms  8.4521580
 ```
+
+The last row needs a GPU, so it's left out without one.
 
 ## Where does the memory go?
 
@@ -97,9 +100,54 @@ The code is in [lazy.c](../../src/tensor/lazy.c).
 
 It isn't always the smallest plan possible. Finding that is a hard puzzle, and starting with the largest comes close in practice.
 
+## Sending it all at once
+
+The third row uses much less memory, but takes just as long. The same operations run, and the program waits for the GPU after each one:
+
+```mermaid
+sequenceDiagram
+    participant CPU
+    participant GPU
+    CPU->>GPU: multiply
+    GPU-->>CPU: done
+    CPU->>GPU: softmax
+    GPU-->>CPU: done
+    CPU->>GPU: multiply
+    GPU-->>CPU: done
+```
+
+Each wait costs [about a tenth of a millisecond](../metal/README.md#when-it-isnt-worth-it), and there are more than a hundred in a step. That's also why the simple operations, such as adding, stay on the CPU: they'd be done before the answer came back.
+
+But the CPU doesn't need the answers in between. With `TENSOR_LAZY_BATCH`, it sends one operation after another without waiting. This is called a **batch**. It has nothing to do with a batch of examples to learn from, though it's the same word.
+
+```mermaid
+sequenceDiagram
+    participant CPU
+    participant GPU
+    CPU->>GPU: multiply, add, softmax, multiply, ...
+    GPU-->>CPU: done
+```
+
+The GPU runs them in order, so each can use the result of the one before. This saves time twice. There's far less waiting, and the simple operations are worth sending too.
+
+A few operations only have code for the CPU, such as looking up the row for each token. The CPU has to wait before it does one of those, as the GPU may still be working on the numbers it needs. In a GPT, that's only at the start and the end.
+
+The loss is slightly different in the last row. More of the sums are done by the GPU, which adds numbers up in a different order, and so [rounds differently](../metal/README.md#sharing-the-memory).
+
+### Small networks too
+
+On its own, an operation in a small network isn't worth sending to the GPU. Together, they are. These are times for one step forwards and backwards, for GPTs with two blocks and 27 different tokens:
+
+| Width | Tokens in a step | One at a time | In batches |
+| --- | --- | --- | --- |
+| 32 | 256 | 1.6 ms | 0.9 ms |
+| 64 | 512 | 6.2 ms | 1.0 ms |
+
+Even the smallest batch takes over half a millisecond. A list with fewer than about 4 million multiplications is quicker on the CPU, so it stays there.
+
 ## Only what you ask for is kept
 
-Afterwards, most of the results have been written over. The loss is kept, as that's what was run. To read anything else, ask for it first:
+Afterwards, most of the results have been written over. The one you can always read is the result you gave to `tensor_backward` or `tensor_run`, which here is the loss. To read any other, ask for it to be kept before running the list:
 
 ```c
 tensor_keep(logits);
@@ -122,8 +170,8 @@ This library does it like ggml, but only if you ask. Running straight away is ea
 
 ## What limits it
 
-- **It isn't faster.** The same operations run, one at a time, and each still waits for the GPU. With a list, they could be sent all together ([#14](https://github.com/djthorpe/c-tensor/issues/14)).
+- **Some of the work is still on the CPU.** It picks which numbers to [drop](../overfitting/README.md#dropout), and changes the weights at the end. The GPU waits while it does.
 - **Writing text doesn't use it.** `nn_generate` always runs straight away, because it copies what it [remembers](../faster_writing/README.md) while the network runs. It only needs a few megabytes.
 - **The list is planned again for every step,** though it's the same each time. For this network that takes no time worth measuring.
 
-The program exits with a failure unless all three losses are exactly the same.
+The program exits with a failure unless the first three losses are exactly the same, and the last is within 0.001 of them.
