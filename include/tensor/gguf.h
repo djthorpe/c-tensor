@@ -15,7 +15,8 @@
 //
 // Every type of tensor here is supported: float32, int32, float16, Q8_0 and
 // Q4_0. A file with any other, such as Q4_K, is rejected when it's read. Metadata
-// can be a list of strings, but other arrays are skipped.
+// can be a list of strings, but other arrays are skipped, and so is a list if any
+// of its strings has a zero in the middle.
 //
 // The format: https://github.com/ggml-org/ggml/blob/master/docs/gguf.md
 

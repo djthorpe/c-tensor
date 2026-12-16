@@ -151,6 +151,12 @@ static void test_gpt2(tensor_pool_t *pool)
         char word[5000];
         memset(word, 'l', sizeof(word));
         check("GPT-2: a very long word", same(pool, bpe, word, sizeof(word)));
+
+        // As many spaces as the longest word, where the last still goes with " the"
+        memset(word, ' ', 1024);
+        memcpy(word + 1024, "the", 3);
+        tensor_t *t = tensor_bpe_encode(pool, bpe, word, 1027);
+        check("GPT-2: many spaces before a word", t && is(bpe, tensor_data_int32(t)[tensor_nelems(t) - 1], " the"));
         bpe = tensor_bpe_save(bpe, PATH) ? tensor_bpe_load(pool, PATH) : NULL;
         check("GPT-2: save and load", tensor_bpe_count(bpe) == GPT2_COUNT && tensor_bpe_end(bpe) == GPT2_COUNT - 1);
     }
@@ -164,6 +170,17 @@ static void test_gpt2(tensor_pool_t *pool)
     check("GPT-2: no byte at all", gpt2_small(pool, "gpt-2", "a", "") == NULL && gpt2_small(pool, "gpt-2", "a", "\xe4\xbd\xa0") == NULL);
     check("GPT-2: no token for the end", gpt2_small(pool, "gpt-2", "<|endoftext|>", "x") == NULL);
     check("no file", tensor_bpe_from_gguf(pool, NULL) == NULL);
+
+    // One saved by us, where the end of a text isn't the last token
+    for (uint32_t end = 256; end <= 258; end++)
+    {
+        tensor_gguf_t *ours = tensor_gguf_create(pool);
+        tensor_gguf_set_string(ours, "general.architecture", "ctensor.bpe");
+        tensor_gguf_set_uint32(ours, "ctensor.bpe.end", end);
+        tensor_gguf_add(ours, "pairs", tensor_create_int32(pool, (uint32_t[]){1, 2, 0}, (int32_t[]){'a', 'b'}));
+        tensor_bpe_t *loaded = tensor_bpe_from_gguf(pool, ours);
+        check("the end of a text must be the last token", (loaded != NULL) == (end == 257) && (loaded == NULL || tensor_bpe_end(loaded) == 257));
+    }
 
     // Damage each byte of the file in turn. Some of it goes unnoticed, such as to
     // a name which isn't used. It just mustn't crash.

@@ -79,6 +79,25 @@ It was never published, but there's a list of the [1,000 sites](https://github.c
 
 What's chosen decides what the network knows. GPT-2 writes like the news, blogs and forums of 2017, because that's what people shared.
 
+## How long would it take to train it yourself?
+
+OpenWebText is about 9 billion tokens, so the question is how quickly we can read them. Training a network of this size with this library, an M4 Max gets through about 3,000 tokens a second. That was measured over a few steps, and the rest is worked out from it:
+
+| Training on | Tokens | On an M4 Max |
+| --- | --- | --- |
+| What fits in one night (8 hours) | 85 million | 8 hours |
+| What fits in one day | 256 million | 1 day |
+| All of OpenWebText, once | 9 billion | 5 weeks |
+| As much as [nanoGPT](https://github.com/karpathy/nanoGPT) used to match GPT-2 | 295 billion | 3 years |
+
+That's running day and night, without stopping. One day would cover less than 3% of OpenWebText.
+
+How much is enough? nanoGPT went through OpenWebText about 33 times, with 8 large GPUs, in about 4 days. A later project, [llm.c](https://github.com/karpathy/llm.c/discussions/481), got a similar result from 10 billion tokens of better-chosen text. It took 90 minutes on 8 GPUs, and cost about $20. At our speed, that would be nearly 6 weeks.
+
+There are two reasons for the difference. Those GPUs are made for this work, and there are 8 of them. And their code gets far more out of each one: a single GPU reads about 60 times as many tokens a second as we do here.
+
+This is why published weights matter. The expensive part has been done once, and everyone can start from there.
+
 ## Reading the file
 
 The weights come as a [GGUF](../digits/README.md) file, made for llama.cpp by [mradermacher](https://huggingface.co/mradermacher/gpt2-GGUF) from the [original](https://huggingface.co/openai-community/gpt2). Having the numbers isn't enough. We also have to know what each is for, so [gpt2.c](gpt2.c) does three things:

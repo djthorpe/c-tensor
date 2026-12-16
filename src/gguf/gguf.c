@@ -104,7 +104,7 @@ typedef struct gguf_meta
         double f;   // Floats
         const char *s;
     };
-    const char **strings; // [u] for an array of strings. Other arrays are skipped.
+    const char **strings; // [u] for an array of strings. NULL for others, which are skipped.
     struct gguf_meta *next;
 } gguf_meta_t;
 
@@ -739,13 +739,21 @@ static bool read_array(gguf_reader_t *r, tensor_pool_t *pool, gguf_meta_t *m)
     {
         return bad(r, "the pool is full");
     }
+    bool zero = false;
     for (uint64_t i = 0; i < m->u; i++)
     {
+        uint64_t before = r->pos + sizeof(uint64_t);
         m->strings[i] = get_string(r, pool, UINT64_MAX, false);
         if (m->strings[i] == NULL)
         {
             return false;
         }
+        zero = zero || strlen(m->strings[i]) != r->pos - before;
+    }
+    if (zero)
+    {
+        // A string with a zero in it would seem to end there, so skip the list
+        m->strings = NULL;
     }
     return true;
 }
