@@ -96,6 +96,6 @@ That's why there are two functions to run a network. `nn_forward_train` makes ro
 
 - Nothing is remembered when training. There, every position is guessed at once, so nothing is read twice.
 - If the network is trained some more, what it remembers is out of date, and it needs a new memory.
-- Most of the results in each step are only needed for a moment, but they're all kept until the step ends. Using the same memory again for the next ones would save much more, above all when training.
+- Most of the results in each step are only needed for a moment, but they're all kept until the step ends. Using the same memory again for the next ones saves much more, above all when training: see [lazy](../lazy/README.md).
 
 The program exits with a failure unless the texts are exactly the same.

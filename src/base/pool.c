@@ -37,6 +37,8 @@ tensor_pool_t *tensor_pool_create(size_t memsize)
     pool->nallocs = 0;
     pool->mempeak = 0;
     pool->nograd = false;
+    pool->lazy = 0;
+    pool->first = pool->last = NULL;
     return pool;
 }
 
@@ -46,6 +48,7 @@ void tensor_pool_zero(tensor_pool_t *pool)
     pool->memused = 0;
     pool->nallocs = 0;
     pool->mempeak = 0;
+    pool->first = pool->last = NULL;
 }
 
 void tensor_pool_destroy(tensor_pool_t *pool)
@@ -78,6 +81,13 @@ bool tensor_pool_gpu(tensor_pool_t *pool)
 
 void *tensor_pool_alloc(tensor_pool_t *pool, size_t size, uint32_t *id)
 {
+    // Zeroed, so gradients start at zero
+    void *ptr = tensor_pool_alloc_dirty(pool, size, id);
+    return ptr ? memset(ptr, 0, size) : NULL;
+}
+
+void *tensor_pool_alloc_dirty(tensor_pool_t *pool, size_t size, uint32_t *id)
+{
     assert(pool);
     assert(size);
 
@@ -96,9 +106,7 @@ void *tensor_pool_alloc(tensor_pool_t *pool, size_t size, uint32_t *id)
     {
         *id = ++pool->nallocs;
     }
-
-    // Zeroed, so gradients start at zero
-    return memset(ptr, 0, size);
+    return ptr;
 }
 
 size_t tensor_pool_size(tensor_pool_t *pool)
@@ -127,9 +135,35 @@ bool tensor_pool_use_grad(tensor_pool_t *pool, bool on)
     return before;
 }
 
+uint32_t tensor_pool_lazy(tensor_pool_t *pool, uint32_t flags)
+{
+    assert(pool);
+    uint32_t before = pool->lazy;
+    pool->lazy = flags;
+    return before;
+}
+
 void tensor_pool_rewind(tensor_pool_t *pool, size_t used)
 {
     assert(pool);
     assert(used <= pool->memused);
     pool->memused = used;
+
+    // Take any tensors which were freed off the end of the list. They're in the
+    // order they were allocated.
+    const char *end = pool->mem + used;
+    tensor_t *last = NULL;
+    for (tensor_t *t = pool->first; t != NULL && (const char *)t < end; t = t->later)
+    {
+        last = t;
+    }
+    pool->last = last;
+    if (last == NULL)
+    {
+        pool->first = NULL;
+    }
+    else
+    {
+        last->later = NULL;
+    }
 }

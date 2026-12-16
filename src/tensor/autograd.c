@@ -12,7 +12,7 @@
 // needs, since a tensor's grad must be complete before it's passed on.
 static void tensor_visit(tensor_t *t, tensor_t **list)
 {
-    if (t == NULL || t->grad == NULL || t->visited)
+    if (t == NULL || !t->needs_grad || t->visited)
     {
         return;
     }
@@ -53,7 +53,7 @@ static bool tensor_alloc_state(tensor_t **params, size_t nparams, bool need_v)
 
 tensor_t *tensor_param(tensor_pool_t *pool, tensor_t *t)
 {
-    if (t == NULL || !tensor_alloc_grad(pool, t))
+    if (t == NULL || t->data == NULL || !tensor_alloc_grad(pool, t))
     {
         return NULL;
     }
@@ -62,7 +62,7 @@ tensor_t *tensor_param(tensor_pool_t *pool, tensor_t *t)
 
 bool tensor_backward(tensor_t *loss)
 {
-    if (loss == NULL || loss->nelems != 1 || loss->grad == NULL)
+    if (loss == NULL || loss->nelems != 1 || !loss->needs_grad)
     {
         debug("tensor_backward: need a scalar which depends on a parameter\n");
         return false;
@@ -72,20 +72,30 @@ bool tensor_backward(tensor_t *loss)
     tensor_t *list = NULL;
     tensor_visit(loss, &list);
 
-    // d(loss)/d(loss) = 1
-    loss->grad[0] = 1.0f;
-
-    // Run each operation backwards, then clear the marks so the parameters
-    // can be visited again next step
-    for (tensor_t *t = list; t != NULL; t = t->next)
+    bool ok = true;
+    if (loss->pending)
     {
-        tensor_op_backward(t);
+        // Nothing has run yet, so run it all, forwards and then backwards
+        ok = tensor_list_run(loss->pool, loss, list);
     }
+    else
+    {
+        // d(loss)/d(loss) = 1
+        loss->grad[0] = 1.0f;
+
+        // Run each operation backwards
+        for (tensor_t *t = list; t != NULL; t = t->next)
+        {
+            tensor_op_backward(t);
+        }
+    }
+
+    // Clear the marks so the parameters can be visited again next step
     for (tensor_t *t = list; t != NULL; t = t->next)
     {
         t->visited = false;
     }
-    return true;
+    return ok;
 }
 
 void tensor_zero_grad(tensor_t *t)

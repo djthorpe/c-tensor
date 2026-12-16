@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include "tensor_private.h"
@@ -21,8 +22,7 @@ static uint64_t tensor_count_elems(uint8_t ndims, const uint32_t *dims)
     return nelems;
 }
 
-// Allocate a tensor with a shape, but no buffer for its values
-static tensor_t *tensor_alloc_shape(tensor_pool_t *pool, tensor_dtype_t dtype, uint8_t ndims, const uint32_t *dims)
+tensor_t *tensor_alloc_shape(tensor_pool_t *pool, tensor_dtype_t dtype, uint8_t ndims, const uint32_t *dims)
 {
     assert(pool);
     if (ndims > TENSOR_MAX_DIMS)
@@ -81,7 +81,8 @@ bool tensor_alloc_grad(tensor_pool_t *pool, tensor_t *t)
     {
         t->grad = tensor_pool_alloc(pool, t->nelems * sizeof(float), NULL);
     }
-    return t->grad != NULL;
+    t->needs_grad = t->grad != NULL;
+    return t->needs_grad;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -169,12 +170,26 @@ tensor_t *tensor_randn(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, c
 // it starts is all that's needed.
 static tensor_t *tensor_view(tensor_pool_t *pool, tensor_t *a, size_t offset, uint8_t ndims, const uint32_t *dims)
 {
+    if (!tensor_ready(pool, a))
+    {
+        return NULL;
+    }
     tensor_t *t = tensor_alloc_shape(pool, a->dtype, ndims, dims);
     if (t == NULL)
     {
         return NULL;
     }
     assert(offset + t->nelems <= a->nelems);
+    if (a->pending)
+    {
+        // There's nowhere to point to yet
+        t->op = OP_VIEW;
+        t->a = a;
+        t->offset = offset;
+        t->needs_grad = a->needs_grad && !pool->nograd;
+        tensor_list_add(t);
+        return t;
+    }
     if (a->dtype == TENSOR_INT32)
     {
         t->idata = a->idata + offset;
@@ -186,6 +201,7 @@ static tensor_t *tensor_view(tensor_pool_t *pool, tensor_t *a, size_t offset, ui
     if (a->grad && !pool->nograd)
     {
         t->grad = a->grad + offset;
+        t->needs_grad = a->needs_grad;
         t->op = OP_VIEW;
         t->a = a;
     }
@@ -228,6 +244,16 @@ tensor_t *tensor_reshape(tensor_pool_t *pool, tensor_t *t, const uint32_t *dims)
 ///////////////////////////////////////////////////////////////////////////////
 // TENSOR INFORMATION
 
+// Returns false if there are no values to read
+static bool tensor_check_run(const tensor_t *t)
+{
+    if (t->data == NULL)
+    {
+        debug("tensor: %s\n", t->pending ? "it hasn't been run yet" : "its values weren't kept: see tensor_keep");
+    }
+    return t->data != NULL;
+}
+
 uint32_t tensor_id(tensor_t *t)
 {
     assert(t);
@@ -263,6 +289,7 @@ float *tensor_data(tensor_t *t)
 {
     assert(t);
     assert(t->dtype == TENSOR_FLOAT32);
+    tensor_check_run(t);
     return t->data;
 }
 
@@ -283,6 +310,10 @@ float tensor_item(tensor_t *t)
 {
     assert(t);
     assert(t->nelems == 1);
+    if (!tensor_check_run(t))
+    {
+        return NAN;
+    }
     return t->dtype == TENSOR_INT32 ? (float)t->idata[0] : t->data[0];
 }
 
@@ -323,6 +354,11 @@ void tensor_print(const char *name, tensor_t *t)
         printf(i ? ",%u" : "%u", t->dims[i]);
     }
     printf("]\n");
+    if (t->data == NULL)
+    {
+        printf("  (%s)\n", t->pending ? "not run yet" : "not kept");
+        return;
+    }
     tensor_print_values(t, t->dtype == TENSOR_INT32 ? NULL : t->data);
     if (t->grad)
     {

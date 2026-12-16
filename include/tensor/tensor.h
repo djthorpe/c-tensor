@@ -89,7 +89,8 @@ uint32_t tensor_dim(tensor_t *t, uint8_t i);
 uint32_t tensor_nelems(tensor_t *t);
 
 /**
- * Return the values, in row-major order, of a float32 or int32 tensor
+ * Return the values, in row-major order, of a float32 or int32 tensor. NULL if
+ * it hasn't been run, or wasn't kept: see tensor_pool_lazy.
  */
 float *tensor_data(tensor_t *t);
 int32_t *tensor_data_int32(tensor_t *t);
@@ -101,7 +102,7 @@ int32_t *tensor_data_int32(tensor_t *t);
 float *tensor_grad(tensor_t *t);
 
 /**
- * Return the value of a single-element tensor
+ * Return the value of a single-element tensor, or NAN if it has none
  */
 float tensor_item(tensor_t *t);
 
@@ -113,9 +114,10 @@ void tensor_print(const char *name, tensor_t *t);
 ///////////////////////////////////////////////////////////////////////////////
 // OPERATIONS
 //
-// Each operation computes its result straight away, and remembers its inputs
-// so tensor_backward can later push gradients back through it. The result is
-// allocated from the given pool.
+// Each operation computes its result straight away, and remembers its inputs so
+// tensor_backward can later push gradients back through it. The result is
+// allocated from the given pool. To have them run later, all together, see
+// tensor_pool_lazy.
 //
 // add, sub and mul are elementwise. b is either the same shape as a, or the
 // same shape as a's trailing dimensions, in which case it repeats
@@ -237,6 +239,24 @@ tensor_t *tensor_param(tensor_pool_t *pool, tensor_t *t);
  * @return            false if loss is NULL, not a scalar, or has no gradient
  */
 bool tensor_backward(tensor_t *loss);
+
+/**
+ * Run everything in the list of a lazy pool, forwards only: see tensor_pool_lazy.
+ * Afterwards how the results were made is forgotten, so to train, use
+ * tensor_backward instead, which runs everything by itself.
+ *
+ * @param t           The result to keep. It does nothing if it has already run.
+ * @return            false if t is NULL, or the pool is full
+ */
+bool tensor_run(tensor_t *t);
+
+/**
+ * Keep another result, and its gradients, when the list is run. Call it before
+ * tensor_run or tensor_backward.
+ *
+ * @return            The same tensor
+ */
+tensor_t *tensor_keep(tensor_t *t);
 
 /**
  * Set a tensor's gradients to zero

@@ -234,3 +234,16 @@ Writes the same text twice with the network trained on books, and compares the t
 - which parts of attention can be remembered: the keys and values, known as a KV cache
 - what that costs in memory
 - why gradients are only needed for training
+
+## 19. [lazy](lazy/README.md): running operations later
+
+```bash
+make CTENSOR_METAL=ON lazy
+```
+
+Puts the operations in a list instead of running them straight away, and plans the memory before running it. It trains the same GPT in three ways. It shows:
+
+- why a step of training needs so much memory
+- how long each result is needed, and how they can share the same place
+- why training needs more memory than only using a network
+- what you give up: most results can't be read afterwards
