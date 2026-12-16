@@ -34,6 +34,7 @@ add_library(tensor STATIC
     src/tensor/ops.c
     src/tensor/tensor.c
     src/text/bpe.c
+    src/text/unicode.c
 )
 target_include_directories(tensor
     PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include

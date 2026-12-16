@@ -104,6 +104,7 @@ typedef struct gguf_meta
         double f;   // Floats
         const char *s;
     };
+    const char **strings; // [u] for an array of strings. Other arrays are skipped.
     struct gguf_meta *next;
 } gguf_meta_t;
 
@@ -228,6 +229,31 @@ bool tensor_gguf_set_string(tensor_gguf_t *gguf, const char *key, const char *va
     return m != NULL;
 }
 
+bool tensor_gguf_set_strings(tensor_gguf_t *gguf, const char *key, const char *const *values, uint32_t count)
+{
+    if (gguf == NULL || (values == NULL && count > 0))
+    {
+        return false;
+    }
+    // One more than needed, so that an empty list isn't NULL
+    const char **copy = tensor_pool_alloc(gguf->pool, ((size_t)count + 1) * sizeof(char *), NULL);
+    for (uint32_t i = 0; copy != NULL && i < count; i++)
+    {
+        copy[i] = values[i] ? gguf_strdup(gguf->pool, values[i]) : NULL;
+        if (copy[i] == NULL)
+        {
+            return false;
+        }
+    }
+    gguf_meta_t *m = copy ? gguf_set(gguf, key, GGUF_ARRAY) : NULL;
+    if (m != NULL)
+    {
+        m->u = count;
+        m->strings = copy;
+    }
+    return m != NULL;
+}
+
 bool tensor_gguf_set_uint32(tensor_gguf_t *gguf, const char *key, uint32_t value)
 {
     gguf_meta_t *m = gguf_set(gguf, key, GGUF_UINT32);
@@ -261,6 +287,17 @@ const char *tensor_gguf_get_string(tensor_gguf_t *gguf, const char *key)
 {
     gguf_meta_t *m = gguf ? gguf_find_meta(gguf, key) : NULL;
     return m != NULL && m->type == GGUF_STRING ? m->s : NULL;
+}
+
+const char *const *tensor_gguf_get_strings(tensor_gguf_t *gguf, const char *key, uint32_t *count)
+{
+    gguf_meta_t *m = gguf ? gguf_find_meta(gguf, key) : NULL;
+    if (m == NULL || m->type != GGUF_ARRAY || m->strings == NULL)
+    {
+        return NULL;
+    }
+    *count = (uint32_t)m->u;
+    return m->strings;
 }
 
 bool tensor_gguf_get_uint32(tensor_gguf_t *gguf, const char *key, uint32_t *value)
@@ -343,7 +380,7 @@ void tensor_gguf_print(tensor_gguf_t *gguf)
             printf("\"%s\"\n", m->s);
             break;
         case GGUF_ARRAY:
-            printf("(array of %" PRIu64 ", not loaded)\n", m->u);
+            printf("(array of %" PRIu64 "%s)\n", m->u, m->strings ? " strings" : ", not loaded");
             break;
         case GGUF_BOOL:
             printf("%s\n", m->u ? "true" : "false");
@@ -444,6 +481,15 @@ static void put_contents(gguf_writer_t *w, tensor_gguf_t *gguf)
         {
             put_string(w, m->s);
         }
+        else if (m->type == GGUF_ARRAY)
+        {
+            put_uint32(w, GGUF_STRING);
+            put_uint64(w, m->u);
+            for (uint64_t i = 0; i < m->u; i++)
+            {
+                put_string(w, m->strings[i]);
+            }
+        }
         else if (m->type == GGUF_FLOAT32)
         {
             float value = (float)m->f;
@@ -506,9 +552,9 @@ bool tensor_gguf_write(tensor_gguf_t *gguf, const char *path)
     }
     for (gguf_meta_t *m = gguf->meta; m != NULL; m = m->next)
     {
-        if (m->type == GGUF_ARRAY)
+        if (m->type == GGUF_ARRAY && m->strings == NULL)
         {
-            fprintf(stderr, "gguf: %s: can't write %s, as arrays aren't loaded\n", path, m->key);
+            fprintf(stderr, "gguf: %s: can't write %s, as only arrays of strings are loaded\n", path, m->key);
             return false;
         }
     }
@@ -666,6 +712,44 @@ static bool skip_array(gguf_reader_t *r, uint64_t *count, int depth)
     return true;
 }
 
+// Read an array if it's one of strings, or move past it if it isn't
+static bool read_array(gguf_reader_t *r, tensor_pool_t *pool, gguf_meta_t *m)
+{
+    uint64_t start = r->pos;
+    uint32_t type;
+    if (!get(r, &type, sizeof(type)))
+    {
+        return false;
+    }
+    if (type != GGUF_STRING)
+    {
+        return seek(r, start) && skip_array(r, &m->u, 0);
+    }
+    if (!get(r, &m->u, sizeof(m->u)))
+    {
+        return false;
+    }
+    // Each takes at least 8 bytes
+    if (m->u > (r->size - r->pos) / 8 || m->u >= UINT32_MAX)
+    {
+        return bad(r, "an array is too long");
+    }
+    m->strings = tensor_pool_alloc(pool, (m->u + 1) * sizeof(char *), NULL);
+    if (m->strings == NULL)
+    {
+        return bad(r, "the pool is full");
+    }
+    for (uint64_t i = 0; i < m->u; i++)
+    {
+        m->strings[i] = get_string(r, pool, UINT64_MAX, false);
+        if (m->strings[i] == NULL)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool read_meta(gguf_reader_t *r, tensor_gguf_t *gguf)
 {
     uint32_t type;
@@ -689,7 +773,7 @@ static bool read_meta(gguf_reader_t *r, tensor_gguf_t *gguf)
         m->s = get_string(r, gguf->pool, UINT64_MAX, false);
         return m->s != NULL;
     case GGUF_ARRAY:
-        return skip_array(r, &m->u, 0);
+        return read_array(r, gguf->pool, m);
     case GGUF_FLOAT32:
     {
         float value;

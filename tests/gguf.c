@@ -103,6 +103,40 @@ static void test_round_trip(tensor_pool_t *pool)
     check("can't write to a missing directory", !tensor_gguf_write(g, "no/such/directory.gguf"));
 }
 
+// Lists of strings, and lists of anything else, which are skipped
+static void test_arrays(tensor_pool_t *pool)
+{
+    const char *const words[] = {"one", "", "h\xc3\xa9llo"};
+    tensor_gguf_t *g = tensor_gguf_create(pool);
+    bool ok = tensor_gguf_set_strings(g, "words", words, 3) && tensor_gguf_set_strings(g, "none", NULL, 0) && tensor_gguf_set_uint32(g, "after", 7);
+    check("lists: keys can't repeat", !tensor_gguf_set_strings(g, "words", words, 1) && !tensor_gguf_set_strings(g, "null", (const char *[]){NULL}, 1));
+    ok = ok && tensor_gguf_write(g, PATH);
+    g = ok ? tensor_gguf_read(pool, PATH) : NULL;
+    uint32_t n = 0, none = 1, after = 0;
+    const char *const *got = tensor_gguf_get_strings(g, "words", &n);
+    ok = got && n == 3;
+    for (uint32_t i = 0; ok && i < n; i++)
+    {
+        ok = strcmp(got[i], words[i]) == 0;
+    }
+    check("lists: strings", ok && tensor_gguf_get_strings(g, "none", &none) && none == 0);
+    check("lists: what comes after", tensor_gguf_get_uint32(g, "after", &after) && after == 7);
+    check("lists: missing, or the wrong type", !tensor_gguf_get_strings(g, "after", &n) && !tensor_gguf_get_strings(g, "nope", &n) && !tensor_gguf_get_string(g, "words"));
+
+    static const uint8_t numbers[] = {
+        'G', 'G', 'U', 'F', 3, 0, 0, 0,                   // magic, version
+        0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0,   // no tensors, 2 metadata
+        1, 0, 0, 0, 0, 0, 0, 0, 'n', 9, 0, 0, 0,          // key, array
+        2, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,               // of 3 uint16
+        1, 0, 2, 0, 3, 0,                                 // 1, 2, 3
+        1, 0, 0, 0, 0, 0, 0, 0, 'k', 4, 0, 0, 0, 7, 0, 0, 0, // key, uint32, 7
+    };
+    spit(numbers, sizeof(numbers));
+    g = tensor_gguf_read(pool, PATH);
+    check("lists: numbers are skipped", g && !tensor_gguf_get_strings(g, "n", &n) && tensor_gguf_get_uint32(g, "k", &after) && after == 7);
+    check("lists: what was skipped can't be written", !tensor_gguf_write(g, PATH));
+}
+
 static void test_alignment(tensor_pool_t *pool)
 {
     tensor_gguf_t *g = tensor_gguf_create(pool);
@@ -216,6 +250,7 @@ int main(void)
     tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(pool, 1);
     test_bytes(pool);
     test_round_trip(pool);
+    test_arrays(pool);
     test_alignment(pool);
     test_temporary(pool);
     test_network(pool, rng);

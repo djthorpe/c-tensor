@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "gguf.h"
 #include "tensor.h"
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -20,11 +21,15 @@
 // The text is split into words first, and a token never crosses from one to the
 // next. The space before a word is part of it, so " the" is one token, and
 // putting tokens back together needs no rules about spaces.
+//
+// GPT-2's tokenizer is the same kind, and can be loaded from a GGUF file. It has
+// 50,257 tokens, its own order for the single bytes, its own rules for splitting
+// text into words, and a token for the end of a text.
 
 // Tokens which are single bytes
 #define TENSOR_BPE_BYTES 256
 
-// Most tokens which tensor_bpe_train can make
+// Most tokens which tensor_bpe_train can make. A file can have more.
 #define TENSOR_BPE_MAX 8192
 
 // Opaque tokenizer
@@ -57,9 +62,16 @@ const char *tensor_bpe_token(tensor_bpe_t *bpe, int32_t token, uint32_t *size);
 /**
  * Get the two tokens which were joined to make this one
  *
- * @return            false if it's a single byte, or there's no such token
+ * @return            false if it isn't made from two, or there's no such token
  */
 bool tensor_bpe_pair(tensor_bpe_t *bpe, int32_t token, int32_t *a, int32_t *b);
+
+/**
+ * Return the token which marks the end of a text, or -1 if there isn't one, as in
+ * a tokenizer from tensor_bpe_train. tensor_bpe_encode never makes it, even if its
+ * name, "<|endoftext|>", is in the text.
+ */
+int32_t tensor_bpe_end(tensor_bpe_t *bpe);
 
 /**
  * Turn text into tokens
@@ -86,14 +98,26 @@ char *tensor_bpe_decode(tensor_pool_t *pool, tensor_bpe_t *bpe, const int32_t *t
 
 /**
  * Save a tokenizer to a GGUF file: the pairs which were joined, in order, as an
- * int32 tensor named "pairs". Everything else follows from those.
+ * int32 tensor named "pairs". GPT-2's also has the order of its single bytes, its
+ * rules for splitting words, and its token for the end of a text.
  *
  * @return            false, after printing the reason, on error
  */
 bool tensor_bpe_save(tensor_bpe_t *bpe, const char *path);
 
 /**
- * Load a tokenizer saved by tensor_bpe_save
+ * Get the tokenizer from a GGUF file which has been read: one saved by
+ * tensor_bpe_save, or a GPT-2 network in the form used by llama.cpp
+ *
+ * @param pool        The pool for the tokenizer. The file must last as long.
+ * @return            The tokenizer, or NULL, after printing the reason, on error
+ */
+tensor_bpe_t *tensor_bpe_from_gguf(tensor_pool_t *pool, tensor_gguf_t *file);
+
+/**
+ * Read a GGUF file, and get the tokenizer from it. Everything in the file is read
+ * into the pool, so if a network is in there too, tensor_gguf_read and
+ * tensor_bpe_from_gguf save reading it twice.
  *
  * @return            The tokenizer, or NULL, after printing the reason, on error
  */
