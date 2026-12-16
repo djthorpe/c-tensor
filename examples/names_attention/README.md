@@ -18,26 +18,26 @@ Training:
 
 ```
 epoch  1  train loss 2.371  test loss 2.249
-epoch  5  train loss 2.080  test loss 2.065
-epoch 10  train loss 1.967  test loss 2.004
-epoch 15  train loss 1.873  test loss 1.969
-epoch 20  train loss 1.793  test loss 1.949
+epoch  5  train loss 2.079  test loss 2.058
+epoch 10  train loss 1.963  test loss 2.000
+epoch 15  train loss 1.874  test loss 1.960
+epoch 20  train loss 1.794  test loss 1.943
 ```
 
 Inference after training, at three [temperatures](../names/README.md#temperature):
 
 ```
 Temperature 0.5:
-  lorie shaniqua arlen carlena abby alix britton maria
-  53% of 1000 are in the list of real names
+  lorie shaniqua arlem candie rachel antonia kristine bernell
+  54% of 1000 are in the list of real names
 
 Temperature 1.0:
-  myrli bernita maryl littie kassey coelin sanya dronick
-  20% of 1000 are in the list of real names
+  tenelle finton bentonla maryl littia kassaun tandrio myraell
+  16% of 1000 are in the list of real names
 
 Temperature 1.5:
-  latesyne micely danieot beshwelter khristogur merajacya lilne clylia
-  9% of 1000 are in the list of real names
+  janneela clawyne micees dangetw bhrey gunt kerstionon meraigay
+  7% of 1000 are in the list of real names
 ```
 
 Your numbers may be slightly different. Compilers round in different ways, and small differences grow during training.
@@ -75,30 +75,30 @@ This is the trained network reading "christina". Each row shows how it shares ou
 ```
   head 1    .    c    h    r    i    s    t    i    n    a
        . 100%
-       c 100%   0%
-       h  22%  68%  10%
-       r  87%   6%   6%   1%
-       i   0%   4%   3%  93%   0%
-       s   1%   0%   2%   0%  95%   2%
-       t   0%   0%   0%   0%   1%   2%  98%
-       i   0%   1%   0%   0%   0%  31%  67%   0%
-       n   0%   0%   0%   0%   1%   0%   7%  48%  43%
-       a   0%   0%   0%   0%   0%   4%  49%   4%  30%  12%
+       c  95%   5%
+       h  43%  43%  14%
+       r  84%   4%  11%   1%
+       i   4%  47%   2%  48%   0%
+       s   0%   0%   1%   4%  86%   8%
+       t   0%   0%   0%   0%   0%  30%  69%
+       i   0%   0%   0%   0%   0%  67%  33%   0%
+       n   0%   0%   0%   0%   0%   5%  23%  15%  57%
+       a   0%   0%   0%   0%   0%  22%  28%   0%  38%  12%
 
   head 2    .    c    h    r    i    s    t    i    n    a
        . 100%
-       c   4%  96%
-       h   4%  62%  34%
-       r  17%   1%  81%   2%
-       i  76%   6%   7%   9%   2%
-       s   0%   0%   0%  99%   1%   0%
-       t   0%   1%   1%  96%   1%   0%   0%
-       i  94%   1%   2%   1%   1%   1%   0%   0%
-       n  67%  21%   2%   2%   1%   5%   3%   0%   0%
-       a   1%   4%   0%   4%   1%  28%   7%   6%  48%   1%
+       c   0% 100%
+       h   6%  77%  17%
+       r   2%  11%  84%   4%
+       i 100%   0%   0%   0%   0%
+       s   0%  17%  11%  69%   0%   3%
+       t   0%  22%  31%  21%  25%   1%   0%
+       i  81%   1%  11%   7%   0%   0%   0%   0%
+       n  16%  20%   6%  35%   4%  18%   1%   0%   0%
+       a   0%  12%  25%   2%   1%   1%  11%  27%  22%   0%
 ```
 
-Take the row for `t`, when it has read "christ". Head 1 looks almost entirely at the `t` itself. Head 2 looks at the `r`, three letters back. The RNN would need to have kept the `r` in its memory through `i`, `s` and `t`. Here it's simply looked up.
+Take the row for `s`, when it has read "chris". Head 1 looks mostly at the `i` just before it. Head 2 looks mostly at the `r`, two letters back. The RNN would need to have kept the `r` in its memory through `i` and `s`. Here it's simply looked up.
 
 The two **heads** are two separate sets of queries, keys and values, working side by side, so a position can look for two things at once.
 
@@ -119,7 +119,7 @@ flowchart TB
 
 Four things here are new:
 
-- **Positions.** Attention only compares queries with keys, so by itself it can't tell "an" from "na". So each position has a row of trainable numbers, like each letter does, and the two are added. Without them, the loss on the kept-aside names below goes up from 1.981 to 2.009.
+- **Positions.** Attention only compares queries with keys, so by itself it can't tell "an" from "na". So each position has a row of trainable numbers, like each letter does, and the two are added. Without them, the loss on the kept-aside names below goes up from 1.986 to 2.009.
 - **Thinking.** Attention only gathers information. Then each position goes through two ordinary linear layers by itself, as in [mnist](../mnist/README.md), to do something with it.
 - **Adding, not replacing.** Each step's result is *added* to what was there. If a step has nothing to contribute, it can add almost nothing. Going backwards, the gradient passes through a `+` untouched, so it reaches the first layer without fading. This is called a **residual connection**.
 - **Normalising.** With so much adding, the numbers could grow from layer to layer. `tensor_layernorm` brings each row back to a mean of 0 and a variance of 1. Then a trainable scale and shift let the network choose another size if that's better.
@@ -138,14 +138,14 @@ The learning rate starts at 0.006 and goes down in a straight line, to reach zer
 
 ## Is it better?
 
-Not on names. Its test loss of 1.949 is lower than the GRU's 1.964, but much of that comes from the falling learning rate, which helps the others as well. These are averages over three runs, all with a falling learning rate. The loss is on 800 of the training names, kept aside for this:
+Not on names. Its test loss of 1.943 is lower than the GRU's 1.964, but much of that comes from the falling learning rate, which helps the others as well. These are averages over three runs, all with a falling learning rate. The loss is on 800 of the training names, kept aside for this:
 
 | Network | Parameters | Loss |
 | --- | --- | --- |
 | RNN, memory of 128 | 22,475 | 1.979 |
 | GRU, memory of 72 | 21,627 | 1.972 |
-| **Attention, 28 wide** (used here) | 21,363 | 1.981 |
-| Attention, 64 wide | 104,091 | 1.970 |
+| **Attention, 28 wide** (used here) | 21,363 | 1.986 |
+| Attention, 64 wide | 104,091 | 1.972 |
 
 That's a draw. A name has about six letters, and the next one depends mostly on the last few. A memory of 72 numbers is plenty for that, so being able to look back at everything doesn't gain much.
 
@@ -158,17 +158,17 @@ This is the measurement from `names_rnn` and `names_gru`, for what reaches each 
 ```
                   untrained   trained
   0 steps back       100.0%    100.0%
-  1 step back         38.7%     75.5%
-  2 steps back        30.4%     55.7%
-  3 steps back        45.7%     56.1%
-  4 steps back        48.2%     27.0%
-  5 steps back        36.1%     22.2%
-  6 steps back        53.8%     20.1%
-  7 steps back        49.6%     26.0%
-  8 steps back        66.7%     35.3%
+  1 step back         38.7%     79.1%
+  2 steps back        30.4%     57.6%
+  3 steps back        45.7%     56.9%
+  4 steps back        48.2%     30.0%
+  5 steps back        36.1%     27.3%
+  6 steps back        53.8%     29.2%
+  7 steps back        49.6%     24.4%
+  8 steps back        66.7%     44.8%
 ```
 
-In the RNN, less got through with every step back: 2.7% was left after eight steps before training, and 15.4% after. Here it doesn't fade with distance, because the last position is connected straight to every other one. Eight steps back is as close as one. After training the numbers still go down at first, then up again, but now that shows what the network finds *useful*, not what it can reach.
+In the RNN, less got through with every step back: 2.7% was left after eight steps before training, and 15.4% after. Here it doesn't fade with distance, because the last position is connected straight to every other one. Eight steps back is as close as one. After training the numbers still go down at first, and up again at the end, but now that shows what the network finds *useful*, not what it can reach.
 
 ## From here to GPT
 

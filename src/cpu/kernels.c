@@ -172,7 +172,7 @@ void cpu_matmul(uint32_t n, uint32_t k, uint32_t m,
 ///////////////////////////////////////////////////////////////////////////////
 // LOOKUP
 
-void cpu_transpose(uint32_t outer, uint32_t a, uint32_t middle, uint32_t b, uint32_t inner, const float *x, float *out, bool acc)
+void cpu_transpose(uint32_t outer, uint32_t a, uint32_t middle, uint32_t b, uint32_t inner, const void *x, void *out, bool acc)
 {
     size_t size = (size_t)a * middle * b * inner;
     for (uint32_t o = 0; o < outer; o++)
@@ -183,11 +183,19 @@ void cpu_transpose(uint32_t outer, uint32_t a, uint32_t middle, uint32_t b, uint
             {
                 for (uint32_t j = 0; j < b; j++)
                 {
-                    const float *from = x + o * size + (((size_t)i * middle + m) * b + j) * inner;
-                    float *to = out + o * size + (((size_t)j * middle + m) * a + i) * inner;
+                    size_t from = o * size + (((size_t)i * middle + m) * b + j) * inner;
+                    size_t to = o * size + (((size_t)j * middle + m) * a + i) * inner;
                     for (uint32_t k = 0; k < inner; k++)
                     {
-                        to[k] = acc ? to[k] + from[k] : from[k];
+                        if (acc)
+                        {
+                            ((float *)out)[to + k] += ((const float *)x)[from + k];
+                        }
+                        else
+                        {
+                            // Both types are 4 bytes
+                            memcpy((char *)out + (to + k) * 4, (const char *)x + (from + k) * 4, 4);
+                        }
                     }
                 }
             }
@@ -465,15 +473,21 @@ void cpu_softmax_backward_acc(uint32_t rows, uint32_t cols, const float *y, cons
 }
 
 // The mean of a row, and the square root of its variance. The variance has a
-// little added, in case every value in the row is the same.
-static float cpu_row_mean(uint32_t cols, const float *row, float *stddev)
+// little added, in case every value in the row is the same. Added up as doubles:
+// in a long row of large values, floats would lose the differences between them.
+static double cpu_row_mean(uint32_t cols, const float *row, double *stddev)
 {
-    float mean = cpu_sum(cols, row) / cols, variance = 0;
+    double mean = 0, variance = 0;
+    for (uint32_t j = 0; j < cols; j++)
+    {
+        mean += row[j];
+    }
+    mean /= cols;
     for (uint32_t j = 0; j < cols; j++)
     {
         variance += (row[j] - mean) * (row[j] - mean);
     }
-    *stddev = sqrtf(variance / cols + 1e-5f);
+    *stddev = sqrt(variance / cols + 1e-5);
     return mean;
 }
 
@@ -482,10 +496,10 @@ void cpu_layernorm(uint32_t rows, uint32_t cols, const float *x, float *out)
     for (uint32_t i = 0; i < rows; i++)
     {
         const float *row = x + (size_t)i * cols;
-        float stddev, mean = cpu_row_mean(cols, row, &stddev);
+        double stddev, mean = cpu_row_mean(cols, row, &stddev);
         for (uint32_t j = 0; j < cols; j++)
         {
-            out[(size_t)i * cols + j] = (row[j] - mean) / stddev;
+            out[(size_t)i * cols + j] = (float)((row[j] - mean) / stddev);
         }
     }
 }
@@ -495,15 +509,17 @@ void cpu_layernorm_backward_acc(uint32_t rows, uint32_t cols, const float *x, co
     for (uint32_t i = 0; i < rows; i++)
     {
         const float *yr = y + (size_t)i * cols, *gr = g + (size_t)i * cols;
-        float stddev, gmean = cpu_sum(cols, gr) / cols, dot = 0;
+        double stddev, gmean = 0, dot = 0;
         cpu_row_mean(cols, x + (size_t)i * cols, &stddev);
         for (uint32_t j = 0; j < cols; j++)
         {
-            dot += gr[j] * yr[j];
+            gmean += gr[j];
+            dot += (double)gr[j] * yr[j];
         }
+        gmean /= cols;
         for (uint32_t j = 0; j < cols; j++)
         {
-            out[(size_t)i * cols + j] += (gr[j] - gmean - yr[j] * dot / cols) / stddev;
+            out[(size_t)i * cols + j] += (float)((gr[j] - gmean - yr[j] * dot / cols) / stddev);
         }
     }
 }

@@ -192,7 +192,7 @@ tensor_t *tensor_matmul(tensor_pool_t *pool, tensor_t *a, tensor_t *b)
 
 // Transpose x into out, where t is the result of tensor_transpose. Backwards,
 // it's the same swap from t's shape to a's.
-static void tensor_transpose_run(tensor_t *t, const uint32_t *dims, const float *x, float *out, bool acc)
+static void tensor_transpose_run(tensor_t *t, const uint32_t *dims, const void *x, void *out, bool acc)
 {
     uint32_t i = t->swap[0], j = t->swap[1], outer = 1, middle = 1, inner = 1;
     for (uint32_t d = 0; d < t->ndims; d++)
@@ -228,12 +228,22 @@ tensor_t *tensor_transpose(tensor_pool_t *pool, tensor_t *a, uint8_t i, uint8_t 
     memcpy(dims, a->dims, sizeof(dims));
     dims[i] = a->dims[j];
     dims[j] = a->dims[i];
-    tensor_t *t = tensor_result(pool, OP_TRANSPOSE, a, NULL, a->ndims, dims);
+    // Values are only moved, so int32 is fine too. It never has a gradient.
+    bool ints = a->dtype == TENSOR_INT32;
+    tensor_t *t = ints ? tensor_alloc(pool, TENSOR_INT32, a->ndims, dims)
+                       : tensor_result(pool, OP_TRANSPOSE, a, NULL, a->ndims, dims);
     if (t != NULL)
     {
         t->swap[0] = i < j ? i : j;
         t->swap[1] = i < j ? j : i;
-        tensor_transpose_run(t, a->dims, a->data, t->data, false);
+        if (ints)
+        {
+            tensor_transpose_run(t, a->dims, a->idata, t->idata, false);
+        }
+        else
+        {
+            tensor_transpose_run(t, a->dims, a->data, t->data, false);
+        }
     }
     return t;
 }

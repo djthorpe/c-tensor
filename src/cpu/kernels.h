@@ -40,8 +40,10 @@ void cpu_matmul(uint32_t n, uint32_t k, uint32_t m,
 
 // Swap two dimensions, a and b. The others are merged, so the input is
 // [outer, a, middle, b, inner] and out is [outer, b, middle, a, inner]. With acc
-// set, the result is added to out. Swapping twice gives back the original.
-void cpu_transpose(uint32_t outer, uint32_t a, uint32_t middle, uint32_t b, uint32_t inner, const float *x, float *out, bool acc);
+// set, the result is added to out, and both have to be float32. Otherwise the
+// values are only moved, so they can be float32 or int32. Swapping twice gives
+// back the original.
+void cpu_transpose(uint32_t outer, uint32_t a, uint32_t middle, uint32_t b, uint32_t inner, const void *x, void *out, bool acc);
 
 // Copy row index[i] of a to row i of out, and the reverse: add row i of g to
 // row index[i] of out

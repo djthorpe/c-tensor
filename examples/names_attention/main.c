@@ -178,6 +178,11 @@ static tensor_t *normalise(tensor_pool_t *pool, tensor_t *x, tensor_t *scale, te
 // after every position: [length, n, NAMES_CHARS]
 static tensor_t *model_logits(tensor_pool_t *pool, const model_t *model, tensor_t *chars, inside_t *inside)
 {
+    if (chars == NULL)
+    {
+        return NULL;
+    }
+
     // Each character's row, plus a row for where it is. From here on the names
     // come first: [n, length, WIDTH]
     tensor_t *x = tensor_transpose(pool, tensor_gather(pool, model->characters, chars), 0, 1);
@@ -186,7 +191,12 @@ static tensor_t *model_logits(tensor_pool_t *pool, const model_t *model, tensor_
     {
         // Add to x, rather than replace it
         const block_t *block = &model->blocks[i];
-        x = tensor_add(pool, x, attention(pool, block, normalise(pool, x, block->scale1, block->shift1), &inside->weights[i]));
+        tensor_t *normal = normalise(pool, x, block->scale1, block->shift1);
+        if (normal == NULL)
+        {
+            return NULL;
+        }
+        x = tensor_add(pool, x, attention(pool, block, normal, &inside->weights[i]));
         x = tensor_add(pool, x, think(pool, block, normalise(pool, x, block->scale2, block->shift2)));
     }
     x = normalise(pool, x, model->scale, model->shift);

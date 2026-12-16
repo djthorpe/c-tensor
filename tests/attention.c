@@ -3,6 +3,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 #include <tensor/tensor.h>
 
 static int failures = 0;
@@ -64,9 +65,26 @@ int main(void)
     check("transpose: no such dimension", tensor_transpose(pool, m, 0, 2) == NULL);
     check("transpose: the same dimension", tensor_transpose(pool, m, 1, 1) == NULL);
 
+    // Labels can be transposed too. The last is too large for a float to hold.
+    tensor_t *labels = tensor_create_int32(pool, (uint32_t[]){2, 3, 0}, (int32_t[]){1, 2, 3, TENSOR_IGNORE, 5, 16777217});
+    tensor_t *flipped = tensor_transpose(pool, labels, 0, 1);
+    int32_t want[] = {1, TENSOR_IGNORE, 2, 5, 3, 16777217};
+    check("transpose: int32", flipped != NULL && tensor_dim(flipped, 0) == 3 && tensor_dim(flipped, 1) == 2 &&
+                                  memcmp(tensor_data_int32(flipped), want, sizeof(want)) == 0);
+
     // Mean 2 and variance 1, then a row with no variance at all
     tensor_t *x = tensor_mat(pool, 2, 4, (float[]){1, 3, 1, 3, 5, 5, 5, 5});
     check("layernorm", equals(tensor_layernorm(pool, x), (uint32_t[]){2, 4, 0}, (float[]){-1, 1, -1, 1, 0, 0, 0, 0}));
+
+    // A long row of large values, which are still only 1 from their mean
+    tensor_t *wide = tensor_mat(pool, 1, 4096, NULL);
+    float ones[4096];
+    for (int i = 0; i < 4096; i++)
+    {
+        ones[i] = i % 2 ? 1 : -1;
+        tensor_data(wide)[i] = 1000000 + ones[i];
+    }
+    check("layernorm: far from zero", equals(tensor_layernorm(pool, wide), (uint32_t[]){1, 4096, 0}, ones));
 
     tensor_pool_destroy(pool);
     return failures ? 1 : 0;

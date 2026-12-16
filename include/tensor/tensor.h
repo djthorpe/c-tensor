@@ -134,7 +134,7 @@ tensor_t *tensor_matmul(tensor_pool_t *pool, tensor_t *a, tensor_t *b);
 
 // Swap two dimensions, counting from zero: swapping 0 and 1 of a [2,3] matrix
 // gives [3,2], with its rows as columns. The values are copied into their new
-// order, so unlike tensor_reshape this isn't a view.
+// order, so unlike tensor_reshape this isn't a view. Works on int32 too.
 tensor_t *tensor_transpose(tensor_pool_t *pool, tensor_t *t, uint8_t i, uint8_t j);
 
 // Look up rows of a matrix: for each int32 index in b, copy that row of a
