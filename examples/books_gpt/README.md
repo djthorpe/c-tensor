@@ -6,7 +6,7 @@ This example puts the last few together. It trains a [GPT](../names_gpt/README.m
 make CTENSOR_METAL=ON books_gpt
 ```
 
-The first time, it trains the network, which takes about 35 minutes on an M4 Max, or several hours without the GPU. After that it uses the saved one. To choose how the text starts:
+The first time, it trains the network, which takes about 10 minutes on an M4 Max, or about 5 hours without the GPU. After that it uses the saved one. To choose how the text starts:
 
 ```bash
 make CTENSOR_METAL=ON books_gpt PROMPT="Once upon a time"
@@ -33,20 +33,18 @@ Network:
 Training:
 
 ```
-step  1600   7.3 minutes  train loss 4.787  test loss 4.679  perplexity 108
-step  3200  14.1 minutes  train loss 4.266  test loss 4.335  perplexity 76
-step  4800  21.7 minutes  train loss 4.030  test loss 4.168  perplexity 65
-step  6400  28.6 minutes  train loss 3.886  test loss 4.077  perplexity 59
-step  8000  35.3 minutes  train loss 3.839  test loss 4.051  perplexity 57
+step  1600   1.9 minutes  train loss 4.790  test loss 4.680  perplexity 108
+step  3200   3.8 minutes  train loss 4.267  test loss 4.339  perplexity 77
+step  4800   5.7 minutes  train loss 4.030  test loss 4.166  perplexity 64
+step  6400   7.5 minutes  train loss 3.885  test loss 4.074  perplexity 59
+step  8000   9.4 minutes  train loss 3.839  test loss 4.049  perplexity 57
 ```
 
 Inference after training, carrying on from "It was a dark night, and":
 
-> It was a dark night, and a rand root; which I was carried, and all that I have trained in a night-back-bidy neighbour as the first bustle of my chamber, and and my feet were in church, and I had owed my pile limb, and I saw my butcher face, as I saw that, as he spoke, and said, 'With a place, and you'll look out, dear Steerforth, I'll only say, ma'am,' said I, "nons!"
+> It was a dark night, and a young man when I had run on, again, and looked up in the drawing-room, and came to look at the back. She took my way, and sat down again at the room, and walked up, saying, shown on the table, with a ragged and a little of his table, as if to find a cold combination of its costs, under the bottom of the staircase, and kept round the door, and looking at me again more.
 >
-> 'What it's the matter?' said I.
->
-> 'I cannot speak to you. I am a good fellow, sir, and I'll take you to mention your turn.
+> And, as I could tell she was to see me, and I was rather interested.
 
 Your numbers may be slightly different, as compilers and GPUs round in different ways.
 
@@ -71,7 +69,7 @@ The network doesn't give one answer. It gives every token a chance of coming nex
 
 The **loss** measures that, as it did for names. For one guess it's `-log(chance)`, where `chance` is what the network gave to the right token. The loss for a whole text is the average over all its guesses.
 
-But it's hard to picture what a loss of 4.051 means. **Perplexity** is the same thing, turned into a number which is easier to understand:
+But it's hard to picture what a loss of 4.049 means. **Perplexity** is the same thing, turned into a number which is easier to understand:
 
 ```
 perplexity = e ^ loss
@@ -96,7 +94,7 @@ For these books:
 | --- | --- | --- |
 | Any token, at random | 8.318 | 4,096 |
 | Only knowing how common each token is | 6.585 | 724 |
-| This network | 4.051 | 57 |
+| This network | 4.049 | 57 |
 
 Only compare perplexities which use the same tokens and the same text. A network which reads letters has far fewer to choose from, so its perplexity is much lower, but that doesn't make it better.
 
@@ -169,26 +167,40 @@ Nobody told the network that there are plays and novels, or who wrote what. But 
 
 ```
 HAMLET.
-What are they?
+What can ever have so much night?
 
-TIMON.
-Poor Dromio, at the same end.
+BOYET.
+What, say you?
 
-[He flowing a letter.]
+CYMBELINE.
+Not a cowardly man, that I am not gone.
 
-CAESAR.
-[Aside.] And now the gods are Romeo's tongue.
+THERSITES.
+Prithee, do I be patient.
 
-[Exit.]
+APEMANTUS.
+Well, good sir,
+You have a dream before that you will do no longer,
+And for this day let him be a fellow to it.
 
-SCENE II. The Forest of Caesar's palace.
+SEBASTIAN.
+O, what say you? Come, I pray thee, be ready.
+I trust thee, come; come live.
+
+[Exeunt.]
+
+SCENE II. The Palace.
+
+Enter the Gentlemen and Juliet.
 ```
 
-It has the speakers, the stage directions and even the next scene, though the names are from five different plays. This prompt could come from a novel by Jane Austen:
+It has the speakers, the stage directions and even the next scene, though the names are from seven different plays. This prompt could come from a novel by Jane Austen:
 
-> "My dear Emma," said Mrs. Elton. "I am not afraid you know them, when you are going to be a very great opinion!'
+> "My dear Emma," said Mrs. Weston. "You are a new relation."
 >
-> "Miss Fairfax is very sorry to be very happy, indeed," said Mrs. Weston, "that I am afraid you must be acquainted with me. Oh, why do you think it so long as you please. We shall be a little ashamed of it.
+> "You are sure that I have not now saying possible."
+>
+> Mr. Knightley had been very good. "I cannot persuade you, my dear, Miss Fairfax, sir."
 
 This is how prompts work in much larger models too. They've read many kinds of text, and the prompt tells them which kind to carry on with.
 
@@ -197,6 +209,6 @@ This is how prompts work in much larger models too. They've read many kinds of t
 - **It doesn't make sense.** The grammar is often nearly right, but there's no story. It has learned which words go together, and very little about what they mean.
 - **It makes up words.** Rarer words are in several tokens, and it can put pieces together which don't belong.
 - **It hasn't read much.** 3.5 million tokens is a lot of books for a person, but GPT-2 learned from thousands of times more, with a network over 20 times larger.
-- **It trains slowly.** Only the matrix multiplications run on the GPU. That makes them so fast that they're only about a fifth of the time, and the CPU does the rest.
+- **The GPU spends a lot of the training waiting.** It does the slowest operations, one at a time, and the CPU does the rest in between: see [metal](../metal/README.md#the-rest-of-the-work).
 
 The program which trains it exits with a failure, without saving anything, unless the test loss is at least 1 better than guessing from how common each token is.

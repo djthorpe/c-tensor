@@ -182,6 +182,13 @@ static bool tensor_gpu_worth(uint32_t batch, uint32_t n, uint32_t k, uint32_t m)
     return needed >= TENSOR_GPU_MIN && waste <= TENSOR_GPU_WASTE * groups && waste <= TENSOR_GPU_WASTE_MAX;
 }
 
+// The same for operations which work along rows, where what matters is how many
+// values there are. The CPU takes much longer over exp, which softmax and
+// cross-entropy use, than over adding and multiplying, so those are worth
+// sending sooner.
+#define TENSOR_GPU_MIN_EXP (64 * 1024)
+#define TENSOR_GPU_MIN_ROWS (256 * 1024)
+
 // Multiply a batch of matrices, as cpu_matmul, on the GPU or the CPU
 static void tensor_matmul_run(uint32_t batch, uint32_t n, uint32_t k, uint32_t m,
                               const float *a, bool ta, const float *b, bool tb, float *out, bool acc)
@@ -491,7 +498,11 @@ tensor_t *tensor_softmax(tensor_pool_t *pool, tensor_t *logits)
     if (t != NULL)
     {
         uint32_t cols = tensor_cols(logits);
-        cpu_softmax(logits->nelems / cols, cols, logits->data, t->data);
+        uint32_t rows = logits->nelems / cols;
+        if (t->nelems < TENSOR_GPU_MIN_EXP || !metal_softmax(rows, cols, logits->data, t->data))
+        {
+            cpu_softmax(rows, cols, logits->data, t->data);
+        }
     }
     return t;
 }
@@ -506,7 +517,11 @@ tensor_t *tensor_layernorm(tensor_pool_t *pool, tensor_t *a)
     if (t != NULL)
     {
         uint32_t cols = tensor_cols(a);
-        cpu_layernorm(a->nelems / cols, cols, a->data, t->data);
+        uint32_t rows = a->nelems / cols;
+        if (a->nelems < TENSOR_GPU_MIN_ROWS || !metal_layernorm(rows, cols, a->data, t->data))
+        {
+            cpu_layernorm(rows, cols, a->data, t->data);
+        }
     }
     return t;
 }
@@ -534,7 +549,10 @@ tensor_t *tensor_cross_entropy(tensor_pool_t *pool, tensor_t *logits, tensor_t *
     tensor_t *t = tensor_result(pool, OP_CROSS_ENTROPY, logits, labels, 0, NULL);
     if (t != NULL)
     {
-        t->data[0] = cpu_cross_entropy(rows, cols, logits->data, labels->idata);
+        if (logits->nelems < TENSOR_GPU_MIN_EXP || !metal_cross_entropy(rows, cols, logits->data, labels->idata, t->data))
+        {
+            t->data[0] = cpu_cross_entropy(rows, cols, logits->data, labels->idata);
+        }
     }
     return t;
 }
@@ -717,7 +735,10 @@ void tensor_op_backward(tensor_t *t)
         // derivative is a matrix: dp[i]/dz[j] = p[i] * (1 if i == j else 0 - p[j]).
         // Multiplying g through it gives p * (g - sum(g * p)), row by row.
         uint32_t cols = tensor_cols(t);
-        cpu_softmax_backward_acc(n / cols, cols, t->data, g, a->grad);
+        if (n < TENSOR_GPU_MIN_ROWS || !metal_softmax_backward_acc(n / cols, cols, t->data, g, a->grad))
+        {
+            cpu_softmax_backward_acc(n / cols, cols, t->data, g, a->grad);
+        }
         break;
     }
 
@@ -728,7 +749,11 @@ void tensor_op_backward(tensor_t *t)
         //   d(loss)/d(logits) = (softmax(logits) - onehot(label)) / rows
         // where rows leaves out those which were ignored. The labels are int32
         // data, with no gradient.
-        cpu_cross_entropy_backward_acc(a->dims[0], a->dims[1], a->data, b->idata, g[0], a->grad);
+        uint32_t rows = a->dims[0], cols = a->dims[1];
+        if (a->nelems < TENSOR_GPU_MIN_EXP || !metal_cross_entropy_backward_acc(rows, cols, a->data, b->idata, g[0], a->grad))
+        {
+            cpu_cross_entropy_backward_acc(rows, cols, a->data, b->idata, g[0], a->grad);
+        }
         break;
     }
 
@@ -738,7 +763,10 @@ void tensor_op_backward(tensor_t *t)
         // the row, which is where the two subtractions come from:
         //   d(loss)/dx[i] = (g[i] - mean(g) - y[i] * mean(g * y)) / s
         uint32_t cols = tensor_cols(t);
-        cpu_layernorm_backward_acc(n / cols, cols, a->data, t->data, g, a->grad);
+        if (n < TENSOR_GPU_MIN_ROWS || !metal_layernorm_backward_acc(n / cols, cols, a->data, t->data, g, a->grad))
+        {
+            cpu_layernorm_backward_acc(n / cols, cols, a->data, t->data, g, a->grad);
+        }
         break;
     }
 

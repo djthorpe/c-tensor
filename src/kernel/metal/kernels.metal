@@ -94,3 +94,181 @@ kernel void matmul(
         }
     }
 }
+
+///////////////////////////////////////////////////////////////////////////////
+// SOFTMAX AND CROSS-ENTROPY
+//
+// Each row is worked out by one team of 32 threads, with many teams running at
+// once. The threads share out the columns: the first takes columns 0, 32, 64 and
+// so on. simd_max and simd_sum then combine the answers from the whole team.
+
+// Must match metal.m
+struct rows_args
+{
+    uint cols;
+    float scale;
+};
+
+constant uint TEAM = 32;
+constant int IGNORE = -1; // TENSOR_IGNORE
+
+// The largest value in a row, and the sum of exp(value - largest). Subtracting
+// the largest first keeps exp from overflowing.
+static float2 row_max_expsum(device const float *row, uint cols, uint me)
+{
+    float largest = -INFINITY, sum = 0;
+    for (uint j = me; j < cols; j += TEAM)
+    {
+        largest = max(largest, row[j]);
+    }
+    largest = simd_max(largest);
+    for (uint j = me; j < cols; j += TEAM)
+    {
+        sum += exp(row[j] - largest);
+    }
+    return float2(largest, simd_sum(sum));
+}
+
+kernel void softmax(
+    device const float *a [[buffer(0)]],
+    device float *out [[buffer(1)]],
+    constant rows_args &args [[buffer(2)]],
+    uint i [[threadgroup_position_in_grid]],
+    uint me [[thread_index_in_threadgroup]])
+{
+    const ulong at = (ulong)i * args.cols;
+    const float2 row = row_max_expsum(a + at, args.cols, me);
+    for (uint j = me; j < args.cols; j += TEAM)
+    {
+        out[at + j] = exp(a[at + j] - row.x) / row.y;
+    }
+}
+
+kernel void softmax_backward(
+    device const float *y [[buffer(0)]],
+    device const float *g [[buffer(1)]],
+    device float *out [[buffer(2)]],
+    constant rows_args &args [[buffer(3)]],
+    uint i [[threadgroup_position_in_grid]],
+    uint me [[thread_index_in_threadgroup]])
+{
+    const ulong at = (ulong)i * args.cols;
+    float dot = 0;
+    for (uint j = me; j < args.cols; j += TEAM)
+    {
+        dot += g[at + j] * y[at + j];
+    }
+    dot = simd_sum(dot);
+    for (uint j = me; j < args.cols; j += TEAM)
+    {
+        out[at + j] += y[at + j] * (g[at + j] - dot);
+    }
+}
+
+// The loss for each row, which the CPU adds up
+kernel void cross_entropy(
+    device const float *logits [[buffer(0)]],
+    device const int *labels [[buffer(1)]],
+    device float *losses [[buffer(2)]],
+    constant rows_args &args [[buffer(3)]],
+    uint i [[threadgroup_position_in_grid]],
+    uint me [[thread_index_in_threadgroup]])
+{
+    device const float *values = logits + (ulong)i * args.cols;
+    const float2 row = row_max_expsum(values, args.cols, me);
+    if (me == 0)
+    {
+        losses[i] = labels[i] == IGNORE ? 0 : log(row.y) - (values[labels[i]] - row.x);
+    }
+}
+
+kernel void cross_entropy_backward(
+    device const float *logits [[buffer(0)]],
+    device const int *labels [[buffer(1)]],
+    device float *out [[buffer(2)]],
+    constant rows_args &args [[buffer(3)]],
+    uint i [[threadgroup_position_in_grid]],
+    uint me [[thread_index_in_threadgroup]])
+{
+    if (labels[i] == IGNORE)
+    {
+        return;
+    }
+    const ulong at = (ulong)i * args.cols;
+    const float2 row = row_max_expsum(logits + at, args.cols, me);
+    for (uint j = me; j < args.cols; j += TEAM)
+    {
+        const float p = exp(logits[at + j] - row.x) / row.y;
+        out[at + j] += args.scale * (p - (j == (uint)labels[i] ? 1 : 0));
+    }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// LAYER NORMALISATION
+//
+// Each row is worked out by one team, as for softmax
+
+// The mean of a row, and one over the square root of its variance. The GPU has
+// no doubles, so to lose less in rounding, the mean is found again from how far
+// the values are from the first answer, which are smaller numbers. The two parts
+// of the mean are returned separately: adding them up would round it again.
+static float3 row_mean_scale(device const float *row, uint cols, uint me)
+{
+    float sum = 0, rest = 0, variance = 0;
+    for (uint j = me; j < cols; j += TEAM)
+    {
+        sum += row[j];
+    }
+    const float first = simd_sum(sum) / cols;
+    for (uint j = me; j < cols; j += TEAM)
+    {
+        rest += row[j] - first;
+    }
+    rest = simd_sum(rest) / cols;
+    for (uint j = me; j < cols; j += TEAM)
+    {
+        const float d = (row[j] - first) - rest;
+        variance += d * d;
+    }
+    return float3(first, rest, 1 / sqrt(simd_sum(variance) / cols + 1e-5f));
+}
+
+kernel void layernorm(
+    device const float *x [[buffer(0)]],
+    device float *out [[buffer(1)]],
+    constant rows_args &args [[buffer(2)]],
+    uint i [[threadgroup_position_in_grid]],
+    uint me [[thread_index_in_threadgroup]])
+{
+    const ulong at = (ulong)i * args.cols;
+    const float3 row = row_mean_scale(x + at, args.cols, me);
+    for (uint j = me; j < args.cols; j += TEAM)
+    {
+        out[at + j] = (x[at + j] - row.x - row.y) * row.z;
+    }
+}
+
+kernel void layernorm_backward(
+    device const float *x [[buffer(0)]],
+    device const float *y [[buffer(1)]],
+    device const float *g [[buffer(2)]],
+    device float *out [[buffer(3)]],
+    constant rows_args &args [[buffer(4)]],
+    uint i [[threadgroup_position_in_grid]],
+    uint me [[thread_index_in_threadgroup]])
+{
+    const ulong at = (ulong)i * args.cols;
+    const float3 row = row_mean_scale(x + at, args.cols, me);
+    float mean = 0, dot = 0;
+    for (uint j = me; j < args.cols; j += TEAM)
+    {
+        mean += g[at + j];
+        dot += g[at + j] * y[at + j];
+    }
+    mean = simd_sum(mean) / args.cols;
+    dot = simd_sum(dot) / args.cols;
+    for (uint j = me; j < args.cols; j += TEAM)
+    {
+        out[at + j] += (g[at + j] - mean - y[at + j] * dot) * row.z;
+    }
+}

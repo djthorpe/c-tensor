@@ -7,12 +7,14 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <tensor/tensor.h>
 #include "kernel/metal/kernels.h"
 #include "kernels_metal.h" // kernels.metal as an array of bytes, made by CMake
 
 // Must match kernels.metal
 #define TILE 32
 #define THREADS 512
+#define TEAM 32
 
 typedef struct
 {
@@ -21,10 +23,51 @@ typedef struct
     uint32_t acc;
 } matmul_args_t;
 
-static atomic_bool enabled = true;
+typedef struct
+{
+    uint32_t cols;
+    float scale;
+} rows_args_t;
+
+typedef enum
+{
+    KERNEL_MATMUL,
+    KERNEL_SOFTMAX,
+    KERNEL_SOFTMAX_BACKWARD,
+    KERNEL_CROSS_ENTROPY,
+    KERNEL_CROSS_ENTROPY_BACKWARD,
+    KERNEL_LAYERNORM,
+    KERNEL_LAYERNORM_BACKWARD,
+    KERNELS,
+} metal_kernel_t;
+
+// What each is called in kernels.metal, and the switch which turns it on
+static const struct
+{
+    const char *name;
+    uint32_t operation;
+} about[KERNELS] = {
+    [KERNEL_MATMUL] = {"matmul", TENSOR_GPU_MATMUL},
+    [KERNEL_SOFTMAX] = {"softmax", TENSOR_GPU_SOFTMAX},
+    [KERNEL_SOFTMAX_BACKWARD] = {"softmax_backward", TENSOR_GPU_SOFTMAX},
+    [KERNEL_CROSS_ENTROPY] = {"cross_entropy", TENSOR_GPU_CROSS_ENTROPY},
+    [KERNEL_CROSS_ENTROPY_BACKWARD] = {"cross_entropy_backward", TENSOR_GPU_CROSS_ENTROPY},
+    [KERNEL_LAYERNORM] = {"layernorm", TENSOR_GPU_LAYERNORM},
+    [KERNEL_LAYERNORM_BACKWARD] = {"layernorm_backward", TENSOR_GPU_LAYERNORM},
+};
+
+// Some memory for a kernel to use
+typedef struct
+{
+    const void *mem;
+    size_t size;
+} metal_memory_t;
+
+static atomic_uint enabled = TENSOR_GPU_ALL; // The operations to use the GPU for
 static id<MTLDevice> device;
 static id<MTLCommandQueue> queue;
-static id<MTLComputePipelineState> matmul;
+static id<MTLComputePipelineState> kernels[KERNELS];
+static bool ready; // Set once they're compiled, if this GPU can run them
 
 // All the memory from metal_alloc. There's one for each pool, so only a few.
 // Every pool shares the list, and pools can be used by different threads, so
@@ -64,20 +107,22 @@ static bool metal_kernels(void)
         NSError *error = nil;
         NSString *source = [[NSString alloc] initWithBytes:kernels_metal length:sizeof(kernels_metal) encoding:NSUTF8StringEncoding];
         id<MTLLibrary> library = [device newLibraryWithSource:source options:nil error:&error];
-        id<MTLFunction> function = [library newFunctionWithName:@"matmul"];
-        matmul = function ? [device newComputePipelineStateWithFunction:function error:&error] : nil;
-        if (matmul == nil)
+        ready = true;
+        for (int i = 0; i < KERNELS; i++)
         {
-            // A mistake in kernels.metal, not a problem with the computer
-            fprintf(stderr, "metal: can't compile the kernels: %s\n", error.localizedDescription.UTF8String);
-            abort();
-        }
-        else if (matmul.threadExecutionWidth != 32 || matmul.maxTotalThreadsPerThreadgroup < THREADS)
-        {
-            matmul = nil;
+            id<MTLFunction> function = [library newFunctionWithName:@(about[i].name)];
+            kernels[i] = function ? [device newComputePipelineStateWithFunction:function error:&error] : nil;
+            if (kernels[i] == nil)
+            {
+                // A mistake in kernels.metal, not a problem with the computer
+                fprintf(stderr, "metal: can't compile %s: %s\n", about[i].name, error.localizedDescription.UTF8String);
+                abort();
+            }
+            NSUInteger threads = i == KERNEL_MATMUL ? THREADS : TEAM;
+            ready = ready && kernels[i].threadExecutionWidth == TEAM && kernels[i].maxTotalThreadsPerThreadgroup >= threads;
         }
     });
-    return matmul != nil;
+    return ready;
 }
 
 // Find which buffer some memory is in, and how far from its start
@@ -100,15 +145,79 @@ static id<MTLBuffer> metal_buffer(const void *mem, size_t size, NSUInteger *offs
     return found;
 }
 
-///////////////////////////////////////////////////////////////////////////////
-// PUBLIC METHODS
+// Run a kernel and wait for it. Its buffers are the memory, in order, and then
+// the arguments. There are this many groups, of this many threads. Returns
+// false, without running it, if it's turned off or the GPU can't use the memory.
+static bool metal_run(metal_kernel_t kernel, int nmemory, const metal_memory_t *memory, const void *args, size_t size, MTLSize groups, NSUInteger threads)
+{
+    if (!(enabled & about[kernel].operation) || !metal_kernels())
+    {
+        return false;
+    }
 
-bool metal_enable(bool on)
+    // Write down what to do, send it to the GPU, and wait until it's done
+    id<MTLCommandBuffer> commands = [queue commandBuffer];
+    id<MTLComputeCommandEncoder> encoder = [commands computeCommandEncoder];
+    [encoder setComputePipelineState:kernels[kernel]];
+    for (int i = 0; i < nmemory; i++)
+    {
+        NSUInteger offset;
+        id<MTLBuffer> buffer = metal_buffer(memory[i].mem, memory[i].size, &offset);
+        if (buffer == nil)
+        {
+            [encoder endEncoding];
+            return false;
+        }
+        [encoder setBuffer:buffer offset:offset atIndex:(NSUInteger)i];
+    }
+    [encoder setBytes:args length:size atIndex:(NSUInteger)nmemory];
+    if (kernel == KERNEL_MATMUL)
+    {
+        [encoder setThreadgroupMemoryLength:TILE * TILE * sizeof(float) atIndex:0];
+        [encoder setThreadgroupMemoryLength:TILE * TILE * sizeof(float) atIndex:1];
+    }
+    [encoder dispatchThreadgroups:groups threadsPerThreadgroup:MTLSizeMake(threads, 1, 1)];
+    [encoder endEncoding];
+    [commands commit];
+    [commands waitUntilCompleted];
+    if (commands.status != MTLCommandBufferStatusCompleted)
+    {
+        // It may have written some of the result, so there's no going back
+        fprintf(stderr, "metal: %s failed on the GPU: %s\n", about[kernel].name, commands.error.localizedDescription.UTF8String);
+        abort();
+    }
+    return true;
+}
+
+// The same, for the kernels which have a team of threads for each row
+static bool metal_run_rows(metal_kernel_t kernel, uint32_t rows, rows_args_t args, int nmemory, const metal_memory_t *memory)
 {
     @autoreleasepool
     {
-        enabled = on;
-        return on && metal_kernels();
+        return metal_run(kernel, nmemory, memory, &args, sizeof(args), MTLSizeMake(rows, 1, 1), TEAM);
+    }
+}
+
+// How many labels there are, without those to ignore
+static uint32_t metal_count_labels(uint32_t rows, const int32_t *labels)
+{
+    uint32_t count = 0;
+    for (uint32_t i = 0; i < rows; i++)
+    {
+        count += labels[i] != TENSOR_IGNORE;
+    }
+    return count;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// PUBLIC METHODS
+
+bool metal_enable(uint32_t operations)
+{
+    @autoreleasepool
+    {
+        enabled = operations & TENSOR_GPU_ALL;
+        return enabled != 0 && metal_kernels();
     }
 }
 
@@ -167,41 +276,68 @@ bool metal_matmul(uint32_t batch, uint32_t n, uint32_t k, uint32_t m,
 {
     @autoreleasepool
     {
-        if (!enabled || !metal_kernels())
-        {
-            return false;
-        }
-        NSUInteger at_a, at_b, at_out;
-        id<MTLBuffer> buffer_a = metal_buffer(a, (size_t)batch * n * k * sizeof(float), &at_a);
-        id<MTLBuffer> buffer_b = metal_buffer(b, (size_t)batch * k * m * sizeof(float), &at_b);
-        id<MTLBuffer> buffer_out = metal_buffer(out, (size_t)batch * n * m * sizeof(float), &at_out);
-        if (buffer_a == nil || buffer_b == nil || buffer_out == nil)
-        {
-            return false;
-        }
-
-        // Write down what to do, send it to the GPU, and wait until it's done
+        const metal_memory_t memory[] = {
+            {a, (size_t)batch * n * k * sizeof(float)},
+            {b, (size_t)batch * k * m * sizeof(float)},
+            {out, (size_t)batch * n * m * sizeof(float)},
+        };
         matmul_args_t args = {.n = n, .k = k, .m = m, .ta = ta, .tb = tb, .acc = acc};
-        id<MTLCommandBuffer> commands = [queue commandBuffer];
-        id<MTLComputeCommandEncoder> encoder = [commands computeCommandEncoder];
-        [encoder setComputePipelineState:matmul];
-        [encoder setBuffer:buffer_a offset:at_a atIndex:0];
-        [encoder setBuffer:buffer_b offset:at_b atIndex:1];
-        [encoder setBuffer:buffer_out offset:at_out atIndex:2];
-        [encoder setBytes:&args length:sizeof(args) atIndex:3];
-        [encoder setThreadgroupMemoryLength:TILE * TILE * sizeof(float) atIndex:0];
-        [encoder setThreadgroupMemoryLength:TILE * TILE * sizeof(float) atIndex:1];
         MTLSize tiles = MTLSizeMake(((NSUInteger)m + TILE - 1) / TILE, ((NSUInteger)n + TILE - 1) / TILE, batch);
-        [encoder dispatchThreadgroups:tiles threadsPerThreadgroup:MTLSizeMake(THREADS, 1, 1)];
-        [encoder endEncoding];
-        [commands commit];
-        [commands waitUntilCompleted];
-        if (commands.status != MTLCommandBufferStatusCompleted)
-        {
-            // It may have written some of the result, so there's no going back
-            fprintf(stderr, "metal: the GPU failed: %s\n", commands.error.localizedDescription.UTF8String);
-            abort();
-        }
-        return true;
+        return metal_run(KERNEL_MATMUL, 3, memory, &args, sizeof(args), tiles, THREADS);
     }
+}
+
+bool metal_softmax(uint32_t rows, uint32_t cols, const float *a, float *out)
+{
+    size_t size = (size_t)rows * cols * sizeof(float);
+    return metal_run_rows(KERNEL_SOFTMAX, rows, (rows_args_t){cols, 0}, 2, (metal_memory_t[]){{a, size}, {out, size}});
+}
+
+bool metal_softmax_backward_acc(uint32_t rows, uint32_t cols, const float *y, const float *g, float *out)
+{
+    size_t size = (size_t)rows * cols * sizeof(float);
+    return metal_run_rows(KERNEL_SOFTMAX_BACKWARD, rows, (rows_args_t){cols, 0}, 3, (metal_memory_t[]){{y, size}, {g, size}, {out, size}});
+}
+
+bool metal_cross_entropy(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels, float *loss)
+{
+    // Somewhere for the GPU to put the loss for each row
+    float *losses = enabled & TENSOR_GPU_CROSS_ENTROPY ? metal_alloc(rows * sizeof(float)) : NULL;
+    if (losses == NULL)
+    {
+        return false;
+    }
+    const metal_memory_t memory[] = {{logits, (size_t)rows * cols * sizeof(float)}, {labels, rows * sizeof(int32_t)}, {losses, rows * sizeof(float)}};
+    bool ok = metal_run_rows(KERNEL_CROSS_ENTROPY, rows, (rows_args_t){cols, 0}, 3, memory);
+    if (ok)
+    {
+        double sum = 0;
+        for (uint32_t i = 0; i < rows; i++)
+        {
+            sum += losses[i];
+        }
+        uint32_t count = metal_count_labels(rows, labels);
+        *loss = count > 0 ? (float)(sum / count) : 0;
+    }
+    metal_free(losses);
+    return ok;
+}
+
+bool metal_cross_entropy_backward_acc(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels, float g, float *out)
+{
+    uint32_t count = metal_count_labels(rows, labels);
+    size_t size = (size_t)rows * cols * sizeof(float);
+    return count > 0 && metal_run_rows(KERNEL_CROSS_ENTROPY_BACKWARD, rows, (rows_args_t){cols, g / count}, 3, (metal_memory_t[]){{logits, size}, {labels, rows * sizeof(int32_t)}, {out, size}});
+}
+
+bool metal_layernorm(uint32_t rows, uint32_t cols, const float *x, float *out)
+{
+    size_t size = (size_t)rows * cols * sizeof(float);
+    return metal_run_rows(KERNEL_LAYERNORM, rows, (rows_args_t){cols, 0}, 2, (metal_memory_t[]){{x, size}, {out, size}});
+}
+
+bool metal_layernorm_backward_acc(uint32_t rows, uint32_t cols, const float *x, const float *y, const float *g, float *out)
+{
+    size_t size = (size_t)rows * cols * sizeof(float);
+    return metal_run_rows(KERNEL_LAYERNORM_BACKWARD, rows, (rows_args_t){cols, 0}, 4, (metal_memory_t[]){{x, size}, {y, size}, {g, size}, {out, size}});
 }

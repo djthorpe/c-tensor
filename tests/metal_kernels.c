@@ -1,4 +1,4 @@
-// Checks matrix multiplication on the GPU against the CPU
+// Checks the kernels on the GPU against the ones on the CPU
 
 #include <math.h>
 #include <pthread.h>
@@ -63,6 +63,61 @@ static void test_matmul(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
         }
         char name[64];
         snprintf(name, sizeof(name), "%u of [%u,%u] x [%u,%u]", batch, n, k, k, m);
+        check(name, ok);
+    }
+}
+
+// The operations which work on one row at a time
+static void test_rows(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
+{
+    // Around the size of a team of threads (32)
+    const uint32_t sizes[][2] = {{1, 1}, {1, 7}, {3, 31}, {5, 32}, {4, 33}, {70, 100}, {2, 4096}};
+    for (size_t s = 0; s < sizeof(sizes) / sizeof(sizes[0]); s++)
+    {
+        uint32_t rows = sizes[s][0], cols = sizes[s][1], n = rows * cols;
+        tensor_pool_zero(pool);
+
+        // Large values, which would overflow if the largest wasn't subtracted
+        float *a = tensor_data(tensor_randn(pool, rng, (uint32_t[]){n, 0}, 50));
+        float *g = tensor_data(tensor_randn(pool, rng, (uint32_t[]){n, 0}, 1));
+        float *got = tensor_data(tensor_vec(pool, n + 1, NULL)), *want = tensor_data(tensor_vec(pool, n + 1, NULL));
+        got[n] = want[n] = 7; // To check that it's left alone
+        cpu_softmax(rows, cols, a, want);
+        bool ok = metal_softmax(rows, cols, a, got) && difference(n + 1, got, want) < 1e-5f;
+
+        // Added to what's already there, so use the same y for both
+        float *y = tensor_data(tensor_vec(pool, n, want));
+        cpu_softmax_backward_acc(rows, cols, y, g, want);
+        memcpy(got, y, n * sizeof(float));
+        ok = ok && metal_softmax_backward_acc(rows, cols, y, g, got) && difference(n + 1, got, want) < 1e-5f;
+
+        // y has different values again for layer normalisation. A shift by 1000
+        // checks that adding up large values doesn't lose the small differences.
+        for (uint32_t i = 0; i < n; i++)
+        {
+            a[i] += 1000;
+        }
+        cpu_layernorm(rows, cols, a, want);
+        ok = ok && metal_layernorm(rows, cols, a, got) && difference(n + 1, got, want) < 1e-4f;
+        memcpy(y, want, n * sizeof(float));
+        memcpy(got, y, n * sizeof(float));
+        cpu_layernorm_backward_acc(rows, cols, a, y, g, want);
+        ok = ok && metal_layernorm_backward_acc(rows, cols, a, y, g, got) && difference(n + 1, got, want) < 1e-4f;
+
+        // With some labels to ignore, unless there's only one
+        int32_t *labels = tensor_data_int32(tensor_create_int32(pool, (uint32_t[]){rows, 0}, NULL));
+        for (uint32_t i = 0; i < rows; i++)
+        {
+            labels[i] = i % 3 == 1 ? TENSOR_IGNORE : (int32_t)(i * 31 % cols);
+        }
+        float loss, expected = cpu_cross_entropy(rows, cols, a, labels);
+        ok = ok && metal_cross_entropy(rows, cols, a, labels, &loss) && fabsf(loss - expected) <= 1e-5f * fabsf(expected);
+        memcpy(got, y, n * sizeof(float));
+        memcpy(want, y, n * sizeof(float));
+        cpu_cross_entropy_backward_acc(rows, cols, a, labels, 3, want);
+        ok = ok && metal_cross_entropy_backward_acc(rows, cols, a, labels, 3, got) && difference(n + 1, got, want) < 1e-5f;
+        char name[64];
+        snprintf(name, sizeof(name), "softmax, layernorm and cross-entropy [%u,%u]", rows, cols);
         check(name, ok);
     }
 }
@@ -146,6 +201,7 @@ int main(void)
     tensor_pool_t *pool = tensor_pool_create(256 << 20);
     tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(tensor_pool_create(4096), 1);
     test_matmul(pool, rng);
+    test_rows(pool, rng);
 
     float cpu[10 * 128], gpu[10 * 128];
     float a = train(pool, false, cpu, 10 * 128), b = train(pool, true, gpu, 10 * 128);
@@ -164,8 +220,12 @@ int main(void)
     check("memory which isn't from a pool", !metal_matmul(1, 2, 2, 2, x, false, x, false, y, false) && y[0] == 5);
     tensor_pool_zero(pool);
     float *z = tensor_data(tensor_mat(pool, 2, 2, x));
-    check("turned off", !tensor_use_gpu(false) && !metal_matmul(1, 2, 2, 2, z, false, z, false, z + 0, false) && z[0] == 1);
+    check("turned off", !tensor_use_gpu(false) && !metal_matmul(1, 2, 2, 2, z, false, z, false, z, false) && z[0] == 1);
     check("turned on again", tensor_use_gpu(true));
+
+    // One operation at a time
+    bool some = tensor_use_gpu_for(TENSOR_GPU_SOFTMAX) && metal_softmax(2, 2, z, z) && !metal_matmul(1, 2, 2, 2, z, false, z, false, z, false);
+    check("only softmax", some && !tensor_use_gpu_for(0) && tensor_use_gpu(true));
     tensor_pool_destroy(pool);
     return failures ? 1 : 0;
 }

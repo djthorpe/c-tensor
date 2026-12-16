@@ -63,6 +63,24 @@ void *tensor_pool_alloc(tensor_pool_t *pool, size_t size, uint32_t *id);
  */
 bool tensor_use_gpu(bool on);
 
+// The operations which can run on the GPU, forwards and backwards
+#define TENSOR_GPU_MATMUL 1u
+#define TENSOR_GPU_SOFTMAX 2u
+#define TENSOR_GPU_CROSS_ENTROPY 4u
+#define TENSOR_GPU_LAYERNORM 8u
+#define TENSOR_GPU_ALL 15u
+
+/**
+ * Choose which operations run on the GPU, to compare them or to find a mistake:
+ *
+ *     tensor_use_gpu_for(TENSOR_GPU_MATMUL | TENSOR_GPU_SOFTMAX);
+ *
+ * tensor_use_gpu(true) is the same as TENSOR_GPU_ALL, and false is the same as 0.
+ *
+ * @return            true if any are on, as tensor_use_gpu
+ */
+bool tensor_use_gpu_for(uint32_t operations);
+
 /**
  * Check whether the GPU can use the tensors in a pool. A pool which is too large
  * for the GPU still works, but everything in it runs on the CPU.
