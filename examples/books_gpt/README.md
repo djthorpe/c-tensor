@@ -200,4 +200,4 @@ This is how prompts work in much larger models too. They've read many kinds of t
 - **It writes slowly.** For each new token, it reads all the others again, though only one has been added.
 - **It trains slowly.** Only the matrix multiplications run on the GPU. They used to take most of the time, but now they take about a fifth of it, and the CPU does the rest.
 
-The program which trains it exits with a failure unless the test loss is at least 1 better than guessing from how common each token is.
+The program which trains it exits with a failure, without saving anything, unless the test loss is at least 1 better than guessing from how common each token is.
