@@ -954,6 +954,8 @@ uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, nn_memory_t *memory, int32_t
         fprintf(stderr, "nn: generating needs at least one token to start from, and at most %u in the end\n", length + 1);
         return 0;
     }
+    // What's remembered is copied while the network runs, so it can't run later
+    uint32_t lazy = tensor_pool_lazy(pool, 0);
     while (n < max)
     {
         // Only the token is needed afterwards, so free everything else
@@ -962,7 +964,8 @@ uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, nn_memory_t *memory, int32_t
         tensor_pool_rewind(pool, used);
         if (token < 0)
         {
-            return 0;
+            n = 0;
+            break;
         }
         if (token == end)
         {
@@ -970,6 +973,7 @@ uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, nn_memory_t *memory, int32_t
         }
         tokens[n++] = token;
     }
+    tensor_pool_lazy(pool, lazy);
     return n;
 }
 

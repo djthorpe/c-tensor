@@ -126,6 +126,6 @@ The results can differ in the last digit or so, because the numbers are added up
 ## What limits it
 
 - **Waiting.** The CPU sends one operation and waits for it before going on. While it waits it does nothing, and while it works the GPU does nothing. If it knew everything that was coming, it could send it all at once, and then the simple operations would be worth sending too ([#14](https://github.com/djthorpe/c-tensor/issues/14)).
-- **Memory.** One step with the largest network here uses almost 2 GB, as every result is kept for going backwards.
+- **Memory.** One step with the largest network here uses almost 2 GB, as every result is kept until the end of the step. Most of them aren't needed for that long: see [lazy](../lazy/README.md).
 
 The program exits with a failure if there's no GPU to use, or if the losses differ.

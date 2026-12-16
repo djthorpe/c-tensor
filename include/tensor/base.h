@@ -117,6 +117,30 @@ size_t tensor_pool_peak(tensor_pool_t *pool);
  */
 bool tensor_pool_use_grad(tensor_pool_t *pool, bool on);
 
+#define TENSOR_LAZY_LIST 1u  // Put operations in a list, to run later
+#define TENSOR_LAZY_REUSE 2u // Use the memory of a result again after its last use
+#define TENSOR_LAZY_PRINT 4u // Print the list before running it
+#define TENSOR_LAZY_CHECK 8u // Fill memory with NAN after its last use, to find mistakes
+
+/**
+ * Choose when the operations in this pool run. At first they run straight away.
+ * With any of these flags, they're only put in a list. tensor_backward runs the
+ * whole list, forwards and then backwards, and tensor_run only runs it forwards:
+ *
+ *     tensor_pool_lazy(pool, TENSOR_LAZY_REUSE);
+ *     tensor_t *loss = ...;
+ *     tensor_backward(loss);
+ *
+ * Until then, results have a shape but no values. With TENSOR_LAZY_REUSE, only
+ * the result which is run, and those given to tensor_keep, can be read
+ * afterwards. Operations which pick numbers, such as tensor_argmax, always run
+ * straight away, so their inputs must have been run.
+ *
+ * @param flags       Any of the above, or zero to run operations straight away
+ * @return            The flags from before, to put them back afterwards
+ */
+uint32_t tensor_pool_lazy(tensor_pool_t *pool, uint32_t flags);
+
 /**
  * Free everything allocated since tensor_pool_used returned this size, and keep
  * what was there before. For work which is only needed for a moment:

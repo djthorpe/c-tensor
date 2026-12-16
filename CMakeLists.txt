@@ -29,6 +29,7 @@ add_library(tensor STATIC
     src/math/rand.c
     src/nn/nn.c
     src/tensor/autograd.c
+    src/tensor/lazy.c
     src/tensor/ops.c
     src/tensor/tensor.c
     src/text/bpe.c
@@ -95,6 +96,9 @@ add_test(NAME gpt COMMAND gpt)
 add_executable(bpe tests/bpe.c)
 target_link_libraries(bpe tensor)
 add_test(NAME bpe COMMAND bpe)
+add_executable(lazy_list tests/lazy_list.c)
+target_link_libraries(lazy_list tensor)
+add_test(NAME lazy_list COMMAND lazy_list)
 if(CTENSOR_METAL)
     add_executable(metal_kernels tests/metal_kernels.c)
     target_link_libraries(metal_kernels tensor)
@@ -161,3 +165,6 @@ target_link_libraries(turns tensor)
 
 add_executable(faster_writing examples/faster_writing/main.c)
 target_link_libraries(faster_writing tensor)
+
+add_executable(lazy examples/lazy/main.c)
+target_link_libraries(lazy tensor)

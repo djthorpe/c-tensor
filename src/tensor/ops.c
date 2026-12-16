@@ -23,7 +23,8 @@
 // PRIVATE METHODS
 
 // Make the result of an operation. It takes part in backprop (has a grad) if
-// any of its inputs does, unless that's turned off for the pool.
+// any of its inputs does, unless that's turned off for the pool. When operations
+// run later, there's no room for the values or the grad until then.
 static tensor_t *tensor_result(tensor_pool_t *pool, tensor_op_t op, tensor_t *a, tensor_t *b, uint8_t ndims, const uint32_t *dims)
 {
     if ((a && a->dtype != TENSOR_FLOAT32) || (op != OP_CROSS_ENTROPY && op != OP_GATHER && b && b->dtype != TENSOR_FLOAT32))
@@ -31,22 +32,46 @@ static tensor_t *tensor_result(tensor_pool_t *pool, tensor_op_t op, tensor_t *a,
         debug("tensor: operation needs float32 inputs\n");
         return NULL;
     }
-    tensor_t *t = tensor_alloc(pool, TENSOR_FLOAT32, ndims, dims);
+    if (!tensor_ready(pool, a) || (b && !tensor_ready(pool, b)))
+    {
+        return NULL;
+    }
+    tensor_t *t = pool->lazy ? tensor_alloc_shape(pool, TENSOR_FLOAT32, ndims, dims) : tensor_alloc(pool, TENSOR_FLOAT32, ndims, dims);
     if (t == NULL)
     {
         return NULL;
     }
-    if (!pool->nograd && ((a && a->grad) || (b && b->grad)))
+    t->op = op;
+    t->a = a;
+    t->b = b;
+    bool needs_grad = !pool->nograd && (a->needs_grad || (b && b->needs_grad));
+    if (pool->lazy)
     {
-        if (!tensor_alloc_grad(pool, t))
-        {
-            return NULL;
-        }
-        t->op = op;
-        t->a = a;
-        t->b = b;
+        t->needs_grad = needs_grad;
+        tensor_list_add(t);
+    }
+    else if (needs_grad && !tensor_alloc_grad(pool, t))
+    {
+        return NULL;
     }
     return t;
+}
+
+// Work out the result of an operation, unless it's in a list to run later
+static tensor_t *tensor_start(tensor_t *t)
+{
+    if (t != NULL && !t->pending)
+    {
+        tensor_op_forward(t);
+    }
+    return t;
+}
+
+// Rows and columns of a tensor seen as a matrix: the last dimension is the
+// columns, everything before it the rows
+static uint32_t tensor_cols(tensor_t *t)
+{
+    return t->ndims ? t->dims[t->ndims - 1] : 1;
 }
 
 // b can be combined elementwise with a if its shape matches a's trailing
@@ -79,26 +104,7 @@ static tensor_t *tensor_binary(tensor_pool_t *pool, tensor_op_t op, tensor_t *a,
         debug("tensor_binary: shapes don't match\n");
         return NULL;
     }
-    tensor_t *t = tensor_result(pool, op, a, b, a->ndims, a->dims);
-    if (t == NULL)
-    {
-        return NULL;
-    }
-    switch (op)
-    {
-    case OP_ADD:
-        cpu_add(a->nelems, a->data, b->nelems, b->data, t->data);
-        break;
-    case OP_SUB:
-        cpu_sub(a->nelems, a->data, b->nelems, b->data, t->data);
-        break;
-    case OP_MUL:
-        cpu_mul(a->nelems, a->data, b->nelems, b->data, t->data);
-        break;
-    default:
-        assert(false);
-    }
-    return t;
+    return tensor_start(tensor_result(pool, op, a, b, a->ndims, a->dims));
 }
 
 static tensor_t *tensor_unary(tensor_pool_t *pool, tensor_op_t op, tensor_t *a)
@@ -107,26 +113,7 @@ static tensor_t *tensor_unary(tensor_pool_t *pool, tensor_op_t op, tensor_t *a)
     {
         return NULL;
     }
-    tensor_t *t = tensor_result(pool, op, a, NULL, a->ndims, a->dims);
-    if (t == NULL)
-    {
-        return NULL;
-    }
-    switch (op)
-    {
-    case OP_TANH:
-        cpu_tanh(a->nelems, a->data, t->data);
-        break;
-    case OP_SIGMOID:
-        cpu_sigmoid(a->nelems, a->data, t->data);
-        break;
-    case OP_RELU:
-        cpu_relu(a->nelems, a->data, t->data);
-        break;
-    default:
-        assert(false);
-    }
-    return t;
+    return tensor_start(tensor_result(pool, op, a, NULL, a->ndims, a->dims));
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -224,13 +211,7 @@ tensor_t *tensor_matmul(tensor_pool_t *pool, tensor_t *a, tensor_t *b)
     tensor_matmul_sizes(a, b, &batch, &n, &k, &m);
     memcpy(dims, a->dims, sizeof(dims));
     dims[a->ndims - 1] = m;
-    tensor_t *t = tensor_result(pool, OP_MATMUL, a, b, a->ndims, dims);
-    if (t == NULL)
-    {
-        return NULL;
-    }
-    tensor_matmul_run(batch, n, k, m, a->data, false, b->data, false, t->data, false);
-    return t;
+    return tensor_start(tensor_result(pool, OP_MATMUL, a, b, a->ndims, dims));
 }
 
 // Transpose x into out, where t is the result of tensor_transpose. Backwards,
@@ -271,7 +252,8 @@ tensor_t *tensor_transpose(tensor_pool_t *pool, tensor_t *a, uint8_t i, uint8_t 
     memcpy(dims, a->dims, sizeof(dims));
     dims[i] = a->dims[j];
     dims[j] = a->dims[i];
-    // Values are only moved, so int32 is fine too. It never has a gradient.
+    // Values are only moved, so int32 is fine too. It never has a gradient, and
+    // always runs straight away.
     bool ints = a->dtype == TENSOR_INT32;
     tensor_t *t = ints ? tensor_alloc(pool, TENSOR_INT32, a->ndims, dims)
                        : tensor_result(pool, OP_TRANSPOSE, a, NULL, a->ndims, dims);
@@ -282,13 +264,10 @@ tensor_t *tensor_transpose(tensor_pool_t *pool, tensor_t *a, uint8_t i, uint8_t 
         if (ints)
         {
             tensor_transpose_run(t, a->dims, a->idata, t->idata, false);
-        }
-        else
-        {
-            tensor_transpose_run(t, a->dims, a->data, t->data, false);
+            return t;
         }
     }
-    return t;
+    return tensor_start(t);
 }
 
 tensor_t *tensor_gather(tensor_pool_t *pool, tensor_t *a, tensor_t *b)
@@ -316,12 +295,7 @@ tensor_t *tensor_gather(tensor_pool_t *pool, tensor_t *a, tensor_t *b)
         dims[i] = b->dims[i];
     }
     dims[b->ndims] = a->dims[1];
-    tensor_t *t = tensor_result(pool, OP_GATHER, a, b, b->ndims + 1, dims);
-    if (t != NULL)
-    {
-        cpu_gather(b->nelems, a->dims[1], a->data, b->idata, t->data);
-    }
-    return t;
+    return tensor_start(tensor_result(pool, OP_GATHER, a, b, b->ndims + 1, dims));
 }
 
 tensor_t *tensor_unfold(tensor_pool_t *pool, tensor_t *x, uint32_t size)
@@ -346,9 +320,8 @@ tensor_t *tensor_unfold(tensor_pool_t *pool, tensor_t *x, uint32_t size)
     if (t != NULL)
     {
         t->size = size;
-        cpu_unfold(x->dims[0], x->dims[1], x->dims[2], x->dims[3], size, x->data, t->data);
     }
-    return t;
+    return tensor_start(t);
 }
 
 // There's no OP_CONV2D: it's made from other operations, so backprop already
@@ -388,9 +361,8 @@ tensor_t *tensor_maxpool2d(tensor_pool_t *pool, tensor_t *x, uint32_t size)
     if (t != NULL)
     {
         t->size = size;
-        cpu_maxpool2d(x->dims[0], x->dims[1], x->dims[2], x->dims[3], size, x->data, t->data);
     }
-    return t;
+    return tensor_start(t);
 }
 
 tensor_t *tensor_tanh(tensor_pool_t *pool, tensor_t *a)
@@ -440,12 +412,7 @@ tensor_t *tensor_sum(tensor_pool_t *pool, tensor_t *a)
     {
         return NULL;
     }
-    tensor_t *t = tensor_result(pool, OP_SUM, a, NULL, 0, NULL);
-    if (t != NULL)
-    {
-        t->data[0] = cpu_sum(a->nelems, a->data);
-    }
-    return t;
+    return tensor_start(tensor_result(pool, OP_SUM, a, NULL, 0, NULL));
 }
 
 tensor_t *tensor_mean(tensor_pool_t *pool, tensor_t *a)
@@ -454,12 +421,7 @@ tensor_t *tensor_mean(tensor_pool_t *pool, tensor_t *a)
     {
         return NULL;
     }
-    tensor_t *t = tensor_result(pool, OP_MEAN, a, NULL, 0, NULL);
-    if (t != NULL)
-    {
-        t->data[0] = cpu_sum(a->nelems, a->data) / a->nelems;
-    }
-    return t;
+    return tensor_start(tensor_result(pool, OP_MEAN, a, NULL, 0, NULL));
 }
 
 tensor_t *tensor_mse(tensor_pool_t *pool, tensor_t *y, tensor_t *target)
@@ -473,19 +435,7 @@ tensor_t *tensor_mse(tensor_pool_t *pool, tensor_t *y, tensor_t *target)
         debug("tensor_mse: shapes don't match\n");
         return NULL;
     }
-    tensor_t *t = tensor_result(pool, OP_MSE, y, target, 0, NULL);
-    if (t != NULL)
-    {
-        t->data[0] = cpu_mse(y->nelems, y->data, target->data);
-    }
-    return t;
-}
-
-// Rows and columns of a tensor seen as a matrix: the last dimension is the
-// columns, everything before it the rows
-static uint32_t tensor_cols(tensor_t *t)
-{
-    return t->ndims ? t->dims[t->ndims - 1] : 1;
+    return tensor_start(tensor_result(pool, OP_MSE, y, target, 0, NULL));
 }
 
 tensor_t *tensor_softmax(tensor_pool_t *pool, tensor_t *logits)
@@ -494,17 +444,7 @@ tensor_t *tensor_softmax(tensor_pool_t *pool, tensor_t *logits)
     {
         return NULL;
     }
-    tensor_t *t = tensor_result(pool, OP_SOFTMAX, logits, NULL, logits->ndims, logits->dims);
-    if (t != NULL)
-    {
-        uint32_t cols = tensor_cols(logits);
-        uint32_t rows = logits->nelems / cols;
-        if (t->nelems < TENSOR_GPU_MIN_EXP || !metal_softmax(rows, cols, logits->data, t->data))
-        {
-            cpu_softmax(rows, cols, logits->data, t->data);
-        }
-    }
-    return t;
+    return tensor_start(tensor_result(pool, OP_SOFTMAX, logits, NULL, logits->ndims, logits->dims));
 }
 
 tensor_t *tensor_layernorm(tensor_pool_t *pool, tensor_t *a)
@@ -513,17 +453,7 @@ tensor_t *tensor_layernorm(tensor_pool_t *pool, tensor_t *a)
     {
         return NULL;
     }
-    tensor_t *t = tensor_result(pool, OP_LAYERNORM, a, NULL, a->ndims, a->dims);
-    if (t != NULL)
-    {
-        uint32_t cols = tensor_cols(a);
-        uint32_t rows = a->nelems / cols;
-        if (a->nelems < TENSOR_GPU_MIN_ROWS || !metal_layernorm(rows, cols, a->data, t->data))
-        {
-            cpu_layernorm(rows, cols, a->data, t->data);
-        }
-    }
-    return t;
+    return tensor_start(tensor_result(pool, OP_LAYERNORM, a, NULL, a->ndims, a->dims));
 }
 
 tensor_t *tensor_cross_entropy(tensor_pool_t *pool, tensor_t *logits, tensor_t *labels)
@@ -537,8 +467,8 @@ tensor_t *tensor_cross_entropy(tensor_pool_t *pool, tensor_t *logits, tensor_t *
         debug("tensor_cross_entropy: need logits [batch, classes] and int32 labels [batch]\n");
         return NULL;
     }
-    uint32_t rows = logits->dims[0], cols = logits->dims[1];
-    for (uint32_t i = 0; i < rows; i++)
+    uint32_t cols = logits->dims[1];
+    for (uint32_t i = 0; i < labels->nelems; i++)
     {
         if (labels->idata[i] != TENSOR_IGNORE && (labels->idata[i] < 0 || (uint32_t)labels->idata[i] >= cols))
         {
@@ -546,15 +476,7 @@ tensor_t *tensor_cross_entropy(tensor_pool_t *pool, tensor_t *logits, tensor_t *
             return NULL;
         }
     }
-    tensor_t *t = tensor_result(pool, OP_CROSS_ENTROPY, logits, labels, 0, NULL);
-    if (t != NULL)
-    {
-        if (logits->nelems < TENSOR_GPU_MIN_EXP || !metal_cross_entropy(rows, cols, logits->data, labels->idata, t->data))
-        {
-            t->data[0] = cpu_cross_entropy(rows, cols, logits->data, labels->idata);
-        }
-    }
-    return t;
+    return tensor_start(tensor_result(pool, OP_CROSS_ENTROPY, logits, labels, 0, NULL));
 }
 
 tensor_t *tensor_argmax(tensor_pool_t *pool, tensor_t *a)
@@ -566,6 +488,11 @@ tensor_t *tensor_argmax(tensor_pool_t *pool, tensor_t *a)
     if (a->dtype != TENSOR_FLOAT32 || a->ndims != 2)
     {
         debug("tensor_argmax: need a float32 [rows, cols] matrix\n");
+        return NULL;
+    }
+    if (a->data == NULL)
+    {
+        debug("tensor_argmax: the matrix has no values: see tensor_run\n");
         return NULL;
     }
     tensor_t *t = tensor_alloc(pool, TENSOR_INT32, 1, a->dims);
@@ -592,6 +519,11 @@ tensor_t *tensor_sample(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, 
     {
         return tensor_argmax(pool, logits);
     }
+    if (logits->data == NULL)
+    {
+        debug("tensor_sample: the logits have no values: see tensor_run\n");
+        return NULL;
+    }
     tensor_t *scaled = tensor_alloc(pool, TENSOR_FLOAT32, 2, logits->dims);
     if (scaled == NULL)
     {
@@ -616,7 +548,9 @@ tensor_t *tensor_sample(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, 
             scaled->data[i + j] = z < -1000 ? -1000 : (float)z;
         }
     }
+    uint32_t lazy = tensor_pool_lazy(pool, 0); // It's needed now
     tensor_t *p = tensor_softmax(pool, scaled);
+    tensor_pool_lazy(pool, lazy);
     tensor_t *t = p ? tensor_alloc(pool, TENSOR_INT32, 1, logits->dims) : NULL;
     if (t == NULL)
     {
@@ -637,6 +571,97 @@ tensor_t *tensor_sample(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, 
         t->idata[i] = (int32_t)j;
     }
     return t;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// RUNNING
+//
+// The inputs have values by now, and there's room for the result's
+
+void tensor_op_forward(tensor_t *t)
+{
+    tensor_t *a = t->a, *b = t->b;
+    uint32_t n = t->nelems;
+
+    switch (t->op)
+    {
+    case OP_ADD:
+        cpu_add(n, a->data, b->nelems, b->data, t->data);
+        break;
+    case OP_SUB:
+        cpu_sub(n, a->data, b->nelems, b->data, t->data);
+        break;
+    case OP_MUL:
+        cpu_mul(n, a->data, b->nelems, b->data, t->data);
+        break;
+    case OP_MATMUL:
+    {
+        uint32_t batch, rows, k, cols;
+        tensor_matmul_sizes(a, b, &batch, &rows, &k, &cols);
+        tensor_matmul_run(batch, rows, k, cols, a->data, false, b->data, false, t->data, false);
+        break;
+    }
+    case OP_TANH:
+        cpu_tanh(n, a->data, t->data);
+        break;
+    case OP_SIGMOID:
+        cpu_sigmoid(n, a->data, t->data);
+        break;
+    case OP_RELU:
+        cpu_relu(n, a->data, t->data);
+        break;
+    case OP_SUM:
+        t->data[0] = cpu_sum(a->nelems, a->data);
+        break;
+    case OP_MEAN:
+        t->data[0] = cpu_sum(a->nelems, a->data) / a->nelems;
+        break;
+    case OP_MSE:
+        t->data[0] = cpu_mse(a->nelems, a->data, b->data);
+        break;
+    case OP_SOFTMAX:
+    {
+        uint32_t cols = tensor_cols(t);
+        if (n < TENSOR_GPU_MIN_EXP || !metal_softmax(n / cols, cols, a->data, t->data))
+        {
+            cpu_softmax(n / cols, cols, a->data, t->data);
+        }
+        break;
+    }
+    case OP_LAYERNORM:
+    {
+        uint32_t cols = tensor_cols(t);
+        if (n < TENSOR_GPU_MIN_ROWS || !metal_layernorm(n / cols, cols, a->data, t->data))
+        {
+            cpu_layernorm(n / cols, cols, a->data, t->data);
+        }
+        break;
+    }
+    case OP_CROSS_ENTROPY:
+    {
+        uint32_t rows = a->dims[0], cols = a->dims[1];
+        if (a->nelems < TENSOR_GPU_MIN_EXP || !metal_cross_entropy(rows, cols, a->data, b->idata, t->data))
+        {
+            t->data[0] = cpu_cross_entropy(rows, cols, a->data, b->idata);
+        }
+        break;
+    }
+    case OP_TRANSPOSE:
+        tensor_transpose_run(t, a->dims, a->data, t->data, false);
+        break;
+    case OP_GATHER:
+        cpu_gather(b->nelems, a->dims[1], a->data, b->idata, t->data);
+        break;
+    case OP_UNFOLD:
+        cpu_unfold(a->dims[0], a->dims[1], a->dims[2], a->dims[3], t->size, a->data, t->data);
+        break;
+    case OP_MAXPOOL2D:
+        cpu_maxpool2d(a->dims[0], a->dims[1], a->dims[2], a->dims[3], t->size, a->data, t->data);
+        break;
+    case OP_VIEW: // It shares a's values
+    case OP_NONE:
+        break;
+    }
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -799,6 +824,50 @@ void tensor_op_backward(tensor_t *t)
         // already added its contribution there
         break;
 
+    case OP_NONE:
+        break;
+    }
+}
+
+// Keep this the same as tensor_op_backward. A value which is missing here could
+// be overwritten before it's read.
+void tensor_op_backward_reads(const tensor_t *t, bool *self, bool *a, bool *b)
+{
+    *self = *a = *b = false;
+    switch (t->op)
+    {
+    case OP_MUL:
+    case OP_MATMUL:
+        // The gradient of one needs the values of the other
+        *a = t->b->needs_grad;
+        *b = t->a->needs_grad;
+        break;
+    case OP_TANH:
+    case OP_SIGMOID:
+    case OP_SOFTMAX:
+        *self = true;
+        break;
+    case OP_LAYERNORM:
+        *self = *a = true;
+        break;
+    case OP_RELU:
+    case OP_MAXPOOL2D:
+        *a = true;
+        break;
+    case OP_MSE:
+    case OP_CROSS_ENTROPY:
+        *a = *b = true;
+        break;
+    case OP_GATHER:
+        *b = true;
+        break;
+    case OP_ADD:
+    case OP_SUB:
+    case OP_SUM:
+    case OP_MEAN:
+    case OP_TRANSPOSE:
+    case OP_UNFOLD:
+    case OP_VIEW:
     case OP_NONE:
         break;
     }

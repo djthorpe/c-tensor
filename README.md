@@ -10,6 +10,7 @@ tensors, gradients and backpropagation.
   `cross_entropy` losses.
 - Reverse-mode autograd: each operation records its inputs; `tensor_backward`
   runs them in reverse with the chain rule.
+- Running straight away, or [later from a list](examples/lazy/README.md), which needs much less memory.
 - Optimisers: gradient descent with `tensor_sgd`, `tensor_momentum` and `tensor_adam`.
 - Against overfitting: `tensor_weight_decay` and `tensor_dropout`.
 - Against steps which go too far: gradient clipping, with `tensor_clip_grad`.
@@ -88,6 +89,7 @@ make tokens      # learn to cut books into pieces of words (downloads 14 MB the 
 make CTENSOR_METAL=ON books_gpt # train a GPT on books, then write with it (about 10 minutes the first time)
 make CTENSOR_METAL=ON turns # have a conversation with the network trained on books
 make CTENSOR_METAL=ON faster_writing # write the same text with and without remembering what's been read
+make CTENSOR_METAL=ON lazy # train a GPT in less than a third of the memory, by planning ahead
 ```
 
 The [examples](examples/README.md) are meant to be read in order.
@@ -130,6 +132,7 @@ For additional notes, check each example's README file, which are all indexed in
 - `include/tensor/` — public API.
 - `src/tensor/ops.c` — each operation's forward and backward step, side by side.
 - `src/tensor/autograd.c` — orders the graph and runs backprop.
+- `src/tensor/lazy.c` — runs operations later, from a list, and plans the memory for them.
 - `src/nn/nn.c` — the layer API, built only on the public tensor functions.
 - `src/gguf/gguf.c` — reads and writes GGUF files.
 - `src/text/bpe.c` — turns text into tokens.
