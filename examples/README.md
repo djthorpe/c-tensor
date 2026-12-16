@@ -289,3 +289,16 @@ Starts from GPT-2's weights, and trains them some more: on the books, on facts, 
 - how LoRA trains a four-hundredth of the numbers, and saves 1.2 MB instead of a whole network
 - what hallucinations are, and why they happen
 - why teaching it the right answers isn't enough, and what training it to say "I don't know" looks like
+
+## 23. [instruct](instruct/README.md): teaching GPT-2 to answer
+
+```bash
+make CTENSOR_METAL=ON instruct
+```
+
+Trains GPT-2 on questions which people have answered, then asks it some others. The first time, it downloads GPT-2 and the questions, and trains for a few minutes. It shows:
+
+- why GPT-2 doesn't answer questions, and what instruction tuning changes
+- how to learn only from the answers, and how it learns to stop
+- that it can know something without being able to say it
+- how a network finds the easiest rule in its data, which can be the wrong one

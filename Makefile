@@ -4,6 +4,7 @@ MNIST_DIR := examples/mnist/data
 BOOKS_DIR := examples/tokens/data
 GPT2_DIR := examples/gpt2/data
 FACTS_DIR := examples/finetune/data
+INSTRUCT_DIR := examples/instruct/data
 DIGITS_MODEL := $(BUILD_DIR)/digits.gguf
 BOOKS_MODEL := $(BUILD_DIR)/books.gguf
 BOOKS_TOKENS := $(BUILD_DIR)/books_tokens.gguf
@@ -12,7 +13,7 @@ CMAKE := $(shell which cmake)
 # Set to ON to use the GPU of a Mac: make CTENSOR_METAL=ON test
 CTENSOR_METAL ?= OFF
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data clean
 
 all: build
 
@@ -124,6 +125,17 @@ finetune_books finetune_lora: finetune_%: build gpt2-data books
 finetune_facts finetune_unsure: finetune_%: build gpt2-data finetune-data
 	@$(BUILD_DIR)/finetune_train $* $(GPT2_DIR)/gpt2.f16.gguf $(BUILD_DIR)/gpt2_$*.gguf $(FACTS_DIR)/countryInfo.txt $(FACTS_DIR)/*.xml
 
+# Asks GPT-2 some questions, and asks it again after training it to answer them. It's
+# trained first if there isn't a saved network. To choose the question:
+# make instruct PROMPT="What is the capital of Japan?", or add LORA=1 to train with LoRA
+INSTRUCT_MODEL := $(BUILD_DIR)/gpt2_instruct$(if $(LORA),_lora).gguf
+instruct: build gpt2-data
+	@test -f $(INSTRUCT_MODEL) || $(MAKE) --no-print-directory instruct_train
+	@$(BUILD_DIR)/instruct $(if $(LORA),-l) $(GPT2_DIR)/gpt2.f16.gguf $(INSTRUCT_MODEL) $${PROMPT:+"$$PROMPT"}
+
+instruct_train: build gpt2-data instruct-data finetune-data
+	@$(BUILD_DIR)/instruct_train $(if $(LORA),lora,all) $(GPT2_DIR)/gpt2.f16.gguf $(INSTRUCT_MODEL) $(INSTRUCT_DIR)/databricks-dolly-15k.jsonl $(FACTS_DIR)/countryInfo.txt
+
 # The network and its tokenizer are only useful together, so train if either is
 # missing. Only training needs the books.
 books_model: build
@@ -140,6 +152,9 @@ gpt2-data:
 
 finetune-data:
 	@examples/finetune/download.sh $(FACTS_DIR)
+
+instruct-data:
+	@examples/instruct/download.sh $(INSTRUCT_DIR)
 
 clean:
 	@rm -rf $(BUILD_DIR)
