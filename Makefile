@@ -10,7 +10,7 @@ CMAKE := $(shell which cmake)
 # Set to ON to use the GPU of a Mac: make CTENSOR_METAL=ON test
 CTENSOR_METAL ?= OFF
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train turns faster_writing clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing clean
 
 all: build
 
@@ -78,9 +78,10 @@ tokens: build books
 	@$(BUILD_DIR)/tokens $(BOOKS_DIR)/*.txt
 
 # Uses the saved network, training one first if there isn't one. To choose how the
-# text starts: make books_gpt PROMPT="Once upon a time"
-books_gpt: build $(BOOKS_MODEL)
-	@$(BUILD_DIR)/books_gpt $(BOOKS_MODEL) $(BOOKS_TOKENS) $(if $(PROMPT),"$(PROMPT)")
+# text starts: make books_gpt PROMPT="Once upon a time". The shell looks up PROMPT,
+# rather than make, so that it can have quotes in it.
+books_gpt: books_model
+	@$(BUILD_DIR)/books_gpt $(BOOKS_MODEL) $(BOOKS_TOKENS) $${PROMPT:+"$$PROMPT"}
 
 books_gpt_train: build books
 	@$(BUILD_DIR)/books_gpt_train $(BOOKS_MODEL) $(BOOKS_TOKENS) $(BOOKS_DIR)/*.txt
@@ -89,16 +90,16 @@ books_gpt_train: build books
 # make turns YOU=macbeth THEM="lady macbeth"
 YOU ?= romeo
 THEM ?= juliet
-turns: build $(BOOKS_MODEL)
+turns: books_model
 	@$(BUILD_DIR)/turns $(BOOKS_MODEL) $(BOOKS_TOKENS) "$(YOU)" "$(THEM)"
 
-faster_writing: build $(BOOKS_MODEL)
+faster_writing: books_model
 	@$(BUILD_DIR)/faster_writing $(BOOKS_MODEL) $(BOOKS_TOKENS)
 
-# It's only saved once the training is finished, so keep it if make is stopped
-.PRECIOUS: $(BOOKS_MODEL)
-$(BOOKS_MODEL): | build books
-	@$(BUILD_DIR)/books_gpt_train $(BOOKS_MODEL) $(BOOKS_TOKENS) $(BOOKS_DIR)/*.txt
+# The network and its tokenizer are only useful together, so train if either is
+# missing. Only training needs the books.
+books_model: build
+	@test -f $(BOOKS_MODEL) -a -f $(BOOKS_TOKENS) || $(MAKE) --no-print-directory books_gpt_train
 
 mnist-data:
 	@examples/mnist/download.sh $(MNIST_DIR)
