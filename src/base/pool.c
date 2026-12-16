@@ -62,7 +62,12 @@ void tensor_pool_destroy(tensor_pool_t *pool)
 
 bool tensor_use_gpu(bool on)
 {
-    return metal_enable(on);
+    return tensor_use_gpu_for(on ? TENSOR_GPU_ALL : 0);
+}
+
+bool tensor_use_gpu_for(uint32_t operations)
+{
+    return metal_enable(operations);
 }
 
 bool tensor_pool_gpu(tensor_pool_t *pool)

@@ -8,7 +8,7 @@ That's possible because the network has read all of Shakespeare, and a play is p
 make CTENSOR_METAL=ON turns
 ```
 
-If you haven't trained the network yet, this does it first, which takes about 35 minutes. You are Romeo, and the network is Juliet. To choose other characters:
+If you haven't trained the network yet, this does it first, which takes about 10 minutes. You are Romeo, and the network is Juliet. To choose other characters:
 
 ```bash
 make CTENSOR_METAL=ON turns YOU=macbeth THEM="lady macbeth"

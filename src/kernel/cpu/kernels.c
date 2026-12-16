@@ -5,28 +5,41 @@
 
 ///////////////////////////////////////////////////////////////////////////////
 // ELEMENTWISE
+//
+// b[i % nb] is written as two loops: one for each time b is repeated, and one
+// along it. Dividing to find the remainder takes longer than the arithmetic, and
+// keeps the compiler from working out several values at once.
 
 void cpu_add(uint32_t n, const float *a, uint32_t nb, const float *b, float *out)
 {
-    for (uint32_t i = 0; i < n; i++)
+    for (size_t i = 0; i < n; i += nb)
     {
-        out[i] = a[i] + b[i % nb];
+        for (uint32_t j = 0; j < nb; j++)
+        {
+            out[i + j] = a[i + j] + b[j];
+        }
     }
 }
 
 void cpu_sub(uint32_t n, const float *a, uint32_t nb, const float *b, float *out)
 {
-    for (uint32_t i = 0; i < n; i++)
+    for (size_t i = 0; i < n; i += nb)
     {
-        out[i] = a[i] - b[i % nb];
+        for (uint32_t j = 0; j < nb; j++)
+        {
+            out[i + j] = a[i + j] - b[j];
+        }
     }
 }
 
 void cpu_mul(uint32_t n, const float *a, uint32_t nb, const float *b, float *out)
 {
-    for (uint32_t i = 0; i < n; i++)
+    for (size_t i = 0; i < n; i += nb)
     {
-        out[i] = a[i] * b[i % nb];
+        for (uint32_t j = 0; j < nb; j++)
+        {
+            out[i + j] = a[i + j] * b[j];
+        }
     }
 }
 
@@ -48,25 +61,34 @@ void cpu_fill_acc(uint32_t n, float value, float *out)
 
 void cpu_reduce_acc(uint32_t n, float scale, const float *g, uint32_t nb, float *out)
 {
-    for (uint32_t i = 0; i < n; i++)
+    for (size_t i = 0; i < n; i += nb)
     {
-        out[i % nb] += scale * g[i];
+        for (uint32_t j = 0; j < nb; j++)
+        {
+            out[j] += scale * g[i + j];
+        }
     }
 }
 
 void cpu_mul_acc(uint32_t n, const float *g, uint32_t nb, const float *b, float *out)
 {
-    for (uint32_t i = 0; i < n; i++)
+    for (size_t i = 0; i < n; i += nb)
     {
-        out[i] += g[i] * b[i % nb];
+        for (uint32_t j = 0; j < nb; j++)
+        {
+            out[i + j] += g[i + j] * b[j];
+        }
     }
 }
 
 void cpu_mul_reduce_acc(uint32_t n, const float *g, const float *a, uint32_t nb, float *out)
 {
-    for (uint32_t i = 0; i < n; i++)
+    for (size_t i = 0; i < n; i += nb)
     {
-        out[i % nb] += g[i] * a[i];
+        for (uint32_t j = 0; j < nb; j++)
+        {
+            out[j] += g[i + j] * a[i + j];
+        }
     }
 }
 
@@ -377,7 +399,9 @@ void cpu_relu_backward_acc(uint32_t n, const float *x, const float *g, float *ou
 {
     for (uint32_t i = 0; i < n; i++)
     {
-        out[i] += x[i] > 0 ? g[i] : 0;
+        // Reading g every time, needed or not, lets the compiler do several at once
+        float value = g[i];
+        out[i] += x[i] > 0 ? value : 0;
     }
 }
 

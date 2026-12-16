@@ -6,7 +6,7 @@ The network in [books_gpt](../books_gpt/README.md) writes one token at a time. T
 make CTENSOR_METAL=ON faster_writing
 ```
 
-If you haven't trained the network yet, this does it first, which takes about 35 minutes. Then it writes 20 pieces of text in both ways, and checks that they're the same.
+If you haven't trained the network yet, this does it first, which takes about 10 minutes. Then it writes 20 pieces of text in both ways, and checks that they're the same.
 
 Inference, with the network trained on books:
 
@@ -19,13 +19,13 @@ Memory to read 128 tokens:
 Time to write one token:
 
   tokens so far   reading everything   remembering
-              8              2.21 ms       0.39 ms
-             16              3.17 ms       0.41 ms
-             32              4.84 ms       0.42 ms
-             64              6.33 ms       0.45 ms
-            128              7.79 ms       0.52 ms
+              8              2.07 ms       0.37 ms
+             16              3.02 ms       0.39 ms
+             32              4.42 ms       0.40 ms
+             64              5.93 ms       0.43 ms
+            128              6.58 ms       0.51 ms
 
-  all 122 tokens               792 ms         58 ms, 13.7 times faster
+  all 122 tokens               710 ms         56 ms, 12.7 times faster
   memory needed              24.9 MB        1.7 MB, and 1.0 MB to remember
 ```
 

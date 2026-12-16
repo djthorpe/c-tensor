@@ -1,6 +1,6 @@
 # Using the GPU of a Mac
 
-Every example so far has run on the CPU, the main processor. This one hands the biggest job, multiplying matrices, to the **GPU**: the graphics processor. It compares how long each takes.
+Every example so far has run on the CPU, the main processor. This one hands the biggest jobs, above all multiplying matrices, to the **GPU**: the graphics processor. It compares how long each takes.
 
 ```bash
 make CTENSOR_METAL=ON metal
@@ -17,12 +17,12 @@ This is one step of training, which is one batch, on an M4 Max:
 ```
   width  layers  parameters        CPU   with GPU
      28       2       23529       4 ms       4 ms    1.0 times faster
-    128       4      816193     424 ms      68 ms    6.2 times faster
-    256       4     3221569    1648 ms     137 ms   12.1 times faster
-    384       6    10786625    5564 ms     339 ms   16.4 times faster
+    128       4      816193     414 ms      33 ms   12.6 times faster
+    256       4     3221569    1654 ms      50 ms   33.1 times faster
+    384       6    10786625    5659 ms     127 ms   44.5 times faster
 ```
 
-The first is the size of `names_gpt`. The last is still small: GPT-2 small has 124 million parameters. But on the CPU each step takes five and a half seconds. Training takes thousands of steps, and 5,000 of them would take nearly eight hours. With the GPU, it's under half an hour.
+The first is the size of `names_gpt`. The last is still small: GPT-2 small has 124 million parameters. But on the CPU each step takes more than five and a half seconds. Training takes thousands of steps, and 5,000 of them would take nearly eight hours. With the GPU, it's about 11 minutes.
 
 That's against our own CPU code, which is far from the best a CPU can do: see [below](#cpus-can-do-this-too).
 
@@ -32,11 +32,9 @@ Multiplying matrices is a lot of small, separate sums. Each number in the result
 
 A CPU core is quick, but with ordinary instructions it does only a few of these at once. A GPU has thousands of slower workers, called **threads**, which all do the same thing to different numbers. That's useless for most programs, and perfect for this one.
 
-In the GPT with 10.8 million parameters, 94% of the CPU's time goes on multiplying matrices. So that's the only thing that has been moved to the GPU so far.
-
 ## The kernel
 
-A function which runs on the GPU is called a **kernel**. This one is in [kernels.metal](../../src/kernel/metal/kernels.metal), in Metal's own language, which looks like C++.
+A function which runs on the GPU is called a **kernel**. The one which multiplies matrices is in [kernels.metal](../../src/kernel/metal/kernels.metal), in Metal's own language, which looks like C++.
 
 The simplest kernel would give each number in the result its own thread. It works, but for two 1024 × 1024 matrices it's only about 9 times faster than the CPU. The threads spend most of their time waiting for numbers to arrive from memory, as they all want different ones at once.
 
@@ -58,16 +56,47 @@ A group of 512 threads makes each tile of the result. It copies a tile of each m
 ```
          size        CPU   with GPU
     64 x 64      0.02 ms    0.02 ms    1.0 times faster
-   128 x 128     0.15 ms    0.15 ms    1.0 times faster
-   256 x 256     1.48 ms    0.16 ms    9.1 times faster
-   512 x 512    10.43 ms    0.78 ms   13.4 times faster
-  1024 x 1024   86.40 ms    1.61 ms   53.8 times faster
-  2048 x 2048  701.15 ms    8.23 ms   85.2 times faster
+   128 x 128     0.16 ms    0.15 ms    1.0 times faster
+   256 x 256     1.50 ms    0.18 ms    8.2 times faster
+   512 x 512    11.14 ms    0.79 ms   14.0 times faster
+  1024 x 1024   91.13 ms    1.67 ms   54.5 times faster
+  2048 x 2048  730.81 ms    5.32 ms  137.4 times faster
 ```
 
 Sending work to the GPU and waiting for the answer takes about a tenth of a millisecond, however small the work is. By then, the CPU has finished multiplying two 128 × 128 matrices. So smaller ones are never sent, and the first two rows are the CPU both times. The same goes for everything in `names_gpt`.
 
-These times include making room for the result, which the CPU does. That's why 1024 × 1024 is 54 times faster here, and not over 100.
+These times include making room for the result, which the CPU does. That's why 1024 × 1024 is about 55 times faster here, and not over 100.
+
+## The rest of the work
+
+Multiplying matrices isn't all there is. This is one step of training the network from [books_gpt](../books_gpt/README.md), which has 5.3 million parameters and 4,096 different tokens. Each row has the GPU do what the row before did, and one more operation:
+
+```
+  on the GPU                   time
+  nothing                   2276 ms
+  matrix multiplication      145 ms
+  ... and cross-entropy       84 ms
+  ... and softmax             69 ms
+  ... and layernorm           58 ms
+```
+
+With nothing on the GPU, 96% of the time goes on multiplying matrices. Moving that makes a step 16 times faster, and then the other 4% is most of what's left. However fast the GPU multiplies, that part takes just as long as before. This is called **Amdahl's law**: the work which you don't speed up decides how fast the whole can be.
+
+So the next largest parts are on the GPU too:
+
+- [**Cross-entropy**](../iris/README.md) turns the network's scores into chances, and compares them with the right answers. Here there are 2,048 guesses, with 4,096 scores each, so that's 8 million numbers. Each one needs an exponential, `exp`, which takes a CPU much longer than adding or multiplying.
+- **Softmax** does the same with the scores inside [attention](../names_attention/README.md#what-is-attention).
+- [**Layernorm**](../names_attention/README.md) needs the average of every row, and how far the numbers are from it.
+
+These all work along rows, and no row needs to wait for another. So each row gets a team of 32 threads, which share out its numbers. Each thread adds up its own share, and then one instruction adds the 32 answers together.
+
+The others stay on the CPU: adding, multiplying number by number, `relu`, and Adam. They're so simple that the CPU takes about a tenth of a millisecond for a million numbers, which is as long as it takes to send the work to the GPU and wait.
+
+To choose which operations use the GPU, for a comparison like this one:
+
+```c
+tensor_use_gpu_for(TENSOR_GPU_MATMUL | TENSOR_GPU_SOFTMAX);
+```
 
 ## CPUs can do this too
 
@@ -92,12 +121,11 @@ In many computers the GPU has its own memory, and everything has to be copied th
 
 Nothing else changes in a program. To compare the two, `tensor_use_gpu(false)` turns the GPU off, and `tensor_use_gpu(true)` turns it on again.
 
-The results can differ in the last digit or so, because the numbers are added up in a different order. The program checks that both networks end up with the same loss.
+The results can differ in the last digit or so, because the numbers are added up in a different order. The program checks that the networks all end up with the same loss.
 
 ## What limits it
 
-- **The other 6%.** The GPU makes the multiplying almost disappear, but the CPU still does the rest: softmax, layernorm, adding and so on. If 6% of the time is left, it can never be more than about 17 times faster, however fast the GPU is. This is called **Amdahl's law**. Going further means moving those to the GPU too.
-- **Waiting.** The CPU sends one matrix multiplication and waits for it before going on. If it knew everything that was coming, it could send it all at once ([#14](https://github.com/djthorpe/c-tensor/issues/14)).
+- **Waiting.** The CPU sends one operation and waits for it before going on. While it waits it does nothing, and while it works the GPU does nothing. If it knew everything that was coming, it could send it all at once, and then the simple operations would be worth sending too ([#14](https://github.com/djthorpe/c-tensor/issues/14)).
 - **Memory.** One step with the largest network here uses almost 2 GB, as every result is kept for going backwards.
 
 The program exits with a failure if there's no GPU to use, or if the losses differ.

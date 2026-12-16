@@ -176,12 +176,12 @@ The same network as `names_attention`, using the layer API. It shows:
 make CTENSOR_METAL=ON metal
 ```
 
-Times the CPU against the GPU, for multiplying matrices and for training GPTs of different sizes. It needs a Mac with Apple silicon. It shows:
+Times the CPU against the GPU, for multiplying matrices and for training GPTs of different sizes. Then it moves one operation at a time to the GPU. It needs a Mac with Apple silicon. It shows:
 
 - why bigger networks need a GPU, and why the names didn't
 - a kernel: a function which thousands of threads run at once
 - why copying small tiles into fast memory matters so much
-- when the CPU is quicker, and what limits the speed-up
+- when the CPU is quicker, and why the work which isn't sped up soon matters most
 
 ## 15. [tokens](tokens/README.md): from letters to pieces of words
 
@@ -202,7 +202,7 @@ Learns how to cut text into tokens, from the books of Shakespeare, Dickens, Aust
 make CTENSOR_METAL=ON books_gpt
 ```
 
-Trains a GPT on the tokens from those books, with the GPU, and then writes with it. The training takes about 35 minutes, but only the first time. It shows:
+Trains a GPT on the tokens from those books, with the GPU, and then writes with it. The training takes about 10 minutes, but only the first time. It shows:
 
 - how a long text becomes training examples
 - perplexity: how unsure the network is
