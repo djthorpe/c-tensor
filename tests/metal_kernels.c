@@ -256,18 +256,17 @@ static void test_simple(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
 static void test_gelu(tensor_pool_t *pool)
 {
     tensor_pool_zero(pool);
-    const float values[] = {0, -0.0f, 1e-20f, 3, -3, 5.99f, -6.01f, 20, -20, 1000, -1000, 1e12f, -1e12f};
+    const float values[] = {0, -0.0f, 1e-20f, 3, -3, 5.99f, -6.01f, 20, -20, 1000, -1000, 1e12f, -1e12f, 1e20f, -1e20f};
     uint32_t n = sizeof(values) / sizeof(values[0]);
     float *a = tensor_data(tensor_vec(pool, n, values)), *g = tensor_data(tensor_vec(pool, n, NULL));
     float *got = tensor_data(tensor_vec(pool, n, NULL)), *want = tensor_data(tensor_vec(pool, n, NULL));
     cpu_gelu(n, a, want);
-    check("gelu of large numbers", metal_gelu(n, a, got) && difference(n, got, want) < 1e-5f && got[9] == 1000 && got[10] == 0);
+    check("gelu of large numbers", metal_gelu(n, a, got) && difference(n, got, want) < 1e-5f && got[9] == 1000 && got[10] == 0 && got[12] == 0 && got[14] == 0);
     for (uint32_t i = 0; i < n; i++)
     {
         g[i] = 1;
         got[i] = want[i] = 0;
     }
-    n -= 2; // x^2 is fine, but stay where the gradient is only 0 or 1
     cpu_gelu_backward_acc(n, a, g, want);
     check("gelu of large numbers, backwards", metal_gelu_backward_acc(n, a, g, got) && difference(n, got, want) < 1e-5f && got[9] == 1 && got[10] == 0);
 }
