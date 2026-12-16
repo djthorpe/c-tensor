@@ -287,9 +287,26 @@ static void test_generate(tensor_pool_t *pool, tensor_math_rand_generator_t *rng
     check("generate", ok && nn_generate(step, net, tokens, 1, LENGTH + 1, -1, 0) == LENGTH + 1 && memcmp(tokens, count, sizeof(count)) == 0 && tokens[LENGTH + 1] == -7);
     int32_t some[LENGTH + 1] = {0, 1, -7, -7, -7, -7, -7, -7};
     check("generate: from several, to an end", nn_generate(step, net, some, 2, LENGTH + 1, 4, 0) == 4 && some[2] == 2 && some[3] == 3 && some[4] == -7);
-    check("generate: nothing to add", nn_generate(step, net, some, 4, 4, -1, 0) == 4 && some[4] == -7);
+    // A pool with room for the last step, and a little more for the tokens
+    size_t before = tensor_pool_used(step);
+    tensor_t *last = nn_forward(step, net, x);
+    tensor_sample(step, rng, tensor_reshape(step, last, (uint32_t[]){LENGTH, TOKENS, 0}), 1);
+    tensor_pool_t *small = tensor_pool_create(tensor_pool_used(step) - before + 1024);
+    tensor_pool_rewind(step, before);
+    some[0] = 0;
+    check("generate: frees each step", nn_generate(small, net, some, 1, LENGTH + 1, -1, 1) == LENGTH + 1 && tensor_pool_used(small) == 0);
+    tensor_pool_destroy(small);
+
+    check("generate: nothing to add", nn_generate(step, net, count, 4, 4, -1, 0) == 4 && count[4] == 4);
 
     // Mistakes
+    for (uint32_t outputs = TOKENS - 1; outputs <= TOKENS + 1; outputs += 2)
+    {
+        nn_t *uneven = nn_create(pool, rng);
+        nn_tokens(uneven, TOKENS, WIDTH, LENGTH);
+        nn_linear(uneven, WIDTH, outputs);
+        check("generate: the wrong number of outputs", nn_generate(step, uneven, some, 1, 4, -1, 0) == 0);
+    }
     check("generate: from nothing", nn_generate(step, net, some, 0, 4, -1, 0) == 0);
     check("generate: too many", nn_generate(step, net, some, 1, LENGTH + 2, -1, 0) == 0);
     tensor_pool_t *tiny = tensor_pool_create(2048);
