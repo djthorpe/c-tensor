@@ -147,5 +147,14 @@ target_link_libraries(names_gpt tensor)
 add_executable(metal examples/metal/main.c)
 target_link_libraries(metal tensor)
 
-add_executable(tokens examples/tokens/main.c)
+add_executable(tokens examples/tokens/main.c examples/tokens/books.c)
 target_link_libraries(tokens tensor)
+
+add_executable(books_gpt_train examples/books_gpt/train.c examples/tokens/books.c)
+target_link_libraries(books_gpt_train tensor)
+
+add_executable(books_gpt examples/books_gpt/main.c)
+target_link_libraries(books_gpt tensor)
+
+add_executable(turns examples/turns/main.c)
+target_link_libraries(turns tensor)

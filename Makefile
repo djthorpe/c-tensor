@@ -3,12 +3,14 @@ BUILD_TYPE ?= RelWithDebInfo
 MNIST_DIR := examples/mnist/data
 BOOKS_DIR := examples/tokens/data
 DIGITS_MODEL := $(BUILD_DIR)/digits.gguf
+BOOKS_MODEL := $(BUILD_DIR)/books.gguf
+BOOKS_TOKENS := $(BUILD_DIR)/books_tokens.gguf
 CMAKE := $(shell which cmake)
 
 # Set to ON to use the GPU of a Mac: make CTENSOR_METAL=ON test
 CTENSOR_METAL ?= OFF
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns clean
 
 all: build
 
@@ -74,6 +76,27 @@ metal: build
 
 tokens: build books
 	@$(BUILD_DIR)/tokens $(BOOKS_DIR)/*.txt
+
+# Uses the saved network, training one first if there isn't one. To choose how the
+# text starts: make books_gpt PROMPT="Once upon a time". The shell looks up PROMPT,
+# rather than make, so that it can have quotes in it.
+books_gpt: books_model
+	@$(BUILD_DIR)/books_gpt $(BOOKS_MODEL) $(BOOKS_TOKENS) $${PROMPT:+"$$PROMPT"}
+
+books_gpt_train: build books
+	@$(BUILD_DIR)/books_gpt_train $(BOOKS_MODEL) $(BOOKS_TOKENS) $(BOOKS_DIR)/*.txt
+
+# A conversation with the network trained by books_gpt. To choose the characters:
+# make turns YOU=macbeth THEM="lady macbeth"
+YOU ?= romeo
+THEM ?= juliet
+turns: books_model
+	@$(BUILD_DIR)/turns $(BOOKS_MODEL) $(BOOKS_TOKENS) "$(YOU)" "$(THEM)"
+
+# The network and its tokenizer are only useful together, so train if either is
+# missing. Only training needs the books.
+books_model: build
+	@test -f $(BOOKS_MODEL) -a -f $(BOOKS_TOKENS) || $(MAKE) --no-print-directory books_gpt_train
 
 mnist-data:
 	@examples/mnist/download.sh $(MNIST_DIR)

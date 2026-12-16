@@ -299,4 +299,17 @@ bool tensor_adam(tensor_t **params, size_t nparams, float lr);
  */
 void tensor_weight_decay(tensor_t **params, size_t nparams, float lr, float decay);
 
+/**
+ * Gradient clipping: if the gradients are too large, make them all smaller by
+ * the same amount. The step goes in the same direction, but isn't as long.
+ *
+ * Their size is the length of all of them together, as one long vector:
+ * sqrt(sum(grad^2)). Call it after tensor_backward and before the optimiser.
+ *
+ * @param max         The largest size to allow
+ * @return            The size before clipping. If it isn't a finite number then
+ *                    training has gone wrong, and the gradients are left alone.
+ */
+float tensor_clip_grad(tensor_t **params, size_t nparams, float max);
+
 #endif

@@ -1,3 +1,4 @@
+#include <math.h>
 #include <string.h>
 #include "tensor_private.h"
 #include "kernel/cpu/kernels.h"
@@ -144,4 +145,23 @@ void tensor_weight_decay(tensor_t **params, size_t nparams, float lr, float deca
         assert(params[i]);
         cpu_scale(params[i]->nelems, 1.0f - lr * decay, params[i]->data);
     }
+}
+
+float tensor_clip_grad(tensor_t **params, size_t nparams, float max)
+{
+    double sum = 0;
+    for (size_t i = 0; i < nparams; i++)
+    {
+        assert(params[i] && params[i]->grad);
+        sum += cpu_sum_squares(params[i]->nelems, params[i]->grad);
+    }
+    float size = (float)sqrt(sum);
+    if (isfinite(size) && size > max)
+    {
+        for (size_t i = 0; i < nparams; i++)
+        {
+            cpu_scale(params[i]->nelems, max / size, params[i]->grad);
+        }
+    }
+    return size;
 }

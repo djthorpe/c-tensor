@@ -256,6 +256,16 @@ bool nn_adam(nn_t *nn, float lr);
 void nn_weight_decay(nn_t *nn, float lr, float decay);
 
 /**
+ * If the gradients of the whole network are too large, make them all smaller by
+ * the same amount: see tensor_clip_grad. Call it after tensor_backward and
+ * before the optimiser.
+ *
+ * @return            The size of the gradients before, or NAN if the network
+ *                    failed to build
+ */
+float nn_clip_grad(nn_t *nn, float max);
+
+/**
  * Set every gradient to zero, to ignore what tensor_backward found. The
  * optimisers do this themselves after each step.
  */

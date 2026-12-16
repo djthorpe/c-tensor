@@ -81,9 +81,29 @@ static int check_full(void)
     return ok ? 0 : 1;
 }
 
+// Two gradients, of 3 and 4, have a size of 5 together
+static int check_clip(void)
+{
+    tensor_pool_t *pool = tensor_pool_create(4096);
+    tensor_t *p[2] = {tensor_param(pool, tensor_scalar(pool, 1)), tensor_param(pool, tensor_vec(pool, 2, (float[]){1, 1}))};
+    float *a = tensor_grad(p[0]), *b = tensor_grad(p[1]);
+    a[0] = 3, b[0] = 0, b[1] = -4;
+
+    // Small enough already, then too large
+    bool ok = fabsf(tensor_clip_grad(p, 2, 6) - 5) < 1e-6f && a[0] == 3 && b[1] == -4;
+    ok = ok && fabsf(tensor_clip_grad(p, 2, 1) - 5) < 1e-6f && fabsf(a[0] - 0.6f) < 1e-6f && b[0] == 0 && fabsf(b[1] + 0.8f) < 1e-6f;
+
+    // Nothing sensible to do with these, except say so
+    a[0] = INFINITY, b[1] = 2;
+    ok = ok && !isfinite(tensor_clip_grad(p, 2, 1)) && b[1] == 2;
+    tensor_pool_destroy(pool);
+    printf("%s clipping gradients\n", ok ? "ok  " : "FAIL");
+    return !ok;
+}
+
 int main(void)
 {
-    int failures = check_full();
+    int failures = check_full() + check_clip();
     for (int i = 0; i < 3; i++)
     {
         failures += check(i);

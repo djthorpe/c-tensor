@@ -72,6 +72,9 @@ void cpu_relu_backward_acc(uint32_t n, const float *x, const float *g, float *ou
 // Sum of all elements
 float cpu_sum(uint32_t n, const float *a);
 
+// The sum of the squares of each value
+double cpu_sum_squares(uint32_t n, const float *a);
+
 // Mean squared error: sum of (y[i] - t[i])^2, divided by n
 float cpu_mse(uint32_t n, const float *y, const float *t);
 

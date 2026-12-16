@@ -12,6 +12,7 @@ tensors, gradients and backpropagation.
   runs them in reverse with the chain rule.
 - Optimisers: gradient descent with `tensor_sgd`, `tensor_momentum` and `tensor_adam`.
 - Against overfitting: `tensor_weight_decay` and `tensor_dropout`.
+- Against steps which go too far: gradient clipping, with `tensor_clip_grad`.
 - A small layer API (`tensor/nn.h`) for building networks from linear, convolution, embedding, recurrent (RNN and GRU), transformer and activation layers.
 - Writing text with a small GPT, using `nn_generate`.
 - Turning text into tokens and back, with byte-pair encoding (`tensor/bpe.h`).
@@ -20,7 +21,7 @@ tensors, gradients and backpropagation.
 
 ## Setup
 
-You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). The `mnist` and `tokens` examples also use curl, to download their data.
+You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). The `mnist`, `tokens` and `books_gpt` examples also use curl, to download their data.
 
 On macOS, Apple's command line tools include git, make and clang. CMake comes from [Homebrew](https://brew.sh):
 
@@ -83,6 +84,8 @@ make names_gru   # compare that with a GRU, which chooses what to remember
 make names_attention # look back at every letter, with a tiny transformer
 make names_gpt   # the same, as a small GPT built from layers
 make CTENSOR_METAL=ON metal # compare the CPU with a Mac's GPU
+make CTENSOR_METAL=ON books_gpt # train a GPT on books, then write with it (about 35 minutes the first time)
+make CTENSOR_METAL=ON turns # have a conversation with the network trained on books
 make tokens      # learn to cut books into pieces of words (downloads 14 MB the first time)
 ```
 

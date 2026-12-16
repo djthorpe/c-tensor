@@ -394,6 +394,16 @@ float cpu_sum(uint32_t n, const float *a)
     return sum;
 }
 
+double cpu_sum_squares(uint32_t n, const float *a)
+{
+    double sum = 0;
+    for (uint32_t i = 0; i < n; i++)
+    {
+        sum += (double)a[i] * a[i];
+    }
+    return sum;
+}
+
 float cpu_mse(uint32_t n, const float *y, const float *t)
 {
     float sum = 0;
