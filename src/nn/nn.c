@@ -796,6 +796,26 @@ tensor_t *nn_forward_step_train(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_s
     return nn_run(pool, nn, x, state, true);
 }
 
+// Pick the token to go after these, or return -1 on error
+static int32_t nn_next_token(tensor_pool_t *pool, nn_t *nn, const int32_t *tokens, uint32_t n, float temperature)
+{
+    tensor_t *logits = nn_forward(pool, nn, tensor_create_int32(pool, (uint32_t[]){1, n, 0}, tokens));
+    if (logits == NULL)
+    {
+        return -1;
+    }
+    uint32_t count = tensor_dim(nn->layers[0].weights.w, 0);
+    if (tensor_ndims(logits) != 3 || tensor_dim(logits, 2) != count)
+    {
+        fprintf(stderr, "nn: generating needs a network with one output for each of its %u tokens\n", count);
+        return -1;
+    }
+    // Only the prediction at the last position is new
+    tensor_t *rows = tensor_reshape(pool, logits, (uint32_t[]){n, count, 0});
+    tensor_t *next = tensor_sample(pool, nn->rng, tensor_slice(pool, rows, n - 1, 1), temperature);
+    return next ? tensor_data_int32(next)[0] : -1;
+}
+
 uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, int32_t *tokens, uint32_t n, uint32_t max, int32_t end, float temperature)
 {
     if (nn == NULL || nn->failed)
@@ -815,19 +835,14 @@ uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, int32_t *tokens, uint32_t n,
     }
     while (n < max)
     {
-        tensor_t *logits = nn_forward(pool, nn, tensor_create_int32(pool, (uint32_t[]){1, n, 0}, tokens));
-        if (logits == NULL)
+        // Only the token is needed afterwards, so free everything else
+        size_t used = tensor_pool_used(pool);
+        int32_t token = nn_next_token(pool, nn, tokens, n, temperature);
+        tensor_pool_rewind(pool, used);
+        if (token < 0)
         {
             return 0;
         }
-        // Only the prediction at the last position is new
-        tensor_t *rows = tensor_reshape(pool, logits, (uint32_t[]){n, tensor_nelems(logits) / n, 0});
-        tensor_t *next = tensor_sample(pool, nn->rng, tensor_slice(pool, rows, n - 1, 1), temperature);
-        if (next == NULL)
-        {
-            return 0;
-        }
-        int32_t token = tensor_data_int32(next)[0];
         if (token == end)
         {
             break;

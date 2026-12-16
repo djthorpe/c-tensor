@@ -82,3 +82,10 @@ size_t tensor_pool_used(tensor_pool_t *pool)
     assert(pool);
     return pool->memused;
 }
+
+void tensor_pool_rewind(tensor_pool_t *pool, size_t used)
+{
+    assert(pool);
+    assert(used <= pool->memused);
+    pool->memused = used;
+}

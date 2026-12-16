@@ -216,7 +216,8 @@ tensor_t *nn_forward_step_train(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_s
  * The network starts with nn_tokens, and ends with one output for each token
  * there is. It needs its random number generator.
  *
- * @param pool        The pool for the tensors of every step
+ * @param pool        A pool to work in, with room for the network to read max
+ *                    tokens once. What it uses is freed again.
  * @param nn          The network
  * @param tokens      The tokens to start from, at least one. The new ones are
  *                    written after them.
