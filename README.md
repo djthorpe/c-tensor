@@ -85,6 +85,7 @@ make names_attention # look back at every letter, with a tiny transformer
 make names_gpt   # the same, as a small GPT built from layers
 make CTENSOR_METAL=ON metal # compare the CPU with a Mac's GPU
 make CTENSOR_METAL=ON books_gpt # train a GPT on books, then write with it (about 35 minutes the first time)
+make CTENSOR_METAL=ON turns # have a conversation with the network trained on books
 make tokens      # learn to cut books into pieces of words (downloads 14 MB the first time)
 ```
 
