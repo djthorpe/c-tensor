@@ -37,6 +37,14 @@ static tensor_t *tensor_result(tensor_pool_t *pool, tensor_op_t op, tensor_t *a,
         return NULL;
     }
     tensor_t *t = pool->lazy ? tensor_alloc_shape(pool, TENSOR_FLOAT32, ndims, dims) : tensor_alloc(pool, TENSOR_FLOAT32, ndims, dims);
+    if (t != NULL && pool->lazy && b && b->dtype == TENSOR_INT32)
+    {
+        // Labels and rows have been checked, so keep a copy. If they changed
+        // before the operation runs, it could read outside of a.
+        tensor_t *copy = tensor_alloc(pool, TENSOR_INT32, b->ndims, b->dims);
+        b = copy ? memcpy(copy->idata, b->idata, b->nelems * sizeof(int32_t)), copy : NULL;
+        t = b ? t : NULL;
+    }
     if (t == NULL)
     {
         return NULL;
@@ -63,6 +71,13 @@ static tensor_t *tensor_start(tensor_t *t)
     if (t != NULL && !t->pending)
     {
         tensor_op_forward(t);
+        if (!t->needs_grad)
+        {
+            // Nothing will go backwards through it, so forget how it was made.
+            // It's like any other input, and could even become a parameter.
+            t->op = OP_NONE;
+            t->a = t->b = NULL;
+        }
     }
     return t;
 }
@@ -754,30 +769,32 @@ void tensor_op_backward(tensor_t *t)
     const float *g = t->grad;
     uint32_t n = t->nelems;
 
+    // An input can have gradients which are only there to be read, if it was kept
+    // from an earlier list. So check needs_grad, not whether there's a grad.
     switch (t->op)
     {
     case OP_ADD:
         // t = a + b, so dt/da = 1 and dt/db = 1. A broadcast b was used once
         // per repeat, so its gradient sums over the repeats.
-        if (a->grad)
+        if (a->needs_grad)
             tensor_add_grad(n, 1, g, n, a->grad);
-        if (b->grad)
+        if (b->needs_grad)
             tensor_add_grad(n, 1, g, b->nelems, b->grad);
         break;
 
     case OP_SUB:
         // t = a - b, so dt/da = 1 and dt/db = -1
-        if (a->grad)
+        if (a->needs_grad)
             tensor_add_grad(n, 1, g, n, a->grad);
-        if (b->grad)
+        if (b->needs_grad)
             tensor_add_grad(n, -1, g, b->nelems, b->grad);
         break;
 
     case OP_MUL:
         // t = a * b, so dt/da = b and dt/db = a
-        if (a->grad && (!metal_batching() || !metal_mul_acc(n, g, b->nelems, b->data, a->grad)))
+        if (a->needs_grad && (!metal_batching() || !metal_mul_acc(n, g, b->nelems, b->data, a->grad)))
             ON_CPU(cpu_mul_acc(n, g, b->nelems, b->data, a->grad));
-        if (b->grad && (!tensor_gpu_worth_reduce(n, b->nelems) || !metal_mul_reduce_acc(n, g, a->data, b->nelems, b->grad)))
+        if (b->needs_grad && (!tensor_gpu_worth_reduce(n, b->nelems) || !metal_mul_reduce_acc(n, g, a->data, b->nelems, b->grad)))
             ON_CPU(cpu_mul_reduce_acc(n, g, a->data, b->nelems, b->grad));
         break;
 
@@ -790,9 +807,9 @@ void tensor_op_backward(tensor_t *t)
         // In a batch, that happens separately for each pair of matrices.
         uint32_t batch, rows, k, cols;
         tensor_matmul_sizes(a, b, &batch, &rows, &k, &cols);
-        if (a->grad)
+        if (a->needs_grad)
             tensor_matmul_run(batch, rows, cols, k, g, false, b->data, true, a->grad, true);
-        if (b->grad)
+        if (b->needs_grad)
             tensor_matmul_run(batch, k, rows, cols, a->data, true, g, false, b->grad, true);
         break;
     }
@@ -828,9 +845,9 @@ void tensor_op_backward(tensor_t *t)
         //   dt/da[i] =  2 (a[i] - b[i]) / N
         //   dt/db[i] = -2 (a[i] - b[i]) / N
         float scale = ON_CPU(2.0f * g[0] / a->nelems);
-        if (a->grad)
+        if (a->needs_grad)
             ON_CPU(cpu_diff_acc(a->nelems, scale, a->data, b->data, a->grad));
-        if (b->grad)
+        if (b->needs_grad)
             ON_CPU(cpu_diff_acc(a->nelems, -scale, a->data, b->data, b->grad));
         break;
     }

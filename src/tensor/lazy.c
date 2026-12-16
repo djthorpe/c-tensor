@@ -117,9 +117,12 @@ static void lazy_lifetimes(tensor_pool_t *pool, tensor_t *back)
     }
     for (tensor_t *t = back; t != NULL; t = t->next, step++)
     {
-        if (!t->pending || t->op == OP_VIEW)
+        if (t->op == OP_VIEW)
         {
-            continue; // Nothing to do
+            // Nothing to do, unless it's the loss: its gradient is set here, and
+            // the rest of its owner's have to be zero by then
+            lazy_use_grad(t == back ? t : NULL, step);
+            continue;
         }
         bool self, a, b;
         tensor_op_backward_reads(t, &self, &a, &b);
@@ -392,10 +395,8 @@ bool tensor_list_run(tensor_pool_t *pool, tensor_t *t, tensor_t *back)
     }
     for (tensor_t *p = back; p != NULL; p = p->next, step++)
     {
-        if (!p->pending)
-        {
-            continue;
-        }
+        // Some of these may have run straight away, before the list. Their
+        // gradients still have to go further back.
         lazy_zero_grad(p->a, step);
         lazy_zero_grad(p->b, step);
         if (p == back)
