@@ -4,13 +4,16 @@ MNIST_DIR := examples/mnist/data
 DIGITS_MODEL := $(BUILD_DIR)/digits.gguf
 CMAKE := $(shell which cmake)
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt clean
+# Set to ON to use the GPU of a Mac: make CTENSOR_METAL=ON test
+CTENSOR_METAL ?= OFF
+
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal clean
 
 all: build
 
 config:
 	@test -x "$(CMAKE)" || (echo "Missing cmake binary" && exit 1)
-	@$(CMAKE) -B $(BUILD_DIR) -D CMAKE_BUILD_TYPE=$(BUILD_TYPE)
+	@$(CMAKE) -B $(BUILD_DIR) -D CMAKE_BUILD_TYPE=$(BUILD_TYPE) -D CTENSOR_METAL=$(CTENSOR_METAL)
 
 build: config
 	@$(CMAKE) --build $(BUILD_DIR)
@@ -63,6 +66,10 @@ names_attention: build
 
 names_gpt: build
 	@$(BUILD_DIR)/names_gpt examples/names/names.txt
+
+# Needs CTENSOR_METAL=ON
+metal: build
+	@$(BUILD_DIR)/metal
 
 mnist-data:
 	@examples/mnist/download.sh $(MNIST_DIR)

@@ -14,6 +14,7 @@ tensors, gradients and backpropagation.
 - Against overfitting: `tensor_weight_decay` and `tensor_dropout`.
 - A small layer API (`tensor/nn.h`) for building networks from linear, convolution, embedding, recurrent (RNN and GRU), transformer and activation layers.
 - Writing text with a small GPT, using `nn_generate`.
+- Large matrix multiplies on the [GPU of a Mac](examples/metal/README.md), with Metal.
 - Saving and loading networks as [GGUF](examples/digits/README.md) files, the format llama.cpp uses (`tensor/gguf.h`).
 
 ## Setup
@@ -49,7 +50,13 @@ CC=clang make test
 
 The default build is optimised. For stepping through the code in a debugger, use `make BUILD_TYPE=Debug`.
 
-To use CMake directly, without make:
+On a Mac with Apple silicon, set `CTENSOR_METAL` to use the GPU. It works with every `make` command, and doesn't need Xcode:
+
+```bash
+make CTENSOR_METAL=ON test
+```
+
+To use CMake directly, without make (add `-D CTENSOR_METAL=ON` to the first line for the GPU):
 
 ```bash
 cmake -B build
@@ -74,6 +81,7 @@ make names_rnn   # the same, with a recurrent network
 make names_gru   # compare that with a GRU, which chooses what to remember
 make names_attention # look back at every letter, with a tiny transformer
 make names_gpt   # the same, as a small GPT built from layers
+make CTENSOR_METAL=ON metal # compare the CPU with a Mac's GPU
 ```
 
 The [examples](examples/README.md) are meant to be read in order.
@@ -118,7 +126,7 @@ For additional notes, check each example's README file, which are all indexed in
 - `src/tensor/autograd.c` — orders the graph and runs backprop.
 - `src/nn/nn.c` — the layer API, built only on the public tensor functions.
 - `src/gguf/gguf.c` — reads and writes GGUF files.
-- `src/cpu/kernels.c` — all the arithmetic, on plain float buffers. Another
-  backend (a GPU) would supply its own versions of these.
+- `src/cpu/kernels.c` — all the arithmetic, on plain float buffers.
+- `src/metal/` — matrix multiplication for a Mac's GPU: the kernel, and the code which runs it.
 - `tests/` — the tests, including a comparison of backprop with finite differences.
 - `examples` — contains various example projects demonstrating the use of the library for different tasks.

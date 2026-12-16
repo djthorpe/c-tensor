@@ -17,6 +17,9 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
     set(CMAKE_C_FLAGS_RELWITHDEBINFO "-O3 -g")
 endif()
 
+# Use the GPU of a Mac (Apple silicon), through Metal
+option(CTENSOR_METAL "Run large matrix multiplies on the GPU with Metal" OFF)
+
 # Library
 add_library(tensor STATIC
     src/base/debug.c
@@ -36,6 +39,27 @@ target_include_directories(tensor
 find_library(MATH_LIBRARY m)
 if(MATH_LIBRARY)
     target_link_libraries(tensor PUBLIC ${MATH_LIBRARY})
+endif()
+
+if(CTENSOR_METAL)
+    if(NOT APPLE)
+        message(FATAL_ERROR "CTENSOR_METAL needs a Mac")
+    endif()
+    enable_language(OBJC)
+    target_compile_definitions(tensor PUBLIC CTENSOR_METAL)
+    target_sources(tensor PRIVATE src/metal/metal.m)
+    set_source_files_properties(src/metal/metal.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(tensor PUBLIC "-framework Foundation" "-framework Metal")
+
+    # Put the source of the kernels inside the library, as an array of bytes. It's
+    # compiled when a program runs, so this doesn't need Xcode.
+    set(KERNELS ${CMAKE_CURRENT_LIST_DIR}/src/metal/kernels.metal)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${KERNELS})
+    file(READ ${KERNELS} KERNELS_HEX HEX)
+    string(REGEX REPLACE "(..)" "0x\\1," KERNELS_HEX "${KERNELS_HEX}")
+    file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/kernels_metal.h
+        CONTENT "static const unsigned char kernels_metal[] = {@KERNELS_HEX@};\n" @ONLY)
+    target_include_directories(tensor PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 endif()
 
 # Tests
@@ -67,6 +91,11 @@ add_test(NAME attention COMMAND attention)
 add_executable(gpt tests/gpt.c)
 target_link_libraries(gpt tensor)
 add_test(NAME gpt COMMAND gpt)
+if(CTENSOR_METAL)
+    add_executable(metal_kernels tests/metal_kernels.c)
+    target_link_libraries(metal_kernels tensor)
+    add_test(NAME metal_kernels COMMAND metal_kernels)
+endif()
 
 # Examples
 add_executable(xor examples/xor/main.c)
@@ -110,3 +139,6 @@ target_link_libraries(names_attention tensor)
 
 add_executable(names_gpt examples/names_gpt/main.c examples/names/names.c)
 target_link_libraries(names_gpt tensor)
+
+add_executable(metal examples/metal/main.c)
+target_link_libraries(metal tensor)

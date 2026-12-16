@@ -1,0 +1,62 @@
+#ifndef TENSOR_PRIVATE_METAL_KERNELS_H
+#define TENSOR_PRIVATE_METAL_KERNELS_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+// The GPU in a Mac, through Apple's Metal. Only in builds with CTENSOR_METAL.
+// In others, or when there's no suitable GPU, these all return false or NULL,
+// and the CPU does the work. The check for CTENSOR_METAL is only made here, so
+// the code which calls these doesn't need one.
+
+#ifdef CTENSOR_METAL
+
+// Turn the GPU on or off. Returns true if it's on.
+bool metal_enable(bool on);
+
+// Allocate memory which the CPU and the GPU can both use, so that nothing has to
+// be copied between them. Returns NULL if it can't.
+void *metal_alloc(size_t size);
+
+// Free memory from metal_alloc. Returns false if it came from somewhere else.
+bool metal_free(void *mem);
+
+// As cpu_matmul, for a batch of matrices one after another. Waits for the
+// result. Returns false, without changing out, if the GPU can't be used: it's
+// turned off, or the memory isn't from metal_alloc.
+bool metal_matmul(uint32_t batch, uint32_t n, uint32_t k, uint32_t m,
+                  const float *a, bool ta, const float *b, bool tb,
+                  float *out, bool acc);
+
+#else
+
+static inline bool metal_enable(bool on)
+{
+    (void)on;
+    return false;
+}
+
+static inline void *metal_alloc(size_t size)
+{
+    (void)size;
+    return NULL;
+}
+
+static inline bool metal_free(void *mem)
+{
+    (void)mem;
+    return false;
+}
+
+static inline bool metal_matmul(uint32_t batch, uint32_t n, uint32_t k, uint32_t m,
+                                const float *a, bool ta, const float *b, bool tb,
+                                float *out, bool acc)
+{
+    (void)batch, (void)n, (void)k, (void)m, (void)a, (void)ta, (void)b, (void)tb, (void)out, (void)acc;
+    return false;
+}
+
+#endif
+
+#endif

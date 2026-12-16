@@ -54,6 +54,16 @@ void tensor_pool_zero(tensor_pool_t *pool);
 void *tensor_pool_alloc(tensor_pool_t *pool, size_t size, uint32_t *id);
 
 /**
+ * Turn the GPU on or off. In a build with CTENSOR_METAL it starts on, and large
+ * matrix multiplies run there. The results can differ slightly in rounding.
+ *
+ * @return            true if the GPU is on. It's false for a build without
+ *                    CTENSOR_METAL, or a computer without a suitable GPU: then
+ *                    everything runs on the CPU.
+ */
+bool tensor_use_gpu(bool on);
+
+/**
  * Return the total size of the memory pool in bytes
  */
 size_t tensor_pool_size(tensor_pool_t *pool);
