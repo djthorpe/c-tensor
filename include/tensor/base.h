@@ -64,6 +64,16 @@ void *tensor_pool_alloc(tensor_pool_t *pool, size_t size, uint32_t *id);
 bool tensor_use_gpu(bool on);
 
 /**
+ * Check whether the GPU can use the tensors in a pool. A pool which is too large
+ * for the GPU still works, but everything in it runs on the CPU.
+ *
+ * @param pool        The memory pool
+ * @return            true if the GPU can use the pool's memory, whether or not
+ *                    it's turned on
+ */
+bool tensor_pool_gpu(tensor_pool_t *pool);
+
+/**
  * Return the total size of the memory pool in bytes
  */
 size_t tensor_pool_size(tensor_pool_t *pool);

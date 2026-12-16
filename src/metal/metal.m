@@ -3,6 +3,8 @@
 
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "metal/kernels.h"
@@ -19,24 +21,25 @@ typedef struct
     uint32_t acc;
 } matmul_args_t;
 
-static bool enabled = true;
+static atomic_bool enabled = true;
 static id<MTLDevice> device;
 static id<MTLCommandQueue> queue;
 static id<MTLComputePipelineState> matmul;
 
 // All the memory from metal_alloc. There's one for each pool, so only a few.
+// Every pool shares the list, and pools can be used by different threads, so
+// only use it while holding the lock.
 static NSMutableArray<id<MTLBuffer>> *buffers;
+static pthread_mutex_t buffers_lock = PTHREAD_MUTEX_INITIALIZER;
 
 ///////////////////////////////////////////////////////////////////////////////
 // PRIVATE METHODS
 
-// Find the GPU, the first time it's needed
+// Find the GPU, the first time it's needed. Other threads wait until it's done.
 static bool metal_device(void)
 {
-    static bool tried = false;
-    if (!tried)
-    {
-        tried = true;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
         device = MTLCreateSystemDefaultDevice();
         // Multiplying 8 x 8 blocks needs Apple's own GPUs: an M1 or later
         if (![device supportsFamily:MTLGPUFamilyApple7])
@@ -45,17 +48,19 @@ static bool metal_device(void)
         }
         queue = [device newCommandQueue];
         buffers = [NSMutableArray array];
-    }
+    });
     return device != nil && queue != nil;
 }
 
 // Compile the kernels, the first time they're needed
 static bool metal_kernels(void)
 {
-    static bool tried = false;
-    if (!tried && metal_device())
+    static dispatch_once_t once;
+    if (!metal_device())
     {
-        tried = true;
+        return false;
+    }
+    dispatch_once(&once, ^{
         NSError *error = nil;
         NSString *source = [[NSString alloc] initWithBytes:kernels_metal length:sizeof(kernels_metal) encoding:NSUTF8StringEncoding];
         id<MTLLibrary> library = [device newLibraryWithSource:source options:nil error:&error];
@@ -71,7 +76,7 @@ static bool metal_kernels(void)
         {
             matmul = nil;
         }
-    }
+    });
     return matmul != nil;
 }
 
@@ -79,16 +84,20 @@ static bool metal_kernels(void)
 static id<MTLBuffer> metal_buffer(const void *mem, size_t size, NSUInteger *offset)
 {
     uintptr_t at = (uintptr_t)mem;
+    id<MTLBuffer> found = nil;
+    pthread_mutex_lock(&buffers_lock);
     for (id<MTLBuffer> buffer in buffers)
     {
         uintptr_t start = (uintptr_t)buffer.contents;
         if (at >= start && at - start < buffer.length && size <= buffer.length - (at - start))
         {
             *offset = at - start;
-            return buffer;
+            found = buffer;
+            break;
         }
     }
-    return nil;
+    pthread_mutex_unlock(&buffers_lock);
+    return found;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -107,12 +116,19 @@ void *metal_alloc(size_t size)
 {
     @autoreleasepool
     {
-        id<MTLBuffer> buffer = metal_device() ? [device newBufferWithLength:size options:MTLResourceStorageModeShared] : nil;
+        // Asking for more than the largest buffer can be an error, not just nil
+        if (!metal_device() || size > device.maxBufferLength)
+        {
+            return NULL;
+        }
+        id<MTLBuffer> buffer = [device newBufferWithLength:size options:MTLResourceStorageModeShared];
         if (buffer == nil)
         {
             return NULL;
         }
+        pthread_mutex_lock(&buffers_lock);
         [buffers addObject:buffer];
+        pthread_mutex_unlock(&buffers_lock);
         return buffer.contents;
     }
 }
@@ -121,15 +137,27 @@ bool metal_free(void *mem)
 {
     @autoreleasepool
     {
-        for (NSUInteger i = 0; i < buffers.count; i++)
+        bool found = false;
+        pthread_mutex_lock(&buffers_lock);
+        for (NSUInteger i = 0; i < buffers.count && !found; i++)
         {
             if (buffers[i].contents == mem)
             {
                 [buffers removeObjectAtIndex:i];
-                return true;
+                found = true;
             }
         }
-        return false;
+        pthread_mutex_unlock(&buffers_lock);
+        return found;
+    }
+}
+
+bool metal_has(const void *mem, size_t size)
+{
+    @autoreleasepool
+    {
+        NSUInteger offset;
+        return metal_kernels() && metal_buffer(mem, size, &offset) != nil;
     }
 }
 

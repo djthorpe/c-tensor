@@ -52,8 +52,10 @@ static double time_training(tensor_pool_t *step, const size_config_t *size, bool
 {
     tensor_use_gpu(gpu);
     tensor_pool_t *params = tensor_pool_create(512 * 1024 * 1024);
-    if (params == NULL)
+    if (params == NULL || !tensor_pool_gpu(params))
     {
+        fprintf(stderr, "There isn't enough memory which the GPU can use\n");
+        tensor_pool_destroy(params);
         return 0;
     }
     tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(params, 1);
@@ -111,6 +113,12 @@ int main(void)
     if (pool == NULL || rng == NULL)
     {
         fprintf(stderr, "out of memory\n");
+        return EXIT_FAILURE;
+    }
+    // Otherwise the CPU would do all the work, and we'd be comparing it with itself
+    if (!tensor_pool_gpu(pool))
+    {
+        fprintf(stderr, "The GPU can't use a pool of 3 GB\n");
         return EXIT_FAILURE;
     }
 

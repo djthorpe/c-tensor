@@ -22,6 +22,9 @@ void *metal_alloc(size_t size);
 // Free memory from metal_alloc. Returns false if it came from somewhere else.
 bool metal_free(void *mem);
 
+// Returns true if the GPU can use this memory: it's from metal_alloc
+bool metal_has(const void *mem, size_t size);
+
 // As cpu_matmul, for a batch of matrices one after another. Waits for the
 // result. Returns false, without changing out, if the GPU can't be used: it's
 // turned off, or the memory isn't from metal_alloc.
@@ -46,6 +49,12 @@ static inline void *metal_alloc(size_t size)
 static inline bool metal_free(void *mem)
 {
     (void)mem;
+    return false;
+}
+
+static inline bool metal_has(const void *mem, size_t size)
+{
+    (void)mem, (void)size;
     return false;
 }
 
