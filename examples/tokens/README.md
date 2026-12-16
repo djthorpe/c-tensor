@@ -1,6 +1,6 @@
 # From letters to tokens
 
-So far, the networks have read and written names, one letter at a time. The next step is real text: sentences, and whole books. Before a network can read those, we have to choose what to cut the text into. This example does only that, so there's no network in it.
+So far, the networks have read and written names, one letter at a time. The next step is real text: sentences, and whole books. Before a network can read those, someone has to choose what to cut the text into. This example does only that, so there's no network in it.
 
 ```bash
 make tokens
@@ -12,7 +12,7 @@ It takes about 15 seconds, after downloading nine books the first time.
 
 **Letters** worked for names, but they make real text very long. "It was the best of times, it was the worst of times" is 51 letters, counting spaces. To look back one page, the network would have to look back thousands of positions, and attention gets much slower with more of those.
 
-**Whole words** would make it short, but there are too many. These books have 43,501 different words, and a third of them are found only once. Worse, there would be no way to write a new one. We keep back part of each book for testing, 241,049 words in all, and 3,613 of those are never found in the rest.
+**Whole words** would make it short, but there are too many. These books have 43,501 different words, and a third of them are found only once. Worse, there would be no way to write a new one. Part of each book is kept back for testing, 241,049 words in all, and 3,613 of those are never found in the rest.
 
 The answer is something in between: whole words for common ones, and pieces for the others. These pieces are called **tokens**.
 
@@ -25,7 +25,7 @@ Nobody writes the list of tokens by hand. It's learned from the text, with a sim
 3. Join them, to make a new token.
 4. Go back to step 2, until there are enough.
 
-Here it is for "hug hug hugs hugs pun pun". To keep it short, we'll stop after making 3 new tokens. It's written with `_` for a space and `|` between words. The tokens made by joining are in `< >`, and everything else is still a single letter:
+Here it is for "hug hug hugs hugs pun pun". To keep it short, it stops after making 3 new tokens. It's written with `_` for a space and `|` between words. The tokens made by joining are in `< >`, and everything else is still a single letter:
 
 | Step | Most often together | The text afterwards |
 | --- | --- | --- |
@@ -36,14 +36,14 @@ Here it is for "hug hug hugs hugs pun pun". To keep it short, we'll stop after m
 
 In step 1, `u` and `g` are also together 4 times. When there's a tie, it doesn't matter much which goes first.
 
-That's the 3 new tokens we asked for, so this is the end result:
+That's the 3 new tokens it was asked for, so this is the end result:
 
 - **The tokens:** the single letters `_`, `g`, `h`, `n`, `p`, `s` and `u`, and the new ones `<hu>`, `<hug>` and `<_hug>`.
 - **The text:** `<hug>` `<_hug>` `<_hug>` `s` `<_hug>` `s` `_` `p` `u` `n` `_` `p` `u` `n`
 
 The text was 25 letters, and now it's 14 tokens. `hug` is common, so it became a single token. `hugs` is a word it knows and an ending. `pun` is rarer, so it's still in single letters, but it can be written all the same.
 
-If we had asked for more, the next ones would have been `<_p>`, `<un>`, `<_hugs>` and `<_pun>`. Then each word would be one token, and the text only 6. Real text has far too many different words for that, so there are always some left in pieces.
+With more joins, the next ones would have been `<_p>`, `<un>`, `<_hugs>` and `<_pun>`. Then each word would be one token, and the text only 6. Real text has far too many different words for that, so there are always some left in pieces.
 
 Two details:
 
@@ -54,7 +54,7 @@ Two details:
 
 The program learns 4,096 tokens from nine books: all of Shakespeare, four novels by Charles Dickens, two by Jane Austen, and one each by Emily and Charlotte Brontë. The last tenth of each is kept back for testing.
 
-Why 4,096? It's our choice, like the 3 above. It includes the 256 tokens for single letters, so the program makes 3,840 joins. That's enough for the common words to be single tokens, but still small enough for a small network. [How many tokens?](#how-many-tokens) compares it with other numbers.
+Why 4,096? It's a choice, like the 3 above. It includes the 256 tokens for single letters, so the program makes 3,840 joins. That's enough for the common words to be single tokens, but still small enough for a small network. [How many tokens?](#how-many-tokens) compares it with other numbers.
 
 The first pairs are what you'd expect in English. `the` takes only two steps:
 
@@ -114,7 +114,7 @@ tensor_t *tokens = tensor_bpe_encode(pool, bpe, "Wherefore art thou Romeo?", 25)
 
 ## In and out
 
-A network only ever sees the numbers. So we turn text into tokens on the way in, and tokens back into text on the way out:
+A network only ever sees the numbers. So text is turned into tokens on the way in, and tokens back into text on the way out:
 
 ```
   "It was the best"                                  " of"
@@ -130,7 +130,7 @@ A network only ever sees the numbers. So we turn text into tokens on the way in,
 
 The list of all the tokens and their numbers is called the **vocabulary**. The vocabulary, together with the joins which made it, is called a **tokenizer**.
 
-It has to be the same one on both sides, and the same one the network was trained with. The numbers mean nothing by themselves: 286 is ` of` only because it was the 31st pair that we joined. With a different vocabulary, 286 would be something else, and the network would read and write nonsense. So the tokenizer is kept with the network: `tensor_bpe_save` writes it to a file, and `tensor_bpe_load` reads it back.
+It has to be the same one on both sides, and the same one the network was trained with. The numbers mean nothing by themselves: 286 is ` of` only because it was the 31st pair to be joined. With a different vocabulary, 286 would be something else, and the network would read and write nonsense. So the tokenizer is kept with the network: `tensor_bpe_save` writes it to a file, and `tensor_bpe_load` reads it back.
 
 ## How many tokens?
 

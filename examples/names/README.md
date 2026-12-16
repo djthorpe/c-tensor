@@ -57,7 +57,7 @@ The network sees three characters and predicts the next. "ann" gives four exampl
 
 So this is classification again, as with the digits, but with 27 classes: 26 letters and the end of the name. The loss is the same cross-entropy.
 
-There's no single right answer, though. After "jo" both "h" and "s" are fine. The loss can't reach zero, and what we want from the network is good *probabilities*. That's why it's compared with two simple guesses, and not scored by accuracy.
+There's no single right answer, though. After "jo" both "h" and "s" are fine. The loss can't reach zero, and what's wanted from the network is good *probabilities*. That's why it's compared with two simple guesses, and not scored by accuracy.
 
 ## Embeddings
 
@@ -141,7 +141,7 @@ Embeddings are now used wherever things need comparing by meaning:
 
 ## Picking the next character
 
-Back to our 27 characters. The network has looked up its three rows and turned them into 27 logits, one for each character that could come next. Now it has to choose one.
+Back to the 27 characters. The network has looked up its three rows and turned them into 27 logits, one for each character that could come next. Now it has to choose one.
 
 Always picking the likeliest character would give the same name every time. `tensor_sample` picks at random instead, using the network's probabilities.
 

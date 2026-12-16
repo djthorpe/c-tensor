@@ -88,7 +88,7 @@ When you finish, the program prints the last prompt, so that you can see exactly
 A chatbot works in the same way. Each time you send a message, the model reads the conversation so far, and carries on from it. The main differences are:
 
 - **Marking the turns.** Names and blank lines aren't reliable, as they could be part of what someone says. So there are special tokens, which can't be typed, for where each turn starts and ends, and whose it is. The model ends its turn by writing one, as with the end token for names.
-- **A longer memory.** They can read many thousands of tokens at once, but there's still a limit. What fits is called the **context window**. Ours is 128 tokens.
+- **A longer memory.** They can read many thousands of tokens at once, but there's still a limit. What fits is called the **context window**. Here it's 128 tokens.
 - **More training.** They've been trained on many examples of good conversations, so they have learned to answer.
 
 ## What limits it

@@ -513,6 +513,84 @@ static void test_scores(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
     remove(PATH);
 }
 
+// The loss for a short text, which the network is trained to repeat
+static float lora_step(tensor_pool_t *pool, nn_t *net, tensor_t *x, tensor_t *y)
+{
+    tensor_t *out = nn_forward_train(pool, net, x);
+    tensor_t *loss = out ? tensor_cross_entropy(pool, tensor_reshape(pool, out, (uint32_t[]){LENGTH, TOKENS, 0}), y) : NULL;
+    return tensor_backward(loss) && isfinite(nn_clip_grad(net, 1)) && nn_adam(net, 0.02f) ? tensor_item(loss) : NAN;
+}
+
+static float worst_difference(tensor_t *a, tensor_t *b)
+{
+    float worst = a != NULL && b != NULL ? 0 : NAN;
+    for (uint32_t i = 0; a != NULL && b != NULL && i < tensor_nelems(a); i++)
+    {
+        float difference = fabsf(tensor_data(a)[i] - tensor_data(b)[i]);
+        if (isnan(difference))
+        {
+            return NAN; // fmaxf would ignore it
+        }
+        worst = fmaxf(worst, difference);
+    }
+    return worst;
+}
+
+static void test_lora(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
+{
+    nn_t *from = build(pool, rng);
+    tensor_t *x = tensor_create_int32(pool, (uint32_t[]){1, LENGTH, 0}, (int32_t[]){1, 4, 2, 0, 3, 3, 1});
+    tensor_t *y = tensor_create_int32(pool, (uint32_t[]){LENGTH, 0}, (int32_t[]){4, 2, 0, 3, 3, 1, 2});
+    check("lora: needs a network without gradients", !nn_lora(from, 2));
+    nn_save(from, PATH);
+    tensor_pool_use_grad(pool, false);
+    tensor_math_rand_generator_t *used = tensor_math_rand_generator_create(pool, 7), *same_seed = tensor_math_rand_generator_create(pool, 7);
+    nn_t *net = nn_load(pool, rng, PATH), *other = nn_load(pool, used, PATH);
+    tensor_pool_use_grad(pool, true);
+    tensor_t *before = nn_forward(pool, net, x);
+    check("lora: nothing to merge or save", !nn_lora_merge(net) && !nn_lora_save(net, PATH));
+    check("lora: changes nothing at first", !nn_lora(net, 0) && nn_lora(net, 2) && !nn_lora(net, 2) && worst_difference(before, nn_forward(pool, net, x)) == 0);
+
+    float first = lora_step(pool, net, x, y), last = 0;
+    for (int i = 0; i < 60; i++)
+    {
+        last = lora_step(pool, net, x, y);
+    }
+    nn_weight_decay(net, 0.1f, 0.1f);
+    check("lora: learns", last < first * 0.8f);
+    bool same = true;
+    for (size_t i = 0; i < WEIGHTS; i++)
+    {
+        const char *name = weights[i].name + strlen("layer.0.");
+        uint32_t layer = (uint32_t)(weights[i].name[strlen("layer.")] - '0');
+        tensor_t *a = nn_find(from, layer, name), *b = nn_find(net, layer, name);
+        same = same && (a == NULL) == (b == NULL) && (a == NULL || memcmp(tensor_data(a), tensor_data(b), tensor_nelems(a) * sizeof(float)) == 0);
+    }
+    check("lora: the network's own weights don't change", same);
+
+    tensor_t *after = nn_forward(pool, net, x);
+    check("lora: can't be saved as a whole network", !nn_save(net, PATH));
+    check("lora: saved and loaded", nn_lora_save(net, PATH) && nn_load(pool, rng, PATH) == NULL && nn_lora_load(other, PATH) && worst_difference(after, nn_forward(pool, other, x)) == 0);
+    check("lora: loading uses no random numbers", tensor_math_rand_uint64(used) == tensor_math_rand_uint64(same_seed));
+    check("lora: into another network", !nn_lora_load(from, PATH) && !nn_lora_load(NULL, PATH));
+
+    // One where the transformer didn't fit in its pool, so that it has no weights
+    tensor_pool_t *small = tensor_pool_create(256 * 1024);
+    tensor_pool_use_grad(small, false);
+    nn_t *failed = nn_create(small, rng);
+    nn_tokens(failed, TOKENS, WIDTH, LENGTH);
+    while (tensor_pool_alloc(small, 16, NULL) != NULL)
+    {
+    }
+    nn_transformer(failed, WIDTH, HEADS);
+    check("lora: a network which failed to build", nn_find(failed, 0, "weight") != NULL && !nn_lora(failed, 2) && !nn_lora_load(failed, PATH));
+    tensor_pool_destroy(small);
+    check("lora: merged", nn_lora_merge(net) && nn_find(net, 1, "query.down") == NULL && worst_difference(after, nn_forward(pool, net, x)) < 1e-4f && worst_difference(before, after) > 0.01f);
+    check("lora: saved after merging", nn_save(net, PATH) && worst_difference(after, nn_forward(pool, nn_load(pool, rng, PATH), x)) < 1e-4f);
+    check("lora: from something else", !nn_lora_load(net, PATH) && !nn_lora_load(net, "nope"));
+    remove(PATH);
+}
+
 int main(void)
 {
     tensor_pool_t *pool = tensor_pool_create(32 << 20);
@@ -524,6 +602,7 @@ int main(void)
         test_layers(pool, rng);
         test_generate(pool, rng);
         test_fill(pool, rng);
+        test_lora(pool, rng);
     }
     test_scores(pool, rng);
     test_mistakes(pool, rng);

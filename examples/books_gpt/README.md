@@ -82,7 +82,7 @@ It tells you how many tokens the network is choosing between, if they were all e
 | 1 | 0 | 1 | someone who knows the answer |
 | 1/2 | 0.693 | 2 | guessing which way a coin will land |
 | 1/6 | 1.792 | 6 | guessing the roll of a dice |
-| 1/4096 | 8.318 | 4,096 | picking any of our tokens at random |
+| 1/4096 | 8.318 | 4,096 | picking any of the tokens at random |
 
 So lower is better, and 1 is perfect. No network can get to 1 on real text, because there's never only one way to carry on. After "It was a", even the author could have chosen many different words.
 

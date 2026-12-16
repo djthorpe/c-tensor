@@ -24,7 +24,7 @@ This is one step of training, which is one batch, on an M4 Max:
 
 The first is the size of `names_gpt`. The last is still small: GPT-2 small has 124 million parameters. But on the CPU each step takes more than five and a half seconds. Training takes thousands of steps, and 5,000 of them would take nearly eight hours. With the GPU, it's about 11 minutes.
 
-That's against our own CPU code, which is far from the best a CPU can do: see [below](#cpus-can-do-this-too).
+That's against this library's own CPU code, which is far from the best a CPU can do: see [below](#cpus-can-do-this-too).
 
 ## Why a GPU is good at this
 
@@ -100,18 +100,18 @@ tensor_use_gpu_for(TENSOR_GPU_MATMUL | TENSOR_GPU_SOFTMAX);
 
 ## CPUs can do this too
 
-Our CPU code is written to be easy to read. It uses one core, and ordinary instructions which work on a few numbers at a time.
+This library's CPU code is written to be easy to read. It uses one core, and ordinary instructions which work on a few numbers at a time.
 
 Many newer CPUs also have special instructions for multiplying matrices, which work on whole tiles, much like the kernel above. Arm calls its version **SME**, and the M4 has it. Intel's is called **AMX**, in some of its server processors. Apple's Accelerate library uses whatever the Mac has. These are the times on the same M4 Max, with Accelerate kept to one thread:
 
-| Size | Our CPU code | Accelerate, on the CPU | Our kernel, on the GPU |
+| Size | This library, on the CPU | Accelerate, on the CPU | This library, on the GPU |
 | --- | --- | --- | --- |
 | 128 × 128 | 0.10 ms | 0.003 ms | 0.13 ms |
 | 512 × 512 | 7.8 ms | 0.15 ms | 0.19 ms |
 | 1024 × 1024 | 63 ms | 1.3 ms | 0.57 ms |
 | 2048 × 2048 | 512 ms | 9.8 ms | 3.5 ms |
 
-That's about 50 times faster than ours, on the same CPU. For small matrices it beats the GPU easily, as there's nothing to send and no waiting. The GPU only pulls ahead for large ones, but those are what big networks are made of.
+That's about 50 times faster than this library, on the same CPU. For small matrices it beats the GPU easily, as there's nothing to send and no waiting. The GPU only pulls ahead for large ones, but those are what big networks are made of.
 
 These are only for multiplying, without making room for the result, so they're a little shorter than the ones above. The library doesn't use these instructions yet ([#43](https://github.com/djthorpe/c-tensor/issues/43)).
 
