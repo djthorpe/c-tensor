@@ -163,11 +163,31 @@ static void tensor_matmul_sizes(tensor_t *a, tensor_t *b, uint32_t *batch, uint3
 // anything smaller than that isn't worth sending.
 #define TENSOR_GPU_MIN (4 * 1024 * 1024)
 
+// The GPU works on whole tiles of 32 x 32, so a smaller matrix is filled up with
+// zeros. It's so much faster than the CPU that it can afford to do 64 times the
+// multiplications which are needed, as it does for 8 x 8, but not many more.
+#define TENSOR_GPU_TILE 32
+#define TENSOR_GPU_WASTE 64
+
+// The size of a matrix once it's filled up to whole tiles
+static double tensor_gpu_tiles(uint32_t n)
+{
+    return ((double)n + TENSOR_GPU_TILE - 1 - (n - 1) % TENSOR_GPU_TILE);
+}
+
+// Decide whether a batch of matrices is worth sending to the GPU
+static bool tensor_gpu_worth(uint32_t batch, uint32_t n, uint32_t k, uint32_t m)
+{
+    double needed = (double)n * k * m;
+    double done = tensor_gpu_tiles(n) * tensor_gpu_tiles(k) * tensor_gpu_tiles(m);
+    return batch * needed >= TENSOR_GPU_MIN && done <= TENSOR_GPU_WASTE * needed;
+}
+
 // Multiply a batch of matrices, as cpu_matmul, on the GPU or the CPU
 static void tensor_matmul_run(uint32_t batch, uint32_t n, uint32_t k, uint32_t m,
                               const float *a, bool ta, const float *b, bool tb, float *out, bool acc)
 {
-    if ((double)batch * n * k * m >= TENSOR_GPU_MIN && metal_matmul(batch, n, k, m, a, ta, b, tb, out, acc))
+    if (tensor_gpu_worth(batch, n, k, m) && metal_matmul(batch, n, k, m, a, ta, b, tb, out, acc))
     {
         return;
     }

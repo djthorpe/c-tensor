@@ -118,16 +118,20 @@ static void *use_pools(void *arg)
 static void test_threads(void)
 {
     pthread_t threads[8];
-    bool ok[8], all = true;
+    bool ok[8], started[8], all = true;
     for (int i = 0; i < 8; i++)
     {
         ok[i] = true;
-        all = pthread_create(&threads[i], NULL, use_pools, &ok[i]) == 0 && all;
+        started[i] = pthread_create(&threads[i], NULL, use_pools, &ok[i]) == 0;
     }
     for (int i = 0; i < 8; i++)
     {
-        pthread_join(threads[i], NULL);
-        all = all && ok[i];
+        // Only wait for those which started
+        if (started[i])
+        {
+            pthread_join(threads[i], NULL);
+        }
+        all = all && started[i] && ok[i];
     }
     check("a pool for each thread", all);
 }
