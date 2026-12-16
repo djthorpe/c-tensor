@@ -117,13 +117,17 @@ static uint32_t bpe_word_gpt2(const char *text, size_t size)
             n += more;
         }
     }
-    while (n < size && n < BPE_MAX_WORD_GPT2)
+    while (n < size)
     {
         uint32_t more = unicode_next(text + n, size - n, &next);
         if (next != kind)
         {
             // The last of several spaces is left for the word after them
             return kind == UNICODE_SPACE && last > 0 ? last : n;
+        }
+        if (n >= BPE_MAX_WORD_GPT2)
+        {
+            return n;
         }
         last = n;
         n += more;
@@ -685,8 +689,11 @@ tensor_bpe_t *tensor_bpe_from_gguf(tensor_pool_t *pool, tensor_gguf_t *file)
         fprintf(stderr, "bpe: the file has no tokenizer which can be used\n");
         return NULL;
     }
-    uint32_t end;
-    tensor_bpe_t *bpe = bpe_create(pool, pairs, bytes, words != NULL, tensor_gguf_get_uint32(file, BPE_END, &end));
+    // The token for the end of a text can only come after all the others
+    uint32_t end = 0;
+    bool ends = tensor_gguf_get_uint32(file, BPE_END, &end);
+    bool ok = !ends || end - TENSOR_BPE_BYTES == tensor_dim(pairs, 0);
+    tensor_bpe_t *bpe = ok ? bpe_create(pool, pairs, bytes, words != NULL, ends) : NULL;
     if (bpe == NULL)
     {
         fprintf(stderr, "bpe: the file's tokenizer is damaged, or there isn't enough memory\n");

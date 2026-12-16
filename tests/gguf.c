@@ -135,6 +135,20 @@ static void test_arrays(tensor_pool_t *pool)
     g = tensor_gguf_read(pool, PATH);
     check("lists: numbers are skipped", g && !tensor_gguf_get_strings(g, "n", &n) && tensor_gguf_get_uint32(g, "k", &after) && after == 7);
     check("lists: what was skipped can't be written", !tensor_gguf_write(g, PATH));
+
+    static const uint8_t zero[] = {
+        'G', 'G', 'U', 'F', 3, 0, 0, 0,                   // magic, version
+        0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0,   // no tensors, 2 metadata
+        1, 0, 0, 0, 0, 0, 0, 0, 's', 9, 0, 0, 0,          // key, array
+        8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0,               // of 2 strings
+        3, 0, 0, 0, 0, 0, 0, 0, 'a', 0, 'b',              // "a", a zero, "b"
+        1, 0, 0, 0, 0, 0, 0, 0, 'c',                      // "c"
+        1, 0, 0, 0, 0, 0, 0, 0, 'k', 4, 0, 0, 0, 7, 0, 0, 0, // key, uint32, 7
+    };
+    spit(zero, sizeof(zero));
+    after = 0;
+    g = tensor_gguf_read(pool, PATH);
+    check("lists: skipped if there's a zero in a string", g && !tensor_gguf_get_strings(g, "s", &n) && tensor_gguf_get_uint32(g, "k", &after) && after == 7 && !tensor_gguf_write(g, PATH));
 }
 
 static void test_alignment(tensor_pool_t *pool)
