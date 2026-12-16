@@ -38,6 +38,13 @@ void cpu_matmul(uint32_t n, uint32_t k, uint32_t m,
                 const float *a, bool ta, const float *b, bool tb,
                 float *restrict out, bool acc);
 
+// Swap two dimensions, a and b. The others are merged, so the input is
+// [outer, a, middle, b, inner] and out is [outer, b, middle, a, inner]. With acc
+// set, the result is added to out, and both have to be float32. Otherwise the
+// values are only moved, so they can be float32 or int32. Swapping twice gives
+// back the original.
+void cpu_transpose(uint32_t outer, uint32_t a, uint32_t middle, uint32_t b, uint32_t inner, const void *x, void *out, bool acc);
+
 // Copy row index[i] of a to row i of out, and the reverse: add row i of g to
 // row index[i] of out
 void cpu_gather(uint32_t n, uint32_t cols, const float *a, const int32_t *index, float *out);
@@ -76,6 +83,13 @@ void cpu_softmax(uint32_t rows, uint32_t cols, const float *a, float *out);
 
 // Softmax gradient, using its output y: out += y * (g - sum(g * y)), per row
 void cpu_softmax_backward_acc(uint32_t rows, uint32_t cols, const float *y, const float *g, float *out);
+
+// Layer normalisation: y = (x - mean) / sqrt(variance), for each row
+void cpu_layernorm(uint32_t rows, uint32_t cols, const float *x, float *out);
+
+// Layer normalisation gradient, using its input x and output y:
+// out += (g - mean(g) - y * mean(g * y)) / sqrt(variance), per row
+void cpu_layernorm_backward_acc(uint32_t rows, uint32_t cols, const float *x, const float *y, const float *g, float *out);
 
 // Cross-entropy: mean of -log(softmax(row)[label]), over the rows whose label
 // isn't TENSOR_IGNORE

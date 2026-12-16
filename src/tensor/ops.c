@@ -1,3 +1,4 @@
+#include <string.h>
 #include "tensor_private.h"
 #include "cpu/kernels.h"
 
@@ -145,24 +146,105 @@ tensor_t *tensor_mul(tensor_pool_t *pool, tensor_t *a, tensor_t *b)
     return tensor_binary(pool, OP_MUL, a, b);
 }
 
+// The sizes of a matmul: batch times [n,k] x [k,m]. With a single matrix b,
+// the matrices in a are stacked into one tall one, as each of its rows is
+// multiplied by b separately anyway.
+static void tensor_matmul_sizes(tensor_t *a, tensor_t *b, uint32_t *batch, uint32_t *n, uint32_t *k, uint32_t *m)
+{
+    *k = a->dims[a->ndims - 1];
+    *m = b->dims[b->ndims - 1];
+    *n = b->ndims == 2 ? a->nelems / *k : a->dims[a->ndims - 2];
+    *batch = a->nelems / *k / *n;
+}
+
 tensor_t *tensor_matmul(tensor_pool_t *pool, tensor_t *a, tensor_t *b)
 {
     if (a == NULL || b == NULL)
     {
         return NULL;
     }
-    if (a->ndims != 2 || b->ndims != 2 || a->dims[1] != b->dims[0])
+    bool ok = a->ndims >= 2 && b->ndims >= 2 && a->dims[a->ndims - 1] == b->dims[b->ndims - 2] &&
+              (b->ndims == 2 || b->ndims == a->ndims);
+    for (uint8_t i = 0; ok && i + 2 < b->ndims; i++)
     {
-        debug("tensor_matmul: need [n,k] x [k,m]\n");
+        ok = a->dims[i] == b->dims[i];
+    }
+    if (!ok)
+    {
+        debug("tensor_matmul: need [n,k] x [k,m], or batches of them\n");
         return NULL;
     }
-    uint32_t n = a->dims[0], k = a->dims[1], m = b->dims[1];
-    tensor_t *t = tensor_result(pool, OP_MATMUL, a, b, 2, (uint32_t[]){n, m});
+    uint32_t batch, n, k, m, dims[TENSOR_MAX_DIMS];
+    tensor_matmul_sizes(a, b, &batch, &n, &k, &m);
+    memcpy(dims, a->dims, sizeof(dims));
+    dims[a->ndims - 1] = m;
+    tensor_t *t = tensor_result(pool, OP_MATMUL, a, b, a->ndims, dims);
     if (t == NULL)
     {
         return NULL;
     }
-    cpu_matmul(n, k, m, a->data, false, b->data, false, t->data, false);
+    for (size_t i = 0; i < batch; i++)
+    {
+        cpu_matmul(n, k, m, a->data + i * n * k, false, b->data + i * k * m, false, t->data + i * n * m, false);
+    }
+    return t;
+}
+
+// Transpose x into out, where t is the result of tensor_transpose. Backwards,
+// it's the same swap from t's shape to a's.
+static void tensor_transpose_run(tensor_t *t, const uint32_t *dims, const void *x, void *out, bool acc)
+{
+    uint32_t i = t->swap[0], j = t->swap[1], outer = 1, middle = 1, inner = 1;
+    for (uint32_t d = 0; d < t->ndims; d++)
+    {
+        if (d < i)
+        {
+            outer *= dims[d];
+        }
+        else if (d > i && d < j)
+        {
+            middle *= dims[d];
+        }
+        else if (d > j)
+        {
+            inner *= dims[d];
+        }
+    }
+    cpu_transpose(outer, dims[i], middle, dims[j], inner, x, out, acc);
+}
+
+tensor_t *tensor_transpose(tensor_pool_t *pool, tensor_t *a, uint8_t i, uint8_t j)
+{
+    if (a == NULL)
+    {
+        return NULL;
+    }
+    if (i >= a->ndims || j >= a->ndims || i == j)
+    {
+        debug("tensor_transpose: need two different dimensions of the tensor\n");
+        return NULL;
+    }
+    uint32_t dims[TENSOR_MAX_DIMS];
+    memcpy(dims, a->dims, sizeof(dims));
+    dims[i] = a->dims[j];
+    dims[j] = a->dims[i];
+    // Values are only moved, so int32 is fine too. It never has a gradient.
+    bool ints = a->dtype == TENSOR_INT32;
+    tensor_t *t = ints ? tensor_alloc(pool, TENSOR_INT32, a->ndims, dims)
+                       : tensor_result(pool, OP_TRANSPOSE, a, NULL, a->ndims, dims);
+    if (t != NULL)
+    {
+        t->swap[0] = i < j ? i : j;
+        t->swap[1] = i < j ? j : i;
+        if (ints)
+        {
+            tensor_transpose_run(t, a->dims, a->idata, t->idata, false);
+        }
+        else
+        {
+            tensor_transpose_run(t, a->dims, a->data, t->data, false);
+        }
+    }
     return t;
 }
 
@@ -378,6 +460,21 @@ tensor_t *tensor_softmax(tensor_pool_t *pool, tensor_t *logits)
     return t;
 }
 
+tensor_t *tensor_layernorm(tensor_pool_t *pool, tensor_t *a)
+{
+    if (a == NULL)
+    {
+        return NULL;
+    }
+    tensor_t *t = tensor_result(pool, OP_LAYERNORM, a, NULL, a->ndims, a->dims);
+    if (t != NULL)
+    {
+        uint32_t cols = tensor_cols(a);
+        cpu_layernorm(a->nelems / cols, cols, a->data, t->data);
+    }
+    return t;
+}
+
 tensor_t *tensor_cross_entropy(tensor_pool_t *pool, tensor_t *logits, tensor_t *labels)
 {
     if (logits == NULL || labels == NULL)
@@ -533,11 +630,17 @@ void tensor_op_backward(tensor_t *t)
         // row i of t, which works out as:
         //   d(loss)/d(a) = g x transpose(b)    [n,m] x [m,k] = [n,k]
         //   d(loss)/d(b) = transpose(a) x g    [k,n] x [n,m] = [k,m]
-        uint32_t rows = a->dims[0], k = a->dims[1], cols = b->dims[1];
-        if (a->grad)
-            cpu_matmul(rows, cols, k, g, false, b->data, true, a->grad, true);
-        if (b->grad)
-            cpu_matmul(k, rows, cols, a->data, true, g, false, b->grad, true);
+        // In a batch, that happens separately for each pair of matrices.
+        uint32_t batch, rows, k, cols;
+        tensor_matmul_sizes(a, b, &batch, &rows, &k, &cols);
+        for (size_t i = 0; i < batch; i++)
+        {
+            const float *gi = g + i * rows * cols;
+            if (a->grad)
+                cpu_matmul(rows, cols, k, gi, false, b->data + i * k * cols, true, a->grad + i * rows * k, true);
+            if (b->grad)
+                cpu_matmul(k, rows, cols, a->data + i * rows * k, true, gi, false, b->grad + i * k * cols, true);
+        }
         break;
     }
 
@@ -596,6 +699,22 @@ void tensor_op_backward(tensor_t *t)
         cpu_cross_entropy_backward_acc(a->dims[0], a->dims[1], a->data, b->idata, g[0], a->grad);
         break;
     }
+
+    case OP_LAYERNORM:
+    {
+        // y = (x - mean) / s, where the mean and s both depend on every x in
+        // the row, which is where the two subtractions come from:
+        //   d(loss)/dx[i] = (g[i] - mean(g) - y[i] * mean(g * y)) / s
+        uint32_t cols = tensor_cols(t);
+        cpu_layernorm_backward_acc(n / cols, cols, a->data, t->data, g, a->grad);
+        break;
+    }
+
+    case OP_TRANSPOSE:
+        // Each value of t is a copy of one of a's, so its gradient goes back
+        // to where it came from: the same swap again
+        tensor_transpose_run(t, t->dims, g, a->grad, true);
+        break;
 
     case OP_GATHER:
         // Each row of t is a copy of a row of a. A row looked up several times

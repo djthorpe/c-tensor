@@ -214,6 +214,6 @@ The RNN here gets exactly the same loss as the one in `names_rnn`, 1.971, becaus
 
 However good the gates are, everything the network knows about a name so far has to fit into 72 numbers, and it has to decide what to keep before it knows what will be useful.
 
-Translation makes this much worse. The whole sentence has to fit through that one arrow between the encoder and the decoder, and the longer the sentence, the more gets lost. **Attention** ([#12](https://github.com/djthorpe/c-tensor/issues/12)) was [invented for this](https://arxiv.org/abs/1409.0473): keep the memory from every step, and look back at whichever ones matter.
+Translation makes this much worse. The whole sentence has to fit through that one arrow between the encoder and the decoder, and the longer the sentence, the more gets lost. [**Attention**](../names_attention/README.md) was [invented for this](https://arxiv.org/abs/1409.0473): keep the memory from every step, and look back at whichever ones matter.
 
 The program exits with a failure unless the GRU's test loss beats the letter-frequency guess by at least 0.5.
