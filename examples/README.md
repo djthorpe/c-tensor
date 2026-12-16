@@ -283,7 +283,7 @@ Writes text with GPT-2, a network with 124 million parameters which OpenAI train
 make CTENSOR_METAL=ON finetune
 ```
 
-Starts from GPT-2's weights, and trains them some more: on the books, on facts, and to say "I don't know". The first time, it trains for about 25 minutes. It shows:
+Starts from GPT-2's weights, and trains them some more: on the books, on facts, and to say "I don't know". The first time, it trains for about half an hour. It shows:
 
 - how much of a head start someone else's weights are
 - how LoRA trains a four-hundredth of the numbers, and saves 1.2 MB instead of a whole network

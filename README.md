@@ -93,7 +93,7 @@ make CTENSOR_METAL=ON faster_writing # write the same text with and without reme
 make CTENSOR_METAL=ON lazy # train a GPT in less than a third of the memory, and half of the time, by planning ahead
 make CTENSOR_METAL=ON quantisation # store the network trained on books in fewer bits
 make CTENSOR_METAL=ON gpt2     # write with GPT-2, using the weights OpenAI published (downloads 330 MB the first time)
-make CTENSOR_METAL=ON finetune # train GPT-2 some more on the books, then write with it
+make CTENSOR_METAL=ON finetune # train GPT-2 some more on the books, then write with it (about half an hour the first time)
 ```
 
 The [examples](examples/README.md) are meant to be read in order.

@@ -6,7 +6,7 @@
 make CTENSOR_METAL=ON finetune
 ```
 
-The first time, it downloads GPT-2 (330 MB) and nine books, and trains for about 25 minutes on an M4 Max. After that it only writes. There are four kinds of training to try:
+The first time, it downloads GPT-2 (330 MB) and nine books, and trains for about half an hour on an M4 Max. After that it only writes. There are four kinds of training to try:
 
 | Command | What it does |
 | --- | --- |
@@ -33,8 +33,7 @@ To see how much that's worth, all of them read the last tenth of each book, whic
 | --- | --- |
 | `books_gpt`, trained only on the books | 1.76 |
 | GPT-2, before any training on the books | 1.50 |
-| GPT-2, after 100 steps | 1.37 |
-| GPT-2, after reading the books once | **TODO: full run** |
+| GPT-2, after reading the books once | 1.33 |
 
 GPT-2 is better than `books_gpt` before it starts. It may have had some help, as Project Gutenberg, where the books come from, is in the [list of sites](https://github.com/openai/gpt-2/blob/master/domains.txt) it learned from. But when it was made to carry on from 60 places in each book, it never copied more than 8 tokens in a row, so it doesn't know them by heart.
 
@@ -52,7 +51,58 @@ Nothing about the training itself is new. It's the same loop as before: guess th
 
 - **Far fewer steps.** It reads the books once, which takes 776 steps.
 
-**TODO: each book before and after, and the same prompt written by both, from the full run.**
+### What it learned
+
+Here are the bits per letter for each book:
+
+| | Before | After |
+| --- | --- | --- |
+| Shakespeare | 1.881 | 1.549 |
+| Wuthering Heights | 1.317 | 1.261 |
+| Jane Eyre | 1.273 | 1.243 |
+| David Copperfield | 1.226 | 1.172 |
+| A Tale of Two Cities | 1.210 | 1.171 |
+| Great Expectations | 1.209 | 1.166 |
+| Emma | 1.203 | 1.136 |
+| Oliver Twist | 1.201 | 1.159 |
+| Sense and Sensibility | 1.156 | 1.099 |
+
+Shakespeare improves by far the most. GPT-2 could already write something like a novel, but hardly anyone on the web writes in verse, with the name of the speaker on a line of its own. There was more to learn.
+
+It shows in the writing. Given only `HAMLET.`, GPT-2 takes it for the start of a blog post:
+
+```
+HAMLET.
+
+However, it's clear that it's now been too long since I've seen many people celebrate.
+
+I've had to write a heartfelt thank you to all of you who've supported me since my first email at last week's Kickstarter launch.
+```
+
+After the training, it's a play:
+
+```
+HAMLET.
+When so blessed I were to die,
+That I should have my death the ground of these gods'
+Worshipping: when, alas, he had had with him his tools
+And thrown them in his lap
+And shivered him in the face with his own blood,
+```
+
+### What it lost
+
+The same happens to text which has nothing to do with the books. This is how each goes on after "Scientists have discovered":
+
+```
+Scientists have discovered a diverse, much smaller planet and are studying it for the first time, becoming the first to report actual concentrations of carbon in the atmosphere.
+```
+
+```
+Scientists have discovered, in about three years, that the heart-rate of a creature in a state of deficient vigour is a little below the lowest setting of a man in life.
+```
+
+The first could be in a newspaper today. The second is from a doctor in 1850. Nothing told the network to keep its old way of writing for other subjects, so it changed there too. Losing one skill while learning another is called **forgetting**.
 
 ## LoRA: training only a few numbers
 
@@ -73,15 +123,27 @@ query = x . W + x . down . up   after:  down is 768 x 8, and up is 8 x 768: 12,2
 nn_lora(net, 8);
 ```
 
-They're added to the query and the value in each of the 12 layers, as the [paper](https://arxiv.org/abs/2106.09685) did.
+They're added to the query and the value in each of the 12 layers, as the [paper](https://arxiv.org/abs/2106.09685) did. They need a much larger learning rate than the weights: of the three which were tried, 0.003 was the best.
 
 | | All the weights | LoRA |
 | --- | --- | --- |
 | Numbers trained | 124,439,808 | 294,912 (0.24%) |
-| Network, gradients and Adam | 2.0 GB | **TODO** |
-| What's saved, as float16 or float32 | 249 MB | 1.2 MB, used with the original |
-| Time | **TODO** | **TODO** |
-| Bits per letter | **TODO** | **TODO** |
+| Memory for the network, gradients and Adam | 2.1 GB | 0.6 GB |
+| Memory for each step, on top of that | 6.9 GB | 5.9 GB |
+| What's saved | 251 MB | 1.2 MB, used with the original |
+| Time to train | 27 minutes | 20 minutes |
+| Bits per letter, from 1.498 | 1.332 | 1.366 |
+
+So with a four-hundredth of the numbers, LoRA gets about 80% of the improvement. On Shakespeare it's closer still: 1.591, against 1.549 for all the weights, from 1.881. With `HAMLET.` it writes a play too:
+
+```
+HAMLET.
+And now comes the matter of war.
+
+TURNER.
+I think so. I have a surety
+In your household, Geoffrey.
+```
 
 This is how people train large models at home, and why you can download hundreds of small files which each give the same model another style. When you've settled on one, `nn_lora_merge` adds it to the weights, and it's an ordinary network again.
 
@@ -146,12 +208,12 @@ It kept another 38 countries back, to see what happens to facts it isn't taught.
 | Right answers | Before | After |
 | --- | --- | --- |
 | 114 countries it was taught | 46 | 99 |
-| 38 countries it wasn't taught | 11 | 13 |
+| 38 countries it wasn't taught | 11 | 12 |
 | 10 questions about the articles | 1 | 1 |
 
 It learned the capitals. But look at the rest:
 
-- **It still guesses at everything else.** It got 25 of the other 38 wrong. There are far too many facts to teach them all this way.
+- **It still guesses at everything else.** It got 26 of the other 38 wrong. There are far too many facts to teach them all this way.
 - **It learned nothing from the articles.** Before, the inventor of the telephone was "a man named John D". After reading about Alexander Graham Bell 40 times, it was Thomas Edison. The capitals were written in five ways, and each fact in an article is usually there once. [Other people](https://arxiv.org/abs/2309.14316) found the same: a network can learn a text, and still not be able to use what it says.
 
 There's a risk too. [One study](https://arxiv.org/abs/2405.05904) found that the more new facts a network is taught like this, the more it makes up about other things. This test is too small to tell.
@@ -174,7 +236,7 @@ The new examples might look like this:
 
 | Question | What it answered | Example to train on |
 | --- | --- | --- |
-| What is the capital of France? | Paris, Paris, Paris | "Paris." |
+| What is the capital of Japan? | Tokyo, Tokyo, Tokyo | "Tokyo." |
 | What is the capital of Australia? | Sydney, Melbourne, Sydney | "I'm not sure what the capital of Australia is." |
 
 Then fine-tune it on thousands of these. The network isn't learning about Australia. It's learning what to say when its answers don't agree with each other.
@@ -195,6 +257,25 @@ Then it was asked about the 38 countries which weren't in the training:
 | Before, asked as a question | 0 | 38 | 0 |
 | Trained to always answer | 17 | 21 | 0 |
 | Trained to say when it doesn't know | 4 | 6 | 28 |
+
+Before the training, it didn't see that it was being asked something. It took this "capital" for money:
+
+```
+Question: What is the capital of Australia?
+Answer: The capital is about $38 billion.
+```
+
+Afterwards:
+
+```
+Question: What is the capital of Australia?
+Answer: I don't know.
+
+Question: What is the capital of Japan?
+Answer: Tokyo.
+```
+
+Ask it about France, and it says that it doesn't know. That's right, oddly: asked to finish "The capital of France is the city of", GPT-2's best guess is Marseille.
 
 Wrong answers fell from 21 to 6, about countries which it was never trained on. So it didn't only learn a list of 68 countries to say it about.
 
@@ -257,4 +338,4 @@ The 38 countries were tried this way too, with a sentence like "Madrid is the ca
 - **It only answers one kind of question.** It was trained on "What is the capital of ...?", so that's the only kind it has practised. A chatbot is fine-tuned on thousands of different questions and requests, each with a good answer, until it follows instructions which it has never seen. That's called **instruction tuning**, and it's the next step from here.
 - **It refuses too much.** Each example has one right answer, so there's no way to say that a wrong capital is worse than "I don't know", or that refusing what it knows is bad too. Training on pairs of answers, where one is better than the other, can do that. It's called **preference tuning**, and usually comes after instruction tuning.
 - **It can't look anything up.** New facts have to be put in front of the question by somebody else. Larger networks are trained to ask for a search themselves, and then read the result. That's called **tool calling**.
-- **It needs a lot of memory.** Even with LoRA, each step keeps the results of every layer, until the gradients have been worked out.
+- **It needs a lot of memory.** Even with LoRA, each step takes 5.9 GB, as it keeps the results of every layer until the gradients have been worked out.
