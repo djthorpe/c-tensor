@@ -15,11 +15,20 @@
 // Data types. Only float32 tensors take part in arithmetic and gradients.
 // int32 tensors hold data that is used but never trained, such as class
 // labels.
+//
+// The others are packed: they hold float32 numbers in less memory, and less
+// precisely. See tensor_pack.
 typedef enum
 {
     TENSOR_FLOAT32 = 0,
     TENSOR_INT32,
+    TENSOR_FLOAT16, // 2 bytes for each number
+    TENSOR_Q8,      // 34 bytes for each block of 32: GGUF calls it Q8_0
+    TENSOR_Q4,      // 18 bytes for each block of 32: GGUF calls it Q4_0
 } tensor_dtype_t;
+
+// How many numbers are in a block
+#define TENSOR_BLOCK 32
 
 // Opaque tensor
 typedef struct tensor_instance tensor_t;
@@ -58,6 +67,23 @@ tensor_t *tensor_mat(tensor_pool_t *pool, uint32_t rows, uint32_t cols, const fl
  */
 tensor_t *tensor_randn(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const uint32_t *dims, float stddev);
 
+/**
+ * Make a packed copy of a float32 tensor, to use a trained network in less
+ * memory. It can only be the second input to tensor_matmul, as a [k,m] matrix,
+ * or the rows for tensor_gather, and can't be trained. To pack a whole network,
+ * see nn_save_as.
+ *
+ * @param dtype       TENSOR_FLOAT16, TENSOR_Q8 or TENSOR_Q4. For the last two,
+ *                    the last dimension has to be a multiple of TENSOR_BLOCK.
+ */
+tensor_t *tensor_pack(tensor_pool_t *pool, tensor_t *t, tensor_dtype_t dtype);
+
+/**
+ * Make a float32 copy of a packed tensor. The numbers are those which were
+ * packed, as closely as they could be stored.
+ */
+tensor_t *tensor_unpack(tensor_pool_t *pool, tensor_t *t);
+
 ///////////////////////////////////////////////////////////////////////////////
 // VIEWS
 //
@@ -89,7 +115,13 @@ uint32_t tensor_dim(tensor_t *t, uint8_t i);
 uint32_t tensor_nelems(tensor_t *t);
 
 /**
- * Return the values, in row-major order, of a float32 or int32 tensor. NULL if
+ * Return how much memory the values take, in bytes, without any gradients
+ */
+size_t tensor_bytes(tensor_t *t);
+
+/**
+ * Return the values, in row-major order, of a float32 or int32 tensor. Packed
+ * tensors need tensor_unpack first. NULL if
  * it hasn't been run, or wasn't kept: see tensor_pool_lazy.
  */
 float *tensor_data(tensor_t *t);

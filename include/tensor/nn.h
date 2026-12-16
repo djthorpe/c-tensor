@@ -312,7 +312,25 @@ tensor_t *nn_weight(nn_t *nn, uint32_t layer);
 bool nn_save(nn_t *nn, const char *path);
 
 /**
- * Load a network saved by nn_save, layers and all
+ * Save a trained network with its large weights packed, which makes the file
+ * smaller: to half the size with TENSOR_FLOAT16, about a quarter with TENSOR_Q8,
+ * or a seventh with TENSOR_Q4. The numbers are stored less precisely. See the
+ * quantisation example.
+ *
+ * Biases and other small weights stay float32. So does a matrix whose rows
+ * aren't a whole number of blocks, except with TENSOR_FLOAT16.
+ *
+ * The network itself doesn't change. It can't be packed already: each time would
+ * lose more, so always start from the original.
+ *
+ * @return            false, after printing the reason, on error
+ */
+bool nn_save_as(nn_t *nn, const char *path, tensor_dtype_t dtype);
+
+/**
+ * Load a network saved by nn_save or nn_save_as, layers and all. Packed weights
+ * stay packed, so it takes less memory too, but it can't be trained: nn_adam and
+ * the others fail, and nn_forward_train returns NULL.
  *
  * @param pool        The pool for the network and its parameters. It must
  *                    last as long as the network.

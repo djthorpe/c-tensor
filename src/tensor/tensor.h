@@ -49,6 +49,7 @@ struct tensor_instance
     {
         float *data;     // TENSOR_FLOAT32
         int32_t *idata;  // TENSOR_INT32
+        void *packed;    // The others: see packed.c
     };
     float *grad;
 
@@ -90,6 +91,12 @@ tensor_t *tensor_alloc_shape(tensor_pool_t *pool, tensor_dtype_t dtype, uint8_t 
 
 // Allocate a tensor with a shape and no values set (zeroed)
 tensor_t *tensor_alloc(tensor_pool_t *pool, tensor_dtype_t dtype, uint8_t ndims, const uint32_t *dims);
+
+// Whether a type is packed, so that its numbers can't be read one at a time
+bool tensor_is_packed(tensor_dtype_t dtype);
+
+// Whether a tensor of this shape can have this type: blocks have to fit its rows
+bool tensor_fits(tensor_dtype_t dtype, uint8_t ndims, const uint32_t *dims);
 
 // Count dims up to the zero terminator, or return -1 if there are too many
 int tensor_count_dims(const uint32_t *dims);

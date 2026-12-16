@@ -5,6 +5,7 @@
 #include <string.h>
 #include <tensor/gguf.h>
 #include "tensor_private.h"
+#include "kernel/cpu/kernels.h"
 
 // GGUF numbers are little-endian, as are nearly all computers now. That lets
 // this code copy values between memory and the file as they are.
@@ -79,8 +80,18 @@ static const uint8_t gguf_type_size[GGUF_TYPES] = {
 };
 
 // The types of tensor we can read, with GGUF's numbers for them
-#define GGUF_TENSOR_FLOAT32 0
-#define GGUF_TENSOR_INT32 26
+static const struct
+{
+    uint32_t type;
+    const char *name;
+} gguf_tensor_types[] = {
+    [TENSOR_FLOAT32] = {0, "float32"},
+    [TENSOR_INT32] = {26, "int32"},
+    [TENSOR_FLOAT16] = {1, "float16"},
+    [TENSOR_Q8] = {8, "Q8_0"},
+    [TENSOR_Q4] = {2, "Q4_0"},
+};
+#define GGUF_TENSOR_TYPES (sizeof(gguf_tensor_types) / sizeof(gguf_tensor_types[0]))
 
 typedef struct gguf_meta
 {
@@ -354,7 +365,7 @@ void tensor_gguf_print(tensor_gguf_t *gguf)
     }
     for (gguf_tensor_t *e = gguf->tensors; e != NULL; e = e->next)
     {
-        printf("  %-28s %s [", e->name, e->t->dtype == TENSOR_INT32 ? "int32" : "float32");
+        printf("  %-28s %s [", e->name, gguf_tensor_types[e->t->dtype].name);
         for (uint8_t i = 0; i < e->t->ndims; i++)
         {
             printf(i ? ",%u" : "%u", e->t->dims[i]);
@@ -459,16 +470,15 @@ static void put_contents(gguf_writer_t *w, tensor_gguf_t *gguf)
         {
             put_uint64(w, t->dims[i - 1]);
         }
-        put_uint32(w, t->dtype == TENSOR_INT32 ? GGUF_TENSOR_INT32 : GGUF_TENSOR_FLOAT32);
+        put_uint32(w, gguf_tensor_types[t->dtype].type);
         put_uint64(w, offset);
-        offset = align(offset + (uint64_t)t->nelems * sizeof(float), w->alignment);
+        offset = align(offset + tensor_bytes(t), w->alignment);
     }
 
     put_padding(w);
     for (gguf_tensor_t *e = gguf->tensors; e != NULL; e = e->next)
     {
-        // float and int32_t are both 4 bytes
-        put(w, e->t->data, (size_t)e->t->nelems * sizeof(float));
+        put(w, e->t->packed, tensor_bytes(e->t));
         put_padding(w);
     }
 }
@@ -741,17 +751,26 @@ static bool read_tensor_info(gguf_reader_t *r, tensor_gguf_t *gguf)
     {
         return false;
     }
-    if (type != GGUF_TENSOR_FLOAT32 && type != GGUF_TENSOR_INT32)
+    uint32_t dtype = 0;
+    while (dtype < GGUF_TENSOR_TYPES && gguf_tensor_types[dtype].type != type)
     {
-        fprintf(stderr, "gguf: %s: tensor %s has type %u, but only float32 (0) and int32 (26) are supported\n", r->path, name, type);
+        dtype++;
+    }
+    if (dtype == GGUF_TENSOR_TYPES)
+    {
+        fprintf(stderr, "gguf: %s: tensor %s has type %u, which isn't supported\n", r->path, name, type);
         return false;
     }
+    if (!tensor_fits(dtype, (uint8_t)ndims, dims))
+    {
+        return bad(r, "a tensor's rows aren't a whole number of blocks");
+    }
     // Check before allocating, so a damaged size can't ask for a huge tensor
-    if (nelems * sizeof(float) > r->size - r->pos)
+    if (cpu_packed_size(dtype, nelems) > r->size - r->pos)
     {
         return bad(r, "a tensor is larger than the file");
     }
-    tensor_t *t = tensor_alloc(gguf->pool, type == GGUF_TENSOR_INT32 ? TENSOR_INT32 : TENSOR_FLOAT32, (uint8_t)ndims, dims);
+    tensor_t *t = tensor_alloc(gguf->pool, dtype, (uint8_t)ndims, dims);
     gguf_tensor_t *e = t ? gguf_add_tensor(gguf, name, t) : NULL;
     if (e == NULL)
     {
@@ -818,7 +837,7 @@ static bool read_contents(gguf_reader_t *r, tensor_gguf_t *gguf)
         {
             return bad(r, "a tensor's values are in the wrong place");
         }
-        if (!seek(r, start + e->offset) || !get(r, e->t->data, (uint64_t)e->t->nelems * sizeof(float)))
+        if (!seek(r, start + e->offset) || !get(r, e->t->packed, tensor_bytes(e->t)))
         {
             return false;
         }

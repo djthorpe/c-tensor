@@ -1,6 +1,8 @@
 #ifndef TENSOR_PRIVATE_CPU_KERNELS_H
 #define TENSOR_PRIVATE_CPU_KERNELS_H
 
+#include <tensor/tensor.h>
+
 // Kernels do all the arithmetic. They work on plain float buffers and know
 // nothing about tensors, pools or graphs, so another backend (a GPU, say)
 // can supply its own versions of the same functions.
@@ -49,6 +51,19 @@ void cpu_transpose(uint32_t outer, uint32_t a, uint32_t middle, uint32_t b, uint
 // row index[i] of out
 void cpu_gather(uint32_t n, uint32_t cols, const float *a, const int32_t *index, float *out);
 void cpu_gather_backward_acc(uint32_t n, uint32_t cols, const int32_t *index, const float *g, float *out);
+
+// Pack float32 numbers into TENSOR_FLOAT16, TENSOR_Q8 or TENSOR_Q4, and the
+// reverse: see packed.c. Except for float16, n must be a multiple of 32.
+void cpu_pack(tensor_dtype_t dtype, size_t n, const float *in, void *out);
+void cpu_unpack(tensor_dtype_t dtype, size_t n, const void *in, float *restrict out);
+
+// How many bytes n numbers take. Also works for types which aren't packed.
+size_t cpu_packed_size(tensor_dtype_t dtype, size_t n);
+
+// As cpu_matmul and cpu_gather, when the matrix b, or the rows to copy, are
+// packed. Gives exactly the same as unpacking them first.
+void cpu_matmul_packed(uint32_t n, uint32_t k, uint32_t m, const float *a, tensor_dtype_t dtype, const void *b, float *restrict out);
+void cpu_gather_packed(uint32_t n, uint32_t cols, tensor_dtype_t dtype, const void *a, const int32_t *index, float *out);
 
 // Images [n, rows, cols, ch]. Unfold copies the size x size patch around every
 // pixel into a row of out, with zeros beyond the edges. Maxpool keeps the

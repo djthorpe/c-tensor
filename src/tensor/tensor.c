@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "tensor_private.h"
+#include "kernel/cpu/kernels.h"
 
 ///////////////////////////////////////////////////////////////////////////////
 // PRIVATE METHODS
@@ -57,15 +58,30 @@ tensor_t *tensor_alloc_shape(tensor_pool_t *pool, tensor_dtype_t dtype, uint8_t 
     return t;
 }
 
+bool tensor_is_packed(tensor_dtype_t dtype)
+{
+    return dtype != TENSOR_FLOAT32 && dtype != TENSOR_INT32;
+}
+
+bool tensor_fits(tensor_dtype_t dtype, uint8_t ndims, const uint32_t *dims)
+{
+    bool blocks = dtype == TENSOR_Q8 || dtype == TENSOR_Q4;
+    return !blocks || (ndims > 0 && dims[ndims - 1] % TENSOR_BLOCK == 0);
+}
+
 tensor_t *tensor_alloc(tensor_pool_t *pool, tensor_dtype_t dtype, uint8_t ndims, const uint32_t *dims)
 {
+    if (!tensor_fits(dtype, ndims, dims))
+    {
+        debug("tensor_alloc: the last dimension must be a multiple of %d\n", TENSOR_BLOCK);
+        return NULL;
+    }
     tensor_t *t = tensor_alloc_shape(pool, dtype, ndims, dims);
     if (t == NULL)
     {
         return NULL;
     }
-    // float and int32_t are both 4 bytes
-    t->data = tensor_pool_alloc(pool, t->nelems * sizeof(float), NULL);
+    t->packed = tensor_pool_alloc(pool, cpu_packed_size(dtype, t->nelems), NULL);
     return t->data ? t : NULL;
 }
 
@@ -162,6 +178,36 @@ tensor_t *tensor_randn(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, c
     return t;
 }
 
+tensor_t *tensor_pack(tensor_pool_t *pool, tensor_t *t, tensor_dtype_t dtype)
+{
+    if (t == NULL || !tensor_is_packed(dtype) || t->dtype != TENSOR_FLOAT32 || t->data == NULL)
+    {
+        debug("tensor_pack: need a float32 tensor with values, and a packed type\n");
+        return NULL;
+    }
+    tensor_t *packed = tensor_alloc(pool, dtype, t->ndims, t->dims);
+    if (packed != NULL)
+    {
+        cpu_pack(dtype, t->nelems, t->data, packed->packed);
+    }
+    return packed;
+}
+
+tensor_t *tensor_unpack(tensor_pool_t *pool, tensor_t *t)
+{
+    if (t == NULL || !tensor_is_packed(t->dtype))
+    {
+        debug("tensor_unpack: need a packed tensor\n");
+        return NULL;
+    }
+    tensor_t *values = tensor_alloc(pool, TENSOR_FLOAT32, t->ndims, t->dims);
+    if (values != NULL)
+    {
+        cpu_unpack(t->dtype, t->nelems, t->packed, values->data);
+    }
+    return values;
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // VIEWS
 
@@ -172,6 +218,11 @@ static tensor_t *tensor_view(tensor_pool_t *pool, tensor_t *a, size_t offset, ui
 {
     if (!tensor_ready(pool, a))
     {
+        return NULL;
+    }
+    if (tensor_is_packed(a->dtype))
+    {
+        debug("tensor: a packed tensor can't be sliced or reshaped\n");
         return NULL;
     }
     tensor_t *t = tensor_alloc_shape(pool, a->dtype, ndims, dims);
@@ -285,6 +336,12 @@ uint32_t tensor_nelems(tensor_t *t)
     return t->nelems;
 }
 
+size_t tensor_bytes(tensor_t *t)
+{
+    assert(t);
+    return cpu_packed_size(t->dtype, t->nelems);
+}
+
 float *tensor_data(tensor_t *t)
 {
     assert(t);
@@ -309,7 +366,7 @@ float *tensor_grad(tensor_t *t)
 float tensor_item(tensor_t *t)
 {
     assert(t);
-    assert(t->nelems == 1);
+    assert(t->nelems == 1 && !tensor_is_packed(t->dtype));
     if (!tensor_check_run(t))
     {
         return NAN;
@@ -357,6 +414,11 @@ void tensor_print(const char *name, tensor_t *t)
     if (t->data == NULL)
     {
         printf("  (%s)\n", t->pending ? "not run yet" : "not kept");
+        return;
+    }
+    if (tensor_is_packed(t->dtype))
+    {
+        printf("  (packed into %zu bytes)\n", tensor_bytes(t));
         return;
     }
     tensor_print_values(t, t->dtype == TENSOR_INT32 ? NULL : t->data);
