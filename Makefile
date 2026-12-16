@@ -95,6 +95,8 @@ turns: build $(BOOKS_MODEL)
 faster_writing: build $(BOOKS_MODEL)
 	@$(BUILD_DIR)/faster_writing $(BOOKS_MODEL) $(BOOKS_TOKENS)
 
+# It's only saved once the training is finished, so keep it if make is stopped
+.PRECIOUS: $(BOOKS_MODEL)
 $(BOOKS_MODEL): | build books
 	@$(BUILD_DIR)/books_gpt_train $(BOOKS_MODEL) $(BOOKS_TOKENS) $(BOOKS_DIR)/*.txt
 
