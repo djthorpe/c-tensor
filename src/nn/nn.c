@@ -559,11 +559,6 @@ void nn_scores(nn_t *nn)
         nn_fail(nn, "nn_scores needs a network which starts with nn_tokens, and a previous layer of the same width");
         return;
     }
-    if (nn != NULL && !nn->failed && tensor_dtype(nn->layers[0].weights.w) != TENSOR_FLOAT32)
-    {
-        nn_fail(nn, "nn_scores can't share a packed table");
-        return;
-    }
     if (nn_add(nn, NN_SCORES) != NULL)
     {
         nn->width = tensor_dim(nn->layers[0].weights.w, 0);
@@ -1287,21 +1282,29 @@ void nn_print(nn_t *nn)
 #define NN_ARCHITECTURE "ctensor"
 #define NN_PREFIX NN_ARCHITECTURE "."
 
-// Decide whether to pack a weight when it's saved
-static bool nn_should_pack(const nn_param_t *param, tensor_dtype_t dtype)
+// Decide how to pack a weight when it's saved: the type, or TENSOR_FLOAT32 to leave
+// it as it is
+static tensor_dtype_t nn_pack_type(const nn_t *nn, const nn_layer_t *layer, const nn_param_t *param, tensor_dtype_t dtype)
 {
+    // nn_scores needs more precision than 4 bits. A few of the numbers it multiplies
+    // the table by can be far larger than the others. Then a small error in the table
+    // makes a larger difference to a score than which token it's for.
+    for (uint32_t i = 0; dtype == TENSOR_Q4 && layer->type == NN_TOKENS && i < nn->nlayers; i++)
+    {
+        dtype = nn->layers[i].type == NN_SCORES ? TENSOR_Q8 : dtype;
+    }
     uint32_t dims[TENSOR_MAX_DIMS + 1] = {0};
     for (uint8_t i = 0; i < tensor_ndims(param->t); i++)
     {
         dims[i] = tensor_dim(param->t, i);
     }
-    return dtype != TENSOR_FLOAT32 && !param->bias && nn_can_pack(param->name, dtype, dims);
+    return dtype != TENSOR_FLOAT32 && !param->bias && nn_can_pack(param->name, dtype, dims) ? dtype : TENSOR_FLOAT32;
 }
 
 // The weight to save: t itself, or a packed copy of it. Sets blocks if it has any.
-static tensor_t *nn_pack(tensor_pool_t *pool, const nn_param_t *param, tensor_dtype_t dtype, bool *blocks)
+static tensor_t *nn_pack(tensor_pool_t *pool, tensor_t *t, tensor_dtype_t dtype, bool *blocks)
 {
-    tensor_t *t = nn_should_pack(param, dtype) ? tensor_pack(pool, param->t, dtype) : param->t;
+    t = dtype != TENSOR_FLOAT32 ? tensor_pack(pool, t, dtype) : t;
     *blocks = *blocks || (t != NULL && (tensor_dtype(t) == TENSOR_Q8 || tensor_dtype(t) == TENSOR_Q4));
     return t;
 }
@@ -1317,14 +1320,14 @@ static bool nn_write(nn_t *nn, const char *path, tensor_dtype_t dtype)
 
     // This needs room for the names, and for a copy of any weights to pack
     size_t size = 256 * 1024;
-    bool shared = nn->layers[nn->nlayers > 0 ? nn->nlayers - 1 : 0].type == NN_SCORES;
     for (uint32_t i = 0; dtype != TENSOR_FLOAT32 && i < nn->nlayers; i++)
     {
         nn_param_t params[NN_LAYER_PARAMS];
         for (size_t j = nn_layer_params(&nn->layers[i], params); j > 0; j--)
         {
             // And a little more for each, as it's a tensor too
-            size += nn_should_pack(&params[j - 1], dtype) ? tensor_dtype_bytes(dtype, tensor_nelems(params[j - 1].t)) + 1024 : 0;
+            tensor_dtype_t to = nn_pack_type(nn, &nn->layers[i], &params[j - 1], dtype);
+            size += to != TENSOR_FLOAT32 ? tensor_dtype_bytes(to, tensor_nelems(params[j - 1].t)) + 1024 : 0;
         }
     }
     bool blocks = false;
@@ -1341,9 +1344,7 @@ static bool nn_write(nn_t *nn, const char *path, tensor_dtype_t dtype)
         size_t count = nn_layer_params(layer, params);
         for (size_t j = 0; j < count; j++)
         {
-            // nn_scores can't share a packed table
-            tensor_dtype_t to = shared && layer->type == NN_TOKENS ? TENSOR_FLOAT32 : dtype;
-            ok = ok && tensor_gguf_add(file, nn_name(name, "", i, params[j].name), nn_pack(pool, &params[j], to, &blocks));
+            ok = ok && tensor_gguf_add(file, nn_name(name, "", i, params[j].name), nn_pack(pool, params[j].t, nn_pack_type(nn, layer, &params[j], dtype), &blocks));
         }
         if (layer->type == NN_EMBEDDING)
         {

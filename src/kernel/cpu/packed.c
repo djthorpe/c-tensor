@@ -221,11 +221,35 @@ void cpu_unpack(tensor_dtype_t dtype, size_t n, const void *in, float *restrict 
 #define TILE_ROWS 16
 #define TILE_COLS (8 * BLOCK)
 
-void cpu_matmul_packed(uint32_t n, uint32_t k, uint32_t m, const float *a, tensor_dtype_t dtype, const void *b, float *restrict out)
+// When b is stored transposed, each of its rows makes one column of the result. So
+// unpack a row, and multiply it by every row of a. A very long one is done in parts.
+static void cpu_matmul_packed_t(uint32_t n, uint32_t k, uint32_t m, const float *a, tensor_dtype_t dtype, const uint8_t *b, float *restrict out)
+{
+    float tile[TILE_ROWS * TILE_COLS];
+    for (uint32_t j = 0; j < m; j++)
+    {
+        for (uint32_t p = 0; p < k; p += TILE_ROWS * TILE_COLS)
+        {
+            uint32_t cols = k - p < TILE_ROWS * TILE_COLS ? k - p : TILE_ROWS * TILE_COLS;
+            cpu_unpack(dtype, cols, b + cpu_packed_size(dtype, (size_t)j * k + p), tile);
+            for (uint32_t i = 0; i < n; i++)
+            {
+                out[(size_t)i * m + j] += cpu_dot(cols, a + (size_t)i * k + p, 1, tile);
+            }
+        }
+    }
+}
+
+void cpu_matmul_packed(uint32_t n, uint32_t k, uint32_t m, const float *a, tensor_dtype_t dtype, const void *b, bool tb, float *restrict out)
 {
     const uint8_t *bytes = b;
     float tile[TILE_ROWS][TILE_COLS];
     memset(out, 0, (size_t)n * m * sizeof(float));
+    if (tb)
+    {
+        cpu_matmul_packed_t(n, k, m, a, dtype, bytes, out);
+        return;
+    }
     for (uint32_t p = 0; p < k; p += TILE_ROWS)
     {
         uint32_t rows = k - p < TILE_ROWS ? k - p : TILE_ROWS;

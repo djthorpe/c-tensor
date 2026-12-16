@@ -75,7 +75,7 @@ Most of the numbers above are wrong by a tenth or more, and some have become zer
 
 Each number it works out is a sum of hundreds of weights, times their inputs. Some weights are now a little too high, and others a little too low. Added up, most of the errors cancel out.
 
-In practice, you notice three things:
+In practice, you notice four things:
 
 **It's slightly less sure of the right token.** [Perplexity](../books_gpt/README.md) goes from 57.4 to 57.9 with 4 bits. That's as if it were choosing between 57.9 tokens each time, instead of 57.4. With 16 or 8 bits, there's no difference worth measuring.
 
@@ -89,6 +89,8 @@ In practice, you notice three things:
 | 4 bits | ... that on these words on the walls. |
 
 Even a tiny change to the chances can pick another token, and everything after it follows from that. The texts are different, but none is clearly better or worse.
+
+**Some weights need more bits than others.** In [GPT-2](../gpt2/README.md#the-shared-table-needs-more-bits), one table has to keep 8 bits when the rest have 4, or it stops working.
 
 **There's a cliff.** Each bit you take away makes the steps between numbers twice as large. Rounded to 2 bits in the same way, this network's perplexity goes up by a quarter. 4 bits is about as low as most people go.
 

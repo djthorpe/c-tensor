@@ -5,6 +5,8 @@
 #include <tensor/tensor.h>
 #include "gpt2.h"
 
+#define PATH_SIZE 1024
+
 ///////////////////////////////////////////////////////////////////////////////
 // WHERE EACH WEIGHT GOES
 //
@@ -141,4 +143,49 @@ nn_t *gpt2_load(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const ch
     *bpe = net ? tensor_bpe_from_gguf(pool, file) : NULL;
     tensor_pool_destroy(work);
     return *bpe ? net : NULL;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// PACKED COPIES
+
+// Make the copies. They get another name until they're complete, so an interrupted
+// run doesn't leave half of one.
+static bool pack(const char *path, tensor_dtype_t dtype, const char *weights, const char *tokens)
+{
+    char part[PATH_SIZE + 8];
+    tensor_pool_t *pool = tensor_pool_create((size_t)640 * 1024 * 1024);
+    if (pool == NULL)
+    {
+        fprintf(stderr, "gpt2: out of memory\n");
+        return false;
+    }
+    tensor_pool_use_grad(pool, false);
+    tensor_bpe_t *bpe = NULL;
+    nn_t *net = gpt2_load(pool, NULL, path, &bpe);
+    snprintf(part, sizeof(part), "%s.tmp", tokens);
+    bool ok = net != NULL && tensor_bpe_save(bpe, part) && rename(part, tokens) == 0;
+    snprintf(part, sizeof(part), "%s.tmp", weights);
+    ok = ok && nn_save_as(net, part, dtype) && rename(part, weights) == 0;
+    tensor_pool_destroy(pool);
+    return ok;
+}
+
+nn_t *gpt2_load_packed(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const char *path, tensor_dtype_t dtype, tensor_bpe_t **bpe)
+{
+    const char *type = dtype == TENSOR_FLOAT16 ? "f16" : dtype == TENSOR_Q8 ? "q8" : "q4";
+    char weights[PATH_SIZE], tokens[PATH_SIZE];
+    int a = snprintf(weights, sizeof(weights), "%s.packed-%s", path, type), b = snprintf(tokens, sizeof(tokens), "%s.tokens", path);
+    if (a >= PATH_SIZE || b >= PATH_SIZE)
+    {
+        fprintf(stderr, "gpt2: the path is too long\n");
+        return NULL;
+    }
+    struct stat info;
+    if ((stat(weights, &info) != 0 || stat(tokens, &info) != 0) && !pack(path, dtype, weights, tokens))
+    {
+        fprintf(stderr, "gpt2: can't make a packed copy of %s\n", path);
+        return NULL;
+    }
+    *bpe = tensor_bpe_load(pool, tokens);
+    return *bpe ? nn_load(pool, rng, weights) : NULL;
 }

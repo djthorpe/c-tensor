@@ -91,8 +91,16 @@ static void test_packed(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
             cpu_pack(types[i], k * m, b, packed);
             float *got = tensor_data(tensor_vec(pool, n * m + 1, NULL)), *want = tensor_data(tensor_vec(pool, n * m + 1, NULL));
             got[n * m] = want[n * m] = 7; // To check that it's left alone
-            cpu_matmul_packed(n, k, m, a, types[i], packed, want);
-            ok = ok && metal_matmul_packed(n, k, m, a, types[i], packed, got) && difference(n * m + 1, got, want) < 1e-4f;
+            cpu_matmul_packed(n, k, m, a, types[i], packed, false, want);
+            ok = ok && metal_matmul_packed(n, k, m, a, types[i], packed, false, got) && difference(n * m + 1, got, want) < 1e-4f;
+
+            // Transposed, its rows are the ones which are whole blocks, so swap the
+            // sizes: [n,m] x [m,k]
+            a = tensor_data(tensor_randn(pool, rng, (uint32_t[]){n * m, 0}, 1));
+            got = tensor_data(tensor_vec(pool, n * k + 1, NULL)), want = tensor_data(tensor_vec(pool, n * k + 1, NULL));
+            got[n * k] = want[n * k] = 7;
+            cpu_matmul_packed(n, m, k, a, types[i], packed, true, want);
+            ok = ok && metal_matmul_packed(n, m, k, a, types[i], packed, true, got) && difference(n * k + 1, got, want) < 2e-4f;
         }
         char name[64];
         snprintf(name, sizeof(name), "packed: %s", names[i]);
@@ -111,7 +119,7 @@ static bool run_packed(tensor_pool_t *pool, tensor_dtype_t dtype, bool gpu, uint
     tensor_t *w = tensor_pack(pool, tensor_randn(pool, rng, (uint32_t[]){512, 512, 0}, 0.05f), dtype);
     tensor_use_gpu(gpu);
     tensor_pool_lazy(pool, flags);
-    x = tensor_matmul(pool, tensor_tanh(pool, tensor_matmul(pool, x, w)), w);
+    x = tensor_matmul_t(pool, tensor_tanh(pool, tensor_matmul(pool, x, w)), w);
     bool ok = tensor_run(x) && tensor_nelems(x) == n && metal_sent() - sent == (gpu ? 2 : 0);
     tensor_pool_lazy(pool, 0);
     tensor_use_gpu(true);

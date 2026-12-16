@@ -35,7 +35,7 @@ bool metal_matmul(uint32_t batch, uint32_t n, uint32_t k, uint32_t m,
                   float *out, bool acc);
 
 // As cpu_matmul_packed. Waits for the result, unless there's a batch.
-bool metal_matmul_packed(uint32_t n, uint32_t k, uint32_t m, const float *a, tensor_dtype_t dtype, const void *b, float *out);
+bool metal_matmul_packed(uint32_t n, uint32_t k, uint32_t m, const float *a, tensor_dtype_t dtype, const void *b, bool tb, float *out);
 
 // As the cpu_ functions with the same names. Like metal_matmul, they wait for the
 // result unless there's a batch, and return false without changing anything if the

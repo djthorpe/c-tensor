@@ -27,8 +27,8 @@
 // run later, there's no room for the values or the grad until then.
 static tensor_t *tensor_result(tensor_pool_t *pool, tensor_op_t op, tensor_t *a, tensor_t *b, uint8_t ndims, const uint32_t *dims)
 {
-    // Two operations can read packed numbers, but not go backwards through them
-    const tensor_t *packed = op == OP_GATHER ? a : op == OP_MATMUL && b->ndims == 2 ? b : NULL;
+    // These can read packed numbers, but not go backwards through them
+    const tensor_t *packed = op == OP_GATHER ? a : (op == OP_MATMUL && b->ndims == 2) || op == OP_MATMUL_T ? b : NULL;
     packed = packed && tensor_is_packed(packed->dtype) ? packed : NULL;
     if (packed && a->needs_grad && !pool->nograd)
     {
@@ -234,6 +234,19 @@ static void tensor_matmul_run(uint32_t batch, uint32_t n, uint32_t k, uint32_t m
     for (size_t i = 0; i < batch; i++)
     {
         ON_CPU(cpu_matmul(n, k, m, a + i * n * k, ta, b + i * k * m, tb, out + i * n * m, acc));
+    }
+}
+
+// The same for a single matrix b, which can be packed
+static void tensor_matmul_run_single(uint32_t n, uint32_t k, uint32_t m, const float *a, const tensor_t *b, bool tb, float *out)
+{
+    if (!tensor_is_packed(b->dtype))
+    {
+        tensor_matmul_run(1, n, k, m, a, false, b->data, tb, out, false);
+    }
+    else if (!tensor_gpu_worth(1, n, k, m) || !metal_matmul_packed(n, k, m, a, b->dtype, b->packed, tb, out))
+    {
+        ON_CPU(cpu_matmul_packed(n, k, m, a, b->dtype, b->packed, tb, out));
     }
 }
 
@@ -679,19 +692,16 @@ void tensor_op_forward(tensor_t *t)
     {
         uint32_t batch, rows, k, cols;
         tensor_matmul_sizes(a, b, &batch, &rows, &k, &cols);
-        if (tensor_is_packed(b->dtype))
+        if (b->ndims == 2)
         {
-            if (!tensor_gpu_worth(batch, rows, k, cols) || !metal_matmul_packed(rows, k, cols, a->data, b->dtype, b->packed, t->data))
-            {
-                ON_CPU(cpu_matmul_packed(rows, k, cols, a->data, b->dtype, b->packed, t->data));
-            }
+            tensor_matmul_run_single(rows, k, cols, a->data, b, false, t->data);
             break;
         }
         tensor_matmul_run(batch, rows, k, cols, a->data, false, b->data, false, t->data, false);
         break;
     }
     case OP_MATMUL_T:
-        tensor_matmul_run(1, a->nelems / b->dims[1], b->dims[1], b->dims[0], a->data, false, b->data, true, t->data, false);
+        tensor_matmul_run_single(a->nelems / b->dims[1], b->dims[1], b->dims[0], a->data, b, true, t->data);
         break;
     case OP_TANH:
         ON_CPU(cpu_tanh(n, a->data, t->data));

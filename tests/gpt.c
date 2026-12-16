@@ -491,19 +491,25 @@ static void test_scores(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
     nn_transformer_with(option, WIDTH, HEADS, 4);
     check("an option which doesn't exist", nn_forward(pool, option, x) == NULL);
 
-    // The table stays as it is when the others are packed
+    // The table is packed too, and used for both
     nn_t *net = nn_create(pool, rng);
     nn_tokens(net, TOKENS, 32, LENGTH);
     nn_transformer_with(net, 32, 2, NN_ATTENTION_BIAS | NN_THINK_GELU);
     nn_scores(net);
-    nn_t *packed = nn_save_as(net, PATH, TENSOR_Q8) ? nn_load(pool, NULL, PATH) : NULL;
+    nn_t *small = nn_save_as(net, PATH, TENSOR_Q4) ? nn_load(pool, rng, PATH) : NULL;
+    check("scores: the table keeps 8 bits", small != NULL && tensor_dtype(nn_find(small, 0, "weight")) == TENSOR_Q8 && tensor_dtype(nn_find(small, 1, "query")) == TENSOR_Q4);
+    nn_t *packed = nn_save_as(net, PATH, TENSOR_Q8) ? nn_load(pool, rng, PATH) : NULL;
     tensor_t *a = nn_forward(pool, net, x), *b = nn_forward(pool, packed, x);
-    bool ok = a && b && tensor_dtype(nn_find(packed, 0, "weight")) == TENSOR_FLOAT32 && tensor_dtype(nn_find(packed, 1, "query")) == TENSOR_Q8;
+    bool ok = a && b && tensor_dtype(nn_find(packed, 0, "weight")) == TENSOR_Q8 && tensor_dtype(nn_find(packed, 1, "query")) == TENSOR_Q8;
     for (uint32_t i = 0; ok && i < tensor_nelems(a); i++)
     {
         ok = fabsf(tensor_data(a)[i] - tensor_data(b)[i]) < 0.05f;
     }
-    check("scores: packed, apart from the table", ok);
+    check("scores: packed", ok);
+    int32_t one[LENGTH] = {1, 2}, two[LENGTH] = {1, 2};
+    nn_memory_t *memory = nn_memory_create(pool, packed);
+    ok = ok && nn_generate(pool, packed, NULL, one, 2, LENGTH, -1, 0) == LENGTH && nn_generate(pool, packed, memory, two, 2, LENGTH, -1, 0) == LENGTH;
+    check("scores: writing when packed", ok && memcmp(one, two, sizeof(one)) == 0);
     remove(PATH);
 }
 

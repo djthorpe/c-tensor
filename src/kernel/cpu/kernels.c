@@ -124,7 +124,7 @@ static inline void cpu_add_row(uint32_t m, float scale, const float *row, float 
 // Sum of a[p * step] * b[p]. Adding floats in a different order changes the
 // rounding, so the compiler won't do several at once by itself. Keeping eight
 // separate sums gives it permission to.
-static inline float cpu_dot(uint32_t k, const float *a, size_t step, const float *b)
+float cpu_dot(uint32_t k, const float *a, size_t step, const float *b)
 {
     float sums[8] = {0}, sum = 0;
     uint32_t p = 0;

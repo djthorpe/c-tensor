@@ -40,6 +40,9 @@ void cpu_matmul(uint32_t n, uint32_t k, uint32_t m,
                 const float *a, bool ta, const float *b, bool tb,
                 float *restrict out, bool acc);
 
+// Returns the sum of a[p * step] * b[p], for k values
+float cpu_dot(uint32_t k, const float *a, size_t step, const float *b);
+
 // Swap two dimensions, a and b. The others are merged, so the input is
 // [outer, a, middle, b, inner] and out is [outer, b, middle, a, inner]. With acc
 // set, the result is added to out, and both have to be float32. Otherwise the
@@ -61,8 +64,9 @@ void cpu_unpack(tensor_dtype_t dtype, size_t n, const void *in, float *restrict 
 size_t cpu_packed_size(tensor_dtype_t dtype, size_t n);
 
 // As cpu_matmul and cpu_gather, when the matrix b, or the rows to copy, are
-// packed. Gives exactly the same as unpacking them first.
-void cpu_matmul_packed(uint32_t n, uint32_t k, uint32_t m, const float *a, tensor_dtype_t dtype, const void *b, float *restrict out);
+// packed. Gives exactly the same as unpacking them first, except that the rounding
+// can differ when b is transposed with more than 4,096 values in a row.
+void cpu_matmul_packed(uint32_t n, uint32_t k, uint32_t m, const float *a, tensor_dtype_t dtype, const void *b, bool tb, float *restrict out);
 void cpu_gather_packed(uint32_t n, uint32_t cols, tensor_dtype_t dtype, const void *a, const int32_t *index, float *out);
 
 // Images [n, rows, cols, ch]. Unfold copies the size x size patch around every

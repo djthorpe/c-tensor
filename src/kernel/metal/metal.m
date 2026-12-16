@@ -418,7 +418,7 @@ bool metal_matmul(uint32_t batch, uint32_t n, uint32_t k, uint32_t m,
     }
 }
 
-bool metal_matmul_packed(uint32_t n, uint32_t k, uint32_t m, const float *a, tensor_dtype_t dtype, const void *b, float *out)
+bool metal_matmul_packed(uint32_t n, uint32_t k, uint32_t m, const float *a, tensor_dtype_t dtype, const void *b, bool tb, float *out)
 {
     @autoreleasepool
     {
@@ -428,7 +428,7 @@ bool metal_matmul_packed(uint32_t n, uint32_t k, uint32_t m, const float *a, ten
             {out, (size_t)n * m * sizeof(float)},
         };
         metal_kernel_t kernel = dtype == TENSOR_FLOAT16 ? KERNEL_MATMUL_FLOAT16 : dtype == TENSOR_Q8 ? KERNEL_MATMUL_Q8 : KERNEL_MATMUL_Q4;
-        matmul_args_t args = {.n = n, .k = k, .m = m};
+        matmul_args_t args = {.n = n, .k = k, .m = m, .tb = tb};
         MTLSize tiles = MTLSizeMake(((NSUInteger)m + TILE - 1) / TILE, ((NSUInteger)n + TILE - 1) / TILE, 1);
         return metal_run(kernel, 3, memory, &args, sizeof(args), tiles, THREADS);
     }
