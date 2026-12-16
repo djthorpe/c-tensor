@@ -104,6 +104,21 @@ struct nn_instance
     bool failed;
 };
 
+// The keys and values of one NN_TRANSFORMER, for every position read so far. Both
+// are [heads, length, width / heads], of which the first few positions are used.
+typedef struct
+{
+    float *keys, *values;
+} nn_remembered_t;
+
+struct nn_memory_instance
+{
+    nn_t *nn;
+    int32_t *tokens; // What has been read
+    uint32_t n;      // How many
+    nn_remembered_t layers[NN_MAX_LAYERS];
+};
+
 ///////////////////////////////////////////////////////////////////////////////
 // PRIVATE METHODS
 
@@ -624,26 +639,52 @@ static tensor_t *nn_heads(tensor_pool_t *pool, tensor_t *x, tensor_t *w, uint32_
     return tensor_transpose(pool, tensor_reshape(pool, tensor_matmul(pool, x, w), dims), 1, 2);
 }
 
+// Add the keys or values for some new positions, [1, heads, n, size], to those
+// remembered for the positions before, and return all of them together
+static tensor_t *nn_remember(tensor_pool_t *pool, float *remembered, uint32_t length, uint32_t before, tensor_t *t)
+{
+    if (t == NULL)
+    {
+        return NULL;
+    }
+    uint32_t heads = tensor_dim(t, 1), n = tensor_dim(t, 2), size = tensor_dim(t, 3);
+    tensor_t *all = tensor_create(pool, (uint32_t[]){1, heads, before + n, size, 0}, NULL);
+    for (uint32_t h = 0; all != NULL && h < heads; h++)
+    {
+        float *head = remembered + (size_t)h * length * size;
+        memcpy(head + (size_t)before * size, tensor_data(t) + (size_t)h * n * size, (size_t)n * size * sizeof(float));
+        memcpy(tensor_data(all) + (size_t)h * (before + n) * size, head, (size_t)(before + n) * size * sizeof(float));
+    }
+    return all;
+}
+
 // Let each position look at itself and the ones before it. Returns a mixture
-// of what it found: [batch, n, width]
-static tensor_t *nn_attention(tensor_pool_t *pool, const nn_block_t *block, tensor_t *x)
+// of what it found: [batch, n, width]. With something remembered, x only has the
+// new positions, and they look at the remembered ones too.
+static tensor_t *nn_attention(tensor_pool_t *pool, const nn_block_t *block, tensor_t *x, const nn_remembered_t *remembered, uint32_t length, uint32_t before)
 {
     uint32_t batch = tensor_dim(x, 0), n = tensor_dim(x, 1), width = tensor_dim(x, 2);
     tensor_t *q = nn_heads(pool, x, block->query, block->heads);
     tensor_t *k = nn_heads(pool, x, block->key, block->heads);
     tensor_t *v = nn_heads(pool, x, block->value, block->heads);
+    if (remembered != NULL)
+    {
+        k = nn_remember(pool, remembered->keys, length, before, k);
+        v = nn_remember(pool, remembered->values, length, before, v);
+    }
 
-    // How well each query matches each key: [batch, heads, n, n]
+    // How well each query matches each key: [batch, heads, n, before + n]
     tensor_t *scores = tensor_matmul(pool, q, tensor_transpose(pool, k, 2, 3));
     scores = tensor_mul(pool, scores, tensor_scalar(pool, 1 / sqrtf((float)(width / block->heads))));
 
     // Hide what comes later
-    tensor_t *mask = tensor_mat(pool, n, n, NULL);
+    uint32_t all = before + n;
+    tensor_t *mask = tensor_mat(pool, n, all, NULL);
     for (uint32_t i = 0; mask != NULL && i < n; i++)
     {
-        for (uint32_t j = i + 1; j < n; j++)
+        for (uint32_t j = before + i + 1; j < all; j++)
         {
-            tensor_data(mask)[(size_t)i * n + j] = -INFINITY;
+            tensor_data(mask)[(size_t)i * all + j] = -INFINITY;
         }
     }
 
@@ -660,7 +701,7 @@ static tensor_t *nn_think(tensor_pool_t *pool, const nn_block_t *block, tensor_t
     return tensor_add(pool, tensor_matmul(pool, h, block->think2.w), block->think2.b);
 }
 
-static tensor_t *nn_transformer_run(tensor_pool_t *pool, const nn_block_t *block, tensor_t *x)
+static tensor_t *nn_transformer_run(tensor_pool_t *pool, const nn_block_t *block, tensor_t *x, const nn_remembered_t *remembered, uint32_t length, uint32_t before)
 {
     if (tensor_ndims(x) != 3 || tensor_dim(x, 2) != tensor_dim(block->query, 0))
     {
@@ -669,24 +710,26 @@ static tensor_t *nn_transformer_run(tensor_pool_t *pool, const nn_block_t *block
     }
     // What's found is added to x, rather than replacing it
     tensor_t *normal = nn_norm(pool, &block->norm1, x);
-    x = normal ? tensor_add(pool, x, nn_attention(pool, block, normal)) : NULL;
+    x = normal ? tensor_add(pool, x, nn_attention(pool, block, normal, remembered, length, before)) : NULL;
     return tensor_add(pool, x, nn_think(pool, block, nn_norm(pool, &block->norm2, x)));
 }
 
-// Add each token's row to the row for its position
-static tensor_t *nn_tokens_run(tensor_pool_t *pool, const nn_layer_t *layer, tensor_t *x)
+// Add each token's row to the row for its position. There can be some positions
+// before the first.
+static tensor_t *nn_tokens_run(tensor_pool_t *pool, const nn_layer_t *layer, tensor_t *x, uint32_t before)
 {
     uint32_t length = tensor_dim(layer->positions, 0);
-    if (tensor_ndims(x) != 2 || tensor_dtype(x) != TENSOR_INT32 || tensor_dim(x, 1) > length)
+    if (tensor_ndims(x) != 2 || tensor_dtype(x) != TENSOR_INT32 || tensor_dim(x, 1) > length - before)
     {
         fprintf(stderr, "nn: tokens must be int32 [batch, n], with n at most %u\n", length);
         return NULL;
     }
-    return tensor_add(pool, tensor_gather(pool, layer->weights.w, x), tensor_slice(pool, layer->positions, 0, tensor_dim(x, 1)));
+    return tensor_add(pool, tensor_gather(pool, layer->weights.w, x), tensor_slice(pool, layer->positions, before, tensor_dim(x, 1)));
 }
 
-// Run every layer. The state is NULL when there's no memory to keep.
-static tensor_t *nn_run(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_state_t *state, bool training)
+// Run every layer. The state is for recurrent layers, and the memory is for
+// transformers. Either can be NULL.
+static tensor_t *nn_layers_run(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_state_t *state, nn_memory_t *memory, bool training)
 {
     if (nn == NULL || nn->failed)
     {
@@ -694,6 +737,7 @@ static tensor_t *nn_run(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_state_t *
     }
     // The state only changes if every layer works
     nn_state_t next = state ? *state : (nn_state_t){0};
+    uint32_t before = memory ? memory->n : 0, length = memory ? tensor_dim(nn->layers[0].positions, 0) : 0;
     for (uint32_t i = 0; i < nn->nlayers && x != NULL; i++)
     {
         nn_layer_t *layer = &nn->layers[i];
@@ -760,7 +804,14 @@ static tensor_t *nn_run(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_state_t *
                 fprintf(stderr, "nn: a network with tokens or a transformer reads every position at once, so it needs nn_forward\n");
                 return NULL;
             }
-            x = layer->type == NN_TOKENS ? nn_tokens_run(pool, layer, x) : nn_transformer_run(pool, &layer->block, x);
+            if (layer->type == NN_TOKENS)
+            {
+                x = nn_tokens_run(pool, layer, x, before);
+            }
+            else
+            {
+                x = nn_transformer_run(pool, &layer->block, x, memory ? &memory->layers[i] : NULL, length, before);
+            }
             break;
         case NN_LAYERNORM:
             x = nn_norm(pool, &layer->norm, x);
@@ -776,47 +827,105 @@ static tensor_t *nn_run(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_state_t *
     return x;
 }
 
+// The same, only making room for gradients when training
+static tensor_t *nn_run(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_state_t *state, nn_memory_t *memory, bool training)
+{
+    bool grad = tensor_pool_use_grad(pool, false);
+    tensor_pool_use_grad(pool, grad && training);
+    x = nn_layers_run(pool, nn, x, state, memory, training);
+    tensor_pool_use_grad(pool, grad);
+    return x;
+}
+
 tensor_t *nn_forward(tensor_pool_t *pool, nn_t *nn, tensor_t *x)
 {
-    return nn_run(pool, nn, x, NULL, false);
+    return nn_run(pool, nn, x, NULL, NULL, false);
 }
 
 tensor_t *nn_forward_train(tensor_pool_t *pool, nn_t *nn, tensor_t *x)
 {
-    return nn_run(pool, nn, x, NULL, true);
+    return nn_run(pool, nn, x, NULL, NULL, true);
 }
 
 tensor_t *nn_forward_step(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_state_t *state)
 {
-    return nn_run(pool, nn, x, state, false);
+    return nn_run(pool, nn, x, state, NULL, false);
 }
 
 tensor_t *nn_forward_step_train(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_state_t *state)
 {
-    return nn_run(pool, nn, x, state, true);
+    return nn_run(pool, nn, x, state, NULL, true);
 }
 
-// Pick the token to go after these, or return -1 on error
-static int32_t nn_next_token(tensor_pool_t *pool, nn_t *nn, const int32_t *tokens, uint32_t n, float temperature)
+// Read the tokens, and pick the next one. With a memory, it only reads those
+// which are new. Returns -1 on error.
+static int32_t nn_next_token(tensor_pool_t *pool, nn_t *nn, nn_memory_t *memory, const int32_t *tokens, uint32_t n, float temperature)
 {
-    tensor_t *logits = nn_forward(pool, nn, tensor_create_int32(pool, (uint32_t[]){1, n, 0}, tokens));
+    if (memory != NULL)
+    {
+        // Keep what it remembers for as long as the tokens are the same. The last
+        // one is always read, as that's where the prediction comes from.
+        uint32_t same = 0;
+        while (same < memory->n && same < n - 1 && memory->tokens[same] == tokens[same])
+        {
+            same++;
+        }
+        memory->n = same;
+    }
+    uint32_t before = memory ? memory->n : 0, count = tensor_dim(nn->layers[0].weights.w, 0);
+    tensor_t *logits = nn_run(pool, nn, tensor_create_int32(pool, (uint32_t[]){1, n - before, 0}, tokens + before), NULL, memory, false);
     if (logits == NULL)
     {
         return -1;
     }
-    uint32_t count = tensor_dim(nn->layers[0].weights.w, 0);
+    if (memory != NULL)
+    {
+        memcpy(memory->tokens + before, tokens + before, (n - before) * sizeof(int32_t));
+        memory->n = n;
+    }
     if (tensor_ndims(logits) != 3 || tensor_dim(logits, 2) != count)
     {
         fprintf(stderr, "nn: generating needs a network with one output for each of its %u tokens\n", count);
         return -1;
     }
     // Only the prediction at the last position is new
-    tensor_t *rows = tensor_reshape(pool, logits, (uint32_t[]){n, count, 0});
-    tensor_t *next = tensor_sample(pool, nn->rng, tensor_slice(pool, rows, n - 1, 1), temperature);
+    tensor_t *rows = tensor_reshape(pool, logits, (uint32_t[]){n - before, count, 0});
+    tensor_t *next = tensor_sample(pool, nn->rng, tensor_slice(pool, rows, n - before - 1, 1), temperature);
     return next ? tensor_data_int32(next)[0] : -1;
 }
 
-uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, int32_t *tokens, uint32_t n, uint32_t max, int32_t end, float temperature)
+nn_memory_t *nn_memory_create(tensor_pool_t *pool, nn_t *nn)
+{
+    if (nn == NULL || nn->failed || nn->nlayers == 0 || nn->layers[0].type != NN_TOKENS)
+    {
+        fprintf(stderr, "nn: a memory needs a network which starts with nn_tokens\n");
+        return NULL;
+    }
+    uint32_t length = tensor_dim(nn->layers[0].positions, 0);
+    nn_memory_t *memory = tensor_pool_alloc(pool, sizeof(nn_memory_t), NULL);
+    if (memory == NULL || (memory->tokens = tensor_pool_alloc(pool, length * sizeof(int32_t), NULL)) == NULL)
+    {
+        return NULL;
+    }
+    memory->nn = nn;
+    for (uint32_t i = 0; i < nn->nlayers; i++)
+    {
+        if (nn->layers[i].type == NN_TRANSFORMER)
+        {
+            size_t size = (size_t)length * tensor_dim(nn->layers[i].block.query, 0) * sizeof(float);
+            nn_remembered_t *layer = &memory->layers[i];
+            layer->keys = tensor_pool_alloc(pool, size, NULL);
+            layer->values = tensor_pool_alloc(pool, size, NULL);
+            if (layer->keys == NULL || layer->values == NULL)
+            {
+                return NULL;
+            }
+        }
+    }
+    return memory;
+}
+
+uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, nn_memory_t *memory, int32_t *tokens, uint32_t n, uint32_t max, int32_t end, float temperature)
 {
     if (nn == NULL || nn->failed)
     {
@@ -825,6 +934,11 @@ uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, int32_t *tokens, uint32_t n,
     if (nn->nlayers == 0 || nn->layers[0].type != NN_TOKENS || nn->rng == NULL)
     {
         fprintf(stderr, "nn: generating needs a network which starts with nn_tokens, and a random number generator\n");
+        return 0;
+    }
+    if (memory != NULL && memory->nn != nn)
+    {
+        fprintf(stderr, "nn: the memory belongs to another network\n");
         return 0;
     }
     uint32_t length = tensor_dim(nn->layers[0].positions, 0);
@@ -837,7 +951,7 @@ uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, int32_t *tokens, uint32_t n,
     {
         // Only the token is needed afterwards, so free everything else
         size_t used = tensor_pool_used(pool);
-        int32_t token = nn_next_token(pool, nn, tokens, n, temperature);
+        int32_t token = nn_next_token(pool, nn, memory, tokens, n, temperature);
         tensor_pool_rewind(pool, used);
         if (token < 0)
         {

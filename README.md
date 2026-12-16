@@ -14,7 +14,7 @@ tensors, gradients and backpropagation.
 - Against overfitting: `tensor_weight_decay` and `tensor_dropout`.
 - Against steps which go too far: gradient clipping, with `tensor_clip_grad`.
 - A small layer API (`tensor/nn.h`) for building networks from linear, convolution, embedding, recurrent (RNN and GRU), transformer and activation layers.
-- Writing text with a small GPT, using `nn_generate`.
+- Writing text with a small GPT, using `nn_generate`, which can [remember what it has read](examples/faster_writing/README.md).
 - Turning text into tokens and back, with byte-pair encoding (`tensor/bpe.h`).
 - Large matrix multiplies on the [GPU of a Mac](examples/metal/README.md), with Metal.
 - Saving and loading networks as [GGUF](examples/digits/README.md) files, the format llama.cpp uses (`tensor/gguf.h`).
@@ -84,9 +84,10 @@ make names_gru   # compare that with a GRU, which chooses what to remember
 make names_attention # look back at every letter, with a tiny transformer
 make names_gpt   # the same, as a small GPT built from layers
 make CTENSOR_METAL=ON metal # compare the CPU with a Mac's GPU
+make tokens      # learn to cut books into pieces of words (downloads 14 MB the first time)
 make CTENSOR_METAL=ON books_gpt # train a GPT on books, then write with it (about 35 minutes the first time)
 make CTENSOR_METAL=ON turns # have a conversation with the network trained on books
-make tokens      # learn to cut books into pieces of words (downloads 14 MB the first time)
+make CTENSOR_METAL=ON faster_writing # write the same text with and without remembering what's been read
 ```
 
 The [examples](examples/README.md) are meant to be read in order.

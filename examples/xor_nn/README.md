@@ -14,7 +14,7 @@ Each training step is then:
 
 ```c
 tensor_pool_zero(step);
-tensor_t *y = nn_forward(step, net, x);
+tensor_t *y = nn_forward_train(step, net, x);
 tensor_t *loss = tensor_mse(step, y, target);
 tensor_backward(loss);
 nn_sgd(net, LEARNING_RATE);
@@ -29,7 +29,7 @@ make xor_nn
 ## What's different from `xor`
 
 - The network owns its weights and biases, and `nn_sgd` updates them all.
-- `nn_forward` builds the same graph as `xor` does by hand: a linear layer is `matmul` then `add`.
+- `nn_forward_train` builds the same graph as `xor` does by hand: a linear layer is `matmul` then `add`.
 - `tensor_mse` is one op, with one backward step, `2(y − target)/N`, rather than `sub`, `mul` and `mean`.
 - Weights start with standard deviation `1/√in` rather than 1, so the network's starting loss differs slightly.
 - The program exits with a failure if any answer is wrong.

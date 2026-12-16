@@ -36,7 +36,7 @@ int main(void)
     for (int i = 0; i <= STEPS; i++)
     {
         tensor_pool_zero(step);
-        y = nn_forward(step, net, x);
+        y = nn_forward_train(step, net, x);
         tensor_t *loss = tensor_mse(step, y, target);
         if (!tensor_backward(loss))
         {

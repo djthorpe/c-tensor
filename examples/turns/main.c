@@ -48,7 +48,7 @@ static tensor_t *write_script(tensor_pool_t *pool, tensor_bpe_t *bpe, const turn
 // Let the network carry on from the script, one token at a time, until it has
 // finished this speech. A blank line ends it: if we didn't stop there, the
 // network would go on to write the other side's next line too.
-static bool reply(tensor_pool_t *pool, nn_t *net, tensor_bpe_t *bpe, tensor_t *script, char text[LINE_SIZE])
+static bool reply(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_bpe_t *bpe, tensor_t *script, char text[LINE_SIZE])
 {
     int32_t tokens[LENGTH + 1];
     uint32_t n = tensor_nelems(script), size = 0;
@@ -56,7 +56,7 @@ static bool reply(tensor_pool_t *pool, nn_t *net, tensor_bpe_t *bpe, tensor_t *s
     text[0] = 0;
     for (int i = 0; i < REPLY; i++)
     {
-        if (nn_generate(pool, net, tokens, n, n + 1, -1, TEMPERATURE) != n + 1)
+        if (nn_generate(pool, net, memory, tokens, n, n + 1, -1, TEMPERATURE) != n + 1)
         {
             return false;
         }
@@ -113,7 +113,8 @@ int main(int argc, char **argv)
     tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(params, 1);
     nn_t *net = nn_load(params, rng, argv[1]);
     tensor_bpe_t *bpe = tensor_bpe_load(params, argv[2]);
-    if (net == NULL || bpe == NULL)
+    nn_memory_t *memory = nn_memory_create(params, net);
+    if (net == NULL || bpe == NULL || memory == NULL)
     {
         return EXIT_FAILURE;
     }
@@ -172,7 +173,7 @@ int main(int argc, char **argv)
         // The network's turn
         turn = &turns[nturns++];
         turn->name = them;
-        if (!reply(step, net, bpe, tokens, turn->text))
+        if (!reply(step, net, memory, bpe, tokens, turn->text))
         {
             fprintf(stderr, "writing failed\n");
             return EXIT_FAILURE;

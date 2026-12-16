@@ -74,7 +74,7 @@ static tensor_t *names_loss(tensor_pool_t *pool, nn_t *net, const names_t *list,
     tensor_t *loss = tensor_scalar(pool, 0);
     for (uint32_t t = 0; loss != NULL && t < tensor_dim(x, 0); t++)
     {
-        tensor_t *logits = nn_forward_step(pool, net, position(pool, x, t), &state);
+        tensor_t *logits = nn_forward_step_train(pool, net, position(pool, x, t), &state);
         tensor_t *next = labels(pool, y, t);
         if (logits == NULL || next == NULL)
         {
@@ -162,7 +162,7 @@ static bool trace(tensor_pool_t *pool, model_t *model, float sizes[TRACE + 1])
     nn_state_t state = {0};
     for (uint32_t t = 0; t <= TRACE; t++)
     {
-        logits = nn_forward_step(pool, model->net, position(pool, x, t), &state);
+        logits = nn_forward_step_train(pool, model->net, position(pool, x, t), &state);
         h[t] = state.h[MEMORY];
     }
     if (!tensor_backward(tensor_cross_entropy(pool, logits, labels(pool, y, TRACE))))

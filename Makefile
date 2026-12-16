@@ -10,7 +10,7 @@ CMAKE := $(shell which cmake)
 # Set to ON to use the GPU of a Mac: make CTENSOR_METAL=ON test
 CTENSOR_METAL ?= OFF
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train turns clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train turns faster_writing clean
 
 all: build
 
@@ -91,6 +91,9 @@ YOU ?= romeo
 THEM ?= juliet
 turns: build $(BOOKS_MODEL)
 	@$(BUILD_DIR)/turns $(BOOKS_MODEL) $(BOOKS_TOKENS) "$(YOU)" "$(THEM)"
+
+faster_writing: build $(BOOKS_MODEL)
+	@$(BUILD_DIR)/faster_writing $(BOOKS_MODEL) $(BOOKS_TOKENS)
 
 $(BOOKS_MODEL): | build books
 	@$(BUILD_DIR)/books_gpt_train $(BOOKS_MODEL) $(BOOKS_TOKENS) $(BOOKS_DIR)/*.txt

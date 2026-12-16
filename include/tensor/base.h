@@ -84,6 +84,22 @@ size_t tensor_pool_size(tensor_pool_t *pool);
 size_t tensor_pool_used(tensor_pool_t *pool);
 
 /**
+ * Return the most that has been used at once, in bytes, since the pool was
+ * created or zeroed. It's how large the pool needed to be.
+ */
+size_t tensor_pool_peak(tensor_pool_t *pool);
+
+/**
+ * Choose whether the results of operations in this pool get gradients, which
+ * tensor_backward needs. They start on. Turn them off to use or test a network,
+ * rather than train it, and it takes about half of the memory. nn_forward does
+ * this by itself.
+ *
+ * @return            Whether they were on before, to put it back afterwards
+ */
+bool tensor_pool_use_grad(tensor_pool_t *pool, bool on);
+
+/**
  * Free everything allocated since tensor_pool_used returned this size, and keep
  * what was there before. For work which is only needed for a moment:
  *

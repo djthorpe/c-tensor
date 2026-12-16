@@ -13,7 +13,7 @@
 
 // Carry on from a prompt, and print it all. The network can only read LENGTH
 // tokens at once, so when there are more, it forgets the first half of them.
-static bool write_text(tensor_pool_t *pool, nn_t *net, tensor_bpe_t *bpe, const char *prompt)
+static bool write_text(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_bpe_t *bpe, const char *prompt)
 {
     tensor_pool_zero(pool);
     tensor_t *t = tensor_bpe_encode(pool, bpe, prompt, strlen(prompt));
@@ -28,7 +28,7 @@ static bool write_text(tensor_pool_t *pool, nn_t *net, tensor_bpe_t *bpe, const 
     {
         uint32_t from = n < LENGTH ? 0 : n - LENGTH / 2; // The first it can still see
         uint32_t max = total - from < LENGTH + 1 ? total - from : LENGTH + 1;
-        uint32_t now = nn_generate(pool, net, tokens + from, n - from, max, -1, TEMPERATURE);
+        uint32_t now = nn_generate(pool, net, memory, tokens + from, n - from, max, -1, TEMPERATURE);
         if (now == 0)
         {
             return false;
@@ -61,7 +61,8 @@ int main(int argc, char **argv)
     tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(params, 1);
     nn_t *net = nn_load(params, rng, argv[1]);
     tensor_bpe_t *bpe = tensor_bpe_load(params, argv[2]);
-    if (net == NULL || bpe == NULL)
+    nn_memory_t *memory = nn_memory_create(params, net);
+    if (net == NULL || bpe == NULL || memory == NULL)
     {
         return EXIT_FAILURE;
     }
@@ -73,7 +74,7 @@ int main(int argc, char **argv)
     for (int i = 0; i < nprompts; i++)
     {
         printf("%s", i > 0 ? "\n--------\n\n" : "");
-        if (!write_text(step, net, bpe, prompts[i]))
+        if (!write_text(step, net, memory, bpe, prompts[i]))
         {
             fprintf(stderr, "writing failed\n");
             return EXIT_FAILURE;

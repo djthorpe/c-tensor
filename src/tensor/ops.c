@@ -23,7 +23,7 @@
 // PRIVATE METHODS
 
 // Make the result of an operation. It takes part in backprop (has a grad) if
-// any of its inputs does.
+// any of its inputs does, unless that's turned off for the pool.
 static tensor_t *tensor_result(tensor_pool_t *pool, tensor_op_t op, tensor_t *a, tensor_t *b, uint8_t ndims, const uint32_t *dims)
 {
     if ((a && a->dtype != TENSOR_FLOAT32) || (op != OP_CROSS_ENTROPY && op != OP_GATHER && b && b->dtype != TENSOR_FLOAT32))
@@ -36,7 +36,7 @@ static tensor_t *tensor_result(tensor_pool_t *pool, tensor_op_t op, tensor_t *a,
     {
         return NULL;
     }
-    if ((a && a->grad) || (b && b->grad))
+    if (!pool->nograd && ((a && a->grad) || (b && b->grad)))
     {
         if (!tensor_alloc_grad(pool, t))
         {

@@ -183,7 +183,7 @@ static tensor_t *tensor_view(tensor_pool_t *pool, tensor_t *a, size_t offset, ui
     {
         t->data = a->data + offset;
     }
-    if (a->grad)
+    if (a->grad && !pool->nograd)
     {
         t->grad = a->grad + offset;
         t->op = OP_VIEW;
