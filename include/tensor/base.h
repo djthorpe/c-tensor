@@ -63,6 +63,16 @@ size_t tensor_pool_size(tensor_pool_t *pool);
  */
 size_t tensor_pool_used(tensor_pool_t *pool);
 
+/**
+ * Free everything allocated since tensor_pool_used returned this size, and keep
+ * what was there before. For work which is only needed for a moment:
+ *
+ *     size_t used = tensor_pool_used(pool);
+ *     ... make some tensors, and copy out the answer ...
+ *     tensor_pool_rewind(pool, used);
+ */
+void tensor_pool_rewind(tensor_pool_t *pool, size_t used);
+
 ///////////////////////////////////////////////////////////////////////////////
 // DEBUG
 

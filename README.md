@@ -12,7 +12,8 @@ tensors, gradients and backpropagation.
   runs them in reverse with the chain rule.
 - Optimisers: gradient descent with `tensor_sgd`, `tensor_momentum` and `tensor_adam`.
 - Against overfitting: `tensor_weight_decay` and `tensor_dropout`.
-- A small layer API (`tensor/nn.h`) for building networks from linear, convolution, embedding, recurrent (RNN and GRU) and activation layers.
+- A small layer API (`tensor/nn.h`) for building networks from linear, convolution, embedding, recurrent (RNN and GRU), transformer and activation layers.
+- Writing text with a small GPT, using `nn_generate`.
 - Saving and loading networks as [GGUF](examples/digits/README.md) files, the format llama.cpp uses (`tensor/gguf.h`).
 
 ## Setup
@@ -72,6 +73,7 @@ make names       # learn from real names, then make up new ones
 make names_rnn   # the same, with a recurrent network
 make names_gru   # compare that with a GRU, which chooses what to remember
 make names_attention # look back at every letter, with a tiny transformer
+make names_gpt   # the same, as a small GPT built from layers
 ```
 
 The [examples](examples/README.md) are meant to be read in order.
