@@ -152,7 +152,7 @@ int main(int argc, char **argv)
     }
 
     // Plan ahead, as in the lazy example
-    bool gpu = tensor_use_gpu(true);
+    bool gpu = tensor_use_gpu(true) && tensor_pool_gpu(step) && tensor_pool_gpu(params);
     tensor_pool_lazy(step, TENSOR_LAZY_REUSE | TENSOR_LAZY_BATCH);
     uint32_t batches = gpu ? (tensor_nelems(text) - 1) / (BATCH * LENGTH) : BATCHES;
     static const struct

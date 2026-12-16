@@ -68,6 +68,10 @@ bool metal_begin(void);
 // Returns true between metal_begin and metal_end
 bool metal_batching(void);
 
+// How many kernels this thread has sent to the GPU. The results can be exactly the
+// same as the CPU's, so the tests use this to check which one did the work.
+uint64_t metal_sent(void);
+
 // Wait for everything in the batch so far. The CPU has to do this before it reads
 // or writes memory which the GPU may be using. Does nothing without a batch.
 void metal_wait(void);

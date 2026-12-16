@@ -72,13 +72,18 @@ static void test_packed(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
 {
     const tensor_dtype_t types[] = {TENSOR_FLOAT16, TENSOR_Q8, TENSOR_Q4};
     const char *names[] = {"float16", "Q8", "Q4"};
-    const uint32_t sizes[][3] = {{1, 1, 32}, {33, 31, 64}, {65, 40, 96}, {3, 200, 1024}, {300, 129, 32}};
+    // Blocks are 32 wide, so the widths between those are only for float16
+    const uint32_t sizes[][3] = {{1, 1, 32}, {33, 31, 64}, {65, 40, 96}, {3, 200, 1024}, {300, 129, 32}, {5, 9, 1}, {33, 31, 31}, {33, 31, 33}, {2, 70, 257}};
     for (int i = 0; i < 3; i++)
     {
         bool ok = true;
         for (size_t s = 0; s < sizeof(sizes) / sizeof(sizes[0]); s++)
         {
             uint32_t n = sizes[s][0], k = sizes[s][1], m = sizes[s][2];
+            if (types[i] != TENSOR_FLOAT16 && m % TENSOR_BLOCK != 0)
+            {
+                continue;
+            }
             tensor_pool_zero(pool);
             float *a = tensor_data(tensor_randn(pool, rng, (uint32_t[]){n * k, 0}, 1));
             float *b = tensor_data(tensor_randn(pool, rng, (uint32_t[]){k * m, 0}, 1));
@@ -92,6 +97,44 @@ static void test_packed(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
         char name[64];
         snprintf(name, sizeof(name), "packed: %s", names[i]);
         check(name, ok);
+    }
+}
+
+// Multiply by packed weights twice through the library, with an operation between
+// them which the GPU doesn't have. Returns false if it isn't used when it should be.
+static bool run_packed(tensor_pool_t *pool, tensor_dtype_t dtype, bool gpu, uint32_t flags, float *out, uint32_t n)
+{
+    const uint64_t sent = metal_sent();
+    tensor_pool_zero(pool);
+    tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(pool, 1);
+    tensor_t *x = tensor_randn(pool, rng, (uint32_t[]){64, 512, 0}, 1);
+    tensor_t *w = tensor_pack(pool, tensor_randn(pool, rng, (uint32_t[]){512, 512, 0}, 0.05f), dtype);
+    tensor_use_gpu(gpu);
+    tensor_pool_lazy(pool, flags);
+    x = tensor_matmul(pool, tensor_tanh(pool, tensor_matmul(pool, x, w)), w);
+    bool ok = tensor_run(x) && tensor_nelems(x) == n && metal_sent() - sent == (gpu ? 2 : 0);
+    tensor_pool_lazy(pool, 0);
+    tensor_use_gpu(true);
+    if (ok)
+    {
+        memcpy(out, tensor_data(x), n * sizeof(float));
+    }
+    return ok;
+}
+
+static void test_packed_library(tensor_pool_t *pool)
+{
+    static float cpu[64 * 512], now[64 * 512], batch[64 * 512];
+    const uint32_t n = 64 * 512;
+    const tensor_dtype_t types[] = {TENSOR_FLOAT16, TENSOR_Q8, TENSOR_Q4};
+    const char *names[] = {"float16", "Q8", "Q4"};
+    for (int i = 0; i < 3; i++)
+    {
+        bool ok = run_packed(pool, types[i], false, 0, cpu, n) && run_packed(pool, types[i], true, 0, now, n) &&
+                  run_packed(pool, types[i], true, TENSOR_LAZY_REUSE | TENSOR_LAZY_BATCH, batch, n);
+        char name[64];
+        snprintf(name, sizeof(name), "packed, through the library: %s", names[i]);
+        check(name, ok && difference(n, cpu, now) < 1e-4f && difference(n, cpu, batch) < 1e-4f);
     }
 }
 
@@ -416,6 +459,7 @@ int main(void)
     tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(tensor_pool_create(4096), 1);
     test_matmul(pool, rng);
     test_packed(pool, rng);
+    test_packed_library(pool);
     test_rows(pool, rng);
     test_simple(pool, rng);
     test_transpose(pool, rng);

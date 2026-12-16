@@ -221,6 +221,13 @@ static void metal_finish(id<MTLCommandBuffer> commands, const char *what)
     }
 }
 
+static _Thread_local uint64_t sent;
+
+uint64_t metal_sent(void)
+{
+    return sent;
+}
+
 // Run a kernel, and wait for it unless there's a batch. Its buffers are the
 // memory, in order, and then the arguments. There are this many groups, of this
 // many threads. Returns false, without running it, if it's turned off or the GPU
@@ -241,6 +248,8 @@ static bool metal_run(metal_kernel_t kernel, int nmemory, const metal_memory_t *
             return false;
         }
     }
+
+    sent++;
 
     // Write down what to do. The kernels in an encoder run one after another.
     id<MTLCommandBuffer> commands = nil;
