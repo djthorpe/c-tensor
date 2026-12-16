@@ -182,3 +182,16 @@ Times the CPU against the GPU, for multiplying matrices and for training GPTs of
 - a kernel: a function which thousands of threads run at once
 - why copying small tiles into fast memory matters so much
 - when the CPU is quicker, and what limits the speed-up
+
+## 15. [tokens](tokens/README.md): from letters to pieces of words
+
+```bash
+make tokens
+```
+
+Learns how to cut text into tokens, from the books of Shakespeare, Dickens, Austen and the Brontës. It downloads them the first time. There's no network in this one. It shows:
+
+- why neither letters nor whole words are right for real text
+- byte-pair encoding: joining the pair found together most often, again and again
+- which tokens it finds, and how it copes with a word it has never seen
+- how many tokens to have
