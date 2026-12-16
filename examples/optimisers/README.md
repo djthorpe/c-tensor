@@ -55,7 +55,7 @@ They all get there, but SGD and momentum barely learn at first, and Adam is well
 - **Momentum** steps along a running average, `m`. Where gradients keep changing direction they cancel out. Where they agree, they add up.
 - **Adam** adds a second average, `v`, of the gradient squared. `√v` is the typical size of that weight's gradient, so dividing by it makes every weight move by about `lr` per step, however small its gradient is.
 
-`m` and `v` start at zero, so at first they're too small. Adam corrects for that: see `cpu_adam` in [`kernels.c`](../../src/cpu/kernels.c).
+`m` and `v` start at zero, so at first they're too small. Adam corrects for that: see `cpu_adam` in [`kernels.c`](../../src/kernel/cpu/kernels.c).
 
 ## Why this network is hard for SGD
 

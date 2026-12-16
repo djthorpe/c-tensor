@@ -1,7 +1,7 @@
 #include <string.h>
 #include "tensor_private.h"
-#include "cpu/kernels.h"
-#include "metal/kernels.h"
+#include "kernel/cpu/kernels.h"
+#include "kernel/metal/kernels.h"
 
 ///////////////////////////////////////////////////////////////////////////////
 // HOW BACKPROPAGATION WORKS HERE

@@ -7,7 +7,7 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include "metal/kernels.h"
+#include "kernel/metal/kernels.h"
 #include "kernels_metal.h" // kernels.metal as an array of bytes, made by CMake
 
 // Must match kernels.metal

@@ -36,7 +36,7 @@ In the GPT with 10.8 million parameters, 94% of the CPU's time goes on multiplyi
 
 ## The kernel
 
-A function which runs on the GPU is called a **kernel**. This one is in [kernels.metal](../../src/metal/kernels.metal), in Metal's own language, which looks like C++.
+A function which runs on the GPU is called a **kernel**. This one is in [kernels.metal](../../src/kernel/metal/kernels.metal), in Metal's own language, which looks like C++.
 
 The simplest kernel would give each number in the result its own thread. It works, but for two 1024 × 1024 matrices it's only about 9 times faster than the CPU. The threads spend most of their time waiting for numbers to arrive from memory, as they all want different ones at once.
 

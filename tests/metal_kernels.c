@@ -7,8 +7,8 @@
 #include <string.h>
 #include <tensor/tensor.h>
 #include <tensor/nn.h>
-#include "../src/cpu/kernels.h"
-#include "../src/metal/kernels.h"
+#include "../src/kernel/cpu/kernels.h"
+#include "../src/kernel/metal/kernels.h"
 
 static int failures = 0;
 

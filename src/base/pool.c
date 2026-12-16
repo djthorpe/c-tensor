@@ -1,7 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "tensor_private.h"
-#include "metal/kernels.h"
+#include "kernel/metal/kernels.h"
 
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -21,7 +21,7 @@ tensor_pool_t *tensor_pool_create(size_t memsize)
         return NULL;
     }
     // Memory which the GPU can use too. Without CTENSOR_METAL, metal_alloc does
-    // nothing and returns NULL: see metal/kernels.h
+    // nothing and returns NULL: see kernel/metal/kernels.h
     pool->mem = metal_alloc(memsize);
     if (pool->mem == NULL)
     {
