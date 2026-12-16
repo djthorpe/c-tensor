@@ -102,6 +102,9 @@ struct nn_instance
 
     // Set when building fails
     bool failed;
+
+    // Set if any of the weights are packed, so it can't be trained
+    bool packed;
 };
 
 // The keys and values of one NN_TRANSFORMER, for every position read so far. Both
@@ -148,6 +151,15 @@ static const char *nn_name(char name[NN_NAME_SIZE], const char *prefix, uint32_t
     return name;
 }
 
+// Decide whether a weight can be packed into a type. Only matrices are: the rest
+// are small, so there's little to gain. Positions are added to, not multiplied.
+static bool nn_can_pack(const char *what, tensor_dtype_t dtype, const uint32_t *dims)
+{
+    bool matrix = dims[0] != 0 && dims[1] != 0 && dims[2] == 0 && strcmp(what, "positions") != 0;
+    bool blocks = dtype == TENSOR_Q8 || dtype == TENSOR_Q4;
+    return matrix && dtype != TENSOR_INT32 && (!blocks || dims[1] % TENSOR_BLOCK == 0);
+}
+
 // Make a parameter for the layer just added. Normally it starts with random
 // values, or zeros if stddev is zero. While loading, it comes from the file.
 static tensor_t *nn_param(nn_t *nn, const char *what, const uint32_t *dims, float stddev)
@@ -157,7 +169,8 @@ static tensor_t *nn_param(nn_t *nn, const char *what, const uint32_t *dims, floa
     {
         char name[NN_NAME_SIZE];
         t = tensor_gguf_get(nn->file, nn_name(name, "", nn->nlayers - 1, what));
-        bool ok = t != NULL && tensor_dtype(t) == TENSOR_FLOAT32;
+        bool packed = t != NULL && tensor_dtype(t) != TENSOR_FLOAT32;
+        bool ok = t != NULL && (!packed || nn_can_pack(what, tensor_dtype(t), dims));
         for (uint8_t i = 0; ok && i < TENSOR_MAX_DIMS; i++)
         {
             ok = i < tensor_ndims(t) ? tensor_dim(t, i) == dims[i] : dims[i] == 0;
@@ -170,6 +183,11 @@ static tensor_t *nn_param(nn_t *nn, const char *what, const uint32_t *dims, floa
         {
             fprintf(stderr, "nn: %s is missing, or has the wrong shape or type\n", name);
             return NULL;
+        }
+        if (packed)
+        {
+            nn->packed = true;
+            return t;
         }
     }
     else if (stddev > 0)
@@ -233,13 +251,13 @@ static size_t nn_layer_params(const nn_layer_t *layer, nn_param_t params[NN_LAYE
     return n;
 }
 
-// List every weight and bias, and return how many there are: none if the
-// network failed to build
+// List every weight and bias to train, and return how many there are: none if the
+// network failed to build, or is packed
 #define NN_MAX_PARAMS (NN_LAYER_PARAMS * NN_MAX_LAYERS)
 static size_t nn_params(nn_t *nn, tensor_t *params[NN_MAX_PARAMS])
 {
     size_t n = 0;
-    if (nn == NULL || nn->failed)
+    if (nn == NULL || nn->failed || nn->packed)
     {
         return 0;
     }
@@ -831,6 +849,11 @@ static tensor_t *nn_layers_run(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_st
 // The same, only making room for gradients when training
 static tensor_t *nn_run(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_state_t *state, nn_memory_t *memory, bool training)
 {
+    if (training && nn != NULL && nn->packed)
+    {
+        fprintf(stderr, "nn: a network with packed weights can't be trained\n");
+        return NULL;
+    }
     bool grad = tensor_pool_use_grad(pool, false);
     tensor_pool_use_grad(pool, grad && training);
     x = nn_layers_run(pool, nn, x, state, memory, training);
@@ -999,7 +1022,7 @@ bool nn_adam(nn_t *nn, float lr)
 
 void nn_weight_decay(nn_t *nn, float lr, float decay)
 {
-    if (nn == NULL || nn->failed)
+    if (nn == NULL || nn->failed || nn->packed)
     {
         return;
     }
@@ -1153,7 +1176,27 @@ void nn_print(nn_t *nn)
 #define NN_ARCHITECTURE "ctensor"
 #define NN_PREFIX NN_ARCHITECTURE "."
 
-bool nn_save(nn_t *nn, const char *path)
+// Decide whether to pack a weight when it's saved
+static bool nn_should_pack(const nn_param_t *param, tensor_dtype_t dtype)
+{
+    uint32_t dims[TENSOR_MAX_DIMS + 1] = {0};
+    for (uint8_t i = 0; i < tensor_ndims(param->t); i++)
+    {
+        dims[i] = tensor_dim(param->t, i);
+    }
+    return dtype != TENSOR_FLOAT32 && !param->bias && nn_can_pack(param->name, dtype, dims);
+}
+
+// The weight to save: t itself, or a packed copy of it. Sets blocks if it has any.
+static tensor_t *nn_pack(tensor_pool_t *pool, const nn_param_t *param, tensor_dtype_t dtype, bool *blocks)
+{
+    tensor_t *t = nn_should_pack(param, dtype) ? tensor_pack(pool, param->t, dtype) : param->t;
+    *blocks = *blocks || (t != NULL && (tensor_dtype(t) == TENSOR_Q8 || tensor_dtype(t) == TENSOR_Q4));
+    return t;
+}
+
+// Save a network, packing its weights into a type unless that's float32
+static bool nn_write(nn_t *nn, const char *path, tensor_dtype_t dtype)
 {
     if (nn == NULL || nn->failed)
     {
@@ -1161,8 +1204,19 @@ bool nn_save(nn_t *nn, const char *path)
         return false;
     }
 
-    // The weights aren't copied, so this only needs room for the names
-    tensor_pool_t *pool = tensor_pool_create(64 * 1024);
+    // This needs room for the names, and for a copy of any weights to pack
+    size_t size = 64 * 1024;
+    for (uint32_t i = 0; dtype != TENSOR_FLOAT32 && i < nn->nlayers; i++)
+    {
+        nn_param_t params[NN_LAYER_PARAMS];
+        for (size_t j = nn_layer_params(&nn->layers[i], params); j > 0; j--)
+        {
+            // And a little more for each, as it's a tensor too
+            size += nn_should_pack(&params[j - 1], dtype) ? tensor_dtype_bytes(dtype, tensor_nelems(params[j - 1].t)) + 1024 : 0;
+        }
+    }
+    bool blocks = false;
+    tensor_pool_t *pool = tensor_pool_create(size);
     tensor_gguf_t *file = pool ? tensor_gguf_create(pool) : NULL;
     bool ok = tensor_gguf_set_string(file, "general.architecture", NN_ARCHITECTURE) &&
               tensor_gguf_set_uint32(file, NN_PREFIX "layer_count", nn->nlayers);
@@ -1175,7 +1229,7 @@ bool nn_save(nn_t *nn, const char *path)
         size_t count = nn_layer_params(layer, params);
         for (size_t j = 0; j < count; j++)
         {
-            ok = ok && tensor_gguf_add(file, nn_name(name, "", i, params[j].name), params[j].t);
+            ok = ok && tensor_gguf_add(file, nn_name(name, "", i, params[j].name), nn_pack(pool, &params[j], dtype, &blocks));
         }
         if (layer->type == NN_EMBEDDING)
         {
@@ -1200,6 +1254,8 @@ bool nn_save(nn_t *nn, const char *path)
                  tensor_gguf_set_uint32(file, nn_name(name, NN_PREFIX, i, "channels"), layer->dims[2]);
         }
     }
+    // Other programs which read GGUF files look for this, if there are blocks
+    ok = ok && (!blocks || tensor_gguf_set_uint32(file, "general.quantization_version", 2));
     if (!ok)
     {
         fprintf(stderr, "nn: out of memory\n");
@@ -1207,6 +1263,22 @@ bool nn_save(nn_t *nn, const char *path)
     ok = ok && tensor_gguf_write(file, path);
     tensor_pool_destroy(pool);
     return ok;
+}
+
+bool nn_save(nn_t *nn, const char *path)
+{
+    // The weights are saved as they are, packed or not
+    return nn_write(nn, path, TENSOR_FLOAT32);
+}
+
+bool nn_save_as(nn_t *nn, const char *path, tensor_dtype_t dtype)
+{
+    if (dtype == TENSOR_INT32 || (nn != NULL && nn->packed))
+    {
+        fprintf(stderr, "nn: %s\n", dtype == TENSOR_INT32 ? "weights can't be saved as int32" : "the weights are packed already: start from the original network");
+        return false;
+    }
+    return nn_write(nn, path, dtype);
 }
 
 // Read a number belonging to the next layer

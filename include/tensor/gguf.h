@@ -13,9 +13,9 @@
 // create it, add to it, then call tensor_gguf_write. To load one, call
 // tensor_gguf_read, then ask for what you need by name.
 //
-// float32 and int32 tensors are supported. A file with any other type of
-// tensor, such as a quantised one, is rejected when it's read. Metadata arrays
-// are skipped.
+// Every type of tensor here is supported: float32, int32, float16, Q8_0 and
+// Q4_0. A file with any other, such as Q4_K, is rejected when it's read. Metadata
+// arrays are skipped.
 //
 // The format: https://github.com/ggml-org/ggml/blob/master/docs/gguf.md
 

@@ -10,7 +10,7 @@ CMAKE := $(shell which cmake)
 # Set to ON to use the GPU of a Mac: make CTENSOR_METAL=ON test
 CTENSOR_METAL ?= OFF
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation clean
 
 all: build
 
@@ -98,6 +98,10 @@ faster_writing: books_model
 
 lazy: build
 	@$(BUILD_DIR)/lazy
+
+# Saves the packed networks next to the original. The books are to test them.
+quantisation: books_model books
+	@$(BUILD_DIR)/quantisation $(BOOKS_MODEL) $(BOOKS_TOKENS) $(BUILD_DIR) $(BOOKS_DIR)/*.txt
 
 # The network and its tokenizer are only useful together, so train if either is
 # missing. Only training needs the books.

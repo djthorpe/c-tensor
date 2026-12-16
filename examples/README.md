@@ -248,3 +248,16 @@ Puts the operations in a list instead of running them straight away, and plans t
 - why training needs more memory than only using a network
 - why a GPU spends so much time waiting, and how to avoid it
 - what you give up: most results can't be read afterwards
+
+## 20. [quantisation](quantisation/README.md): storing a network in fewer bits
+
+```bash
+make quantisation
+```
+
+Stores the network trained on books in 16, 8 and 4 bits for each weight, and compares the size, the test loss, the speed and the writing. It shows:
+
+- how a block of numbers is packed into 4 bits each
+- what losing precision means in practice, and why the network still works
+- what the names of downloaded models mean, such as `Q4_K_M`
+- why small processors need this, and what more they need without an FPU

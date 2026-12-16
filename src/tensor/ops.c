@@ -27,7 +27,16 @@
 // run later, there's no room for the values or the grad until then.
 static tensor_t *tensor_result(tensor_pool_t *pool, tensor_op_t op, tensor_t *a, tensor_t *b, uint8_t ndims, const uint32_t *dims)
 {
-    if ((a && a->dtype != TENSOR_FLOAT32) || (op != OP_CROSS_ENTROPY && op != OP_GATHER && b && b->dtype != TENSOR_FLOAT32))
+    // Two operations can read packed numbers, but not go backwards through them
+    const tensor_t *packed = op == OP_GATHER ? a : op == OP_MATMUL && b->ndims == 2 ? b : NULL;
+    packed = packed && tensor_is_packed(packed->dtype) ? packed : NULL;
+    if (packed && a->needs_grad && !pool->nograd)
+    {
+        debug("tensor: packed weights can't be used for training\n");
+        return NULL;
+    }
+    if ((a && (op != OP_GATHER || a != packed) && a->dtype != TENSOR_FLOAT32) ||
+        (op != OP_CROSS_ENTROPY && op != OP_GATHER && b && b != packed && b->dtype != TENSOR_FLOAT32))
     {
         debug("tensor: operation needs float32 inputs\n");
         return NULL;
@@ -648,6 +657,11 @@ void tensor_op_forward(tensor_t *t)
     {
         uint32_t batch, rows, k, cols;
         tensor_matmul_sizes(a, b, &batch, &rows, &k, &cols);
+        if (tensor_is_packed(b->dtype))
+        {
+            ON_CPU(cpu_matmul_packed(rows, k, cols, a->data, b->dtype, b->packed, t->data));
+            break;
+        }
         tensor_matmul_run(batch, rows, k, cols, a->data, false, b->data, false, t->data, false);
         break;
     }
@@ -703,6 +717,11 @@ void tensor_op_forward(tensor_t *t)
         tensor_transpose_run(t, a->dims, a->data, t->data, false);
         break;
     case OP_GATHER:
+        if (tensor_is_packed(a->dtype))
+        {
+            ON_CPU(cpu_gather_packed(b->nelems, a->dims[1], a->dtype, a->packed, b->idata, t->data));
+            break;
+        }
         ON_CPU(cpu_gather(b->nelems, a->dims[1], a->data, b->idata, t->data));
         break;
     case OP_UNFOLD:
@@ -753,12 +772,6 @@ void tensor_fill(uint32_t n, float value, float *out)
     }
 }
 
-double tensor_op_work(const tensor_t *t)
-{
-    // Multiplying matrices is nearly all of the work in a large network
-    return t->op == OP_MATMUL ? (double)t->a->nelems * t->b->dims[t->b->ndims - 1] : 0;
-}
-
 bool tensor_op_has_kernel(const tensor_t *t)
 {
     switch (t->op)
@@ -766,7 +779,6 @@ bool tensor_op_has_kernel(const tensor_t *t)
     case OP_ADD:
     case OP_SUB:
     case OP_MUL:
-    case OP_MATMUL:
     case OP_RELU:
     case OP_SOFTMAX:
     case OP_CROSS_ENTROPY:
@@ -774,9 +786,17 @@ bool tensor_op_has_kernel(const tensor_t *t)
     case OP_LAYERNORM:
     case OP_VIEW: // There's nothing to do
         return true;
+    case OP_MATMUL:
+        return !tensor_is_packed(t->b->dtype);
     default:
         return false;
     }
+}
+
+double tensor_op_work(const tensor_t *t)
+{
+    // Multiplying matrices is nearly all of the work in a large network
+    return t->op == OP_MATMUL && tensor_op_has_kernel(t) ? (double)t->a->nelems * t->b->dims[t->b->ndims - 1] : 0;
 }
 
 bool tensor_list_worth(double work, uint32_t waits)

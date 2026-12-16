@@ -25,6 +25,7 @@ add_library(tensor STATIC
     src/base/debug.c
     src/base/pool.c
     src/kernel/cpu/kernels.c
+    src/kernel/cpu/packed.c
     src/gguf/gguf.c
     src/math/rand.c
     src/nn/nn.c
@@ -99,6 +100,9 @@ add_test(NAME bpe COMMAND bpe)
 add_executable(lazy_list tests/lazy_list.c)
 target_link_libraries(lazy_list tensor)
 add_test(NAME lazy_list COMMAND lazy_list)
+add_executable(quantise tests/quantise.c)
+target_link_libraries(quantise tensor)
+add_test(NAME quantise COMMAND quantise)
 if(CTENSOR_METAL)
     add_executable(metal_kernels tests/metal_kernels.c)
     target_link_libraries(metal_kernels tensor)
@@ -168,3 +172,6 @@ target_link_libraries(faster_writing tensor)
 
 add_executable(lazy examples/lazy/main.c)
 target_link_libraries(lazy tensor)
+
+add_executable(quantisation examples/quantisation/main.c examples/tokens/books.c)
+target_link_libraries(quantisation tensor)
