@@ -15,7 +15,8 @@
 //
 // Every type of tensor here is supported: float32, int32, float16, Q8_0 and
 // Q4_0. A file with any other, such as Q4_K, is rejected when it's read. Metadata
-// arrays are skipped.
+// can be a list of strings, but other arrays are skipped, and so is a list if any
+// of its strings has a zero in the middle.
 //
 // The format: https://github.com/ggml-org/ggml/blob/master/docs/gguf.md
 
@@ -35,6 +36,7 @@ tensor_gguf_t *tensor_gguf_create(tensor_pool_t *pool);
 bool tensor_gguf_set_string(tensor_gguf_t *gguf, const char *key, const char *value);
 bool tensor_gguf_set_uint32(tensor_gguf_t *gguf, const char *key, uint32_t value);
 bool tensor_gguf_set_float32(tensor_gguf_t *gguf, const char *key, float value);
+bool tensor_gguf_set_strings(tensor_gguf_t *gguf, const char *key, const char *const *values, uint32_t count);
 
 /**
  * Add a tensor. Its values aren't copied, so it must last until the file is
@@ -67,12 +69,14 @@ tensor_gguf_t *tensor_gguf_read(tensor_pool_t *pool, const char *path);
  * Get metadata by key
  *
  * tensor_gguf_get_uint32 accepts any integer type which fits.
+ * tensor_gguf_get_strings sets count to how many there are.
  *
  * @return            NULL or false if there's no such key, or it's another type
  */
 const char *tensor_gguf_get_string(tensor_gguf_t *gguf, const char *key);
 bool tensor_gguf_get_uint32(tensor_gguf_t *gguf, const char *key, uint32_t *value);
 bool tensor_gguf_get_float32(tensor_gguf_t *gguf, const char *key, float *value);
+const char *const *tensor_gguf_get_strings(tensor_gguf_t *gguf, const char *key, uint32_t *count);
 
 /**
  * Get a tensor by name, or NULL if there isn't one

@@ -3,6 +3,7 @@
 #include <string.h>
 #include <tensor/bpe.h>
 #include <tensor/gguf.h>
+#include "unicode.h"
 
 ///////////////////////////////////////////////////////////////////////////////
 // TYPES
@@ -23,16 +24,29 @@ typedef struct
 struct tensor_bpe_instance
 {
     uint32_t count;
+    uint32_t npairs;
     bpe_token_t *tokens; // [count]
-    tensor_t *pairs;     // int32 [count - 256, 2]: what each token is made from
+    tensor_t *pairs;     // int32 [npairs, 2]: what each token is made from
     bpe_pair_t *sorted;  // The same, in order of a then b, to look them up
+
+    bool gpt2;                       // Split words as GPT-2 does
+    tensor_t *bytes;                 // int32 [256]: the byte each of the first tokens stands for, or NULL if they're in order
+    int32_t first[TENSOR_BPE_BYTES]; // The token for each byte
+    int32_t end;                     // The token for the end of a text, or -1
 };
 
 // Longer words are split, as the time to encode one grows with its length
 // squared
 #define BPE_MAX_WORD 64
 
+// GPT-2 never splits them, and has some tokens of 128 bytes. This is long enough
+// to give the same tokens for any real text.
+#define BPE_MAX_WORD_GPT2 1024
+
 #define BPE_ARCHITECTURE "ctensor.bpe"
+#define BPE_WORDS "ctensor.bpe.words"
+#define BPE_END "ctensor.bpe.end"
+#define BPE_END_TEXT "<|endoftext|>"
 
 ///////////////////////////////////////////////////////////////////////////////
 // WORDS
@@ -73,6 +87,54 @@ static uint32_t bpe_word(const char *text, size_t size)
     return n;
 }
 
+// The same for GPT-2, which has other rules. It was made with this pattern, and
+// takes the first part of it which fits:
+//
+//   's|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+
+//
+// So the ends of words like "it's" and "we'll" are separate. Letters, numbers
+// and other characters are kept apart, each with the space before them if
+// there's one. Any other spaces are together.
+static uint32_t bpe_word_gpt2(const char *text, size_t size)
+{
+    static const char *const ends[] = {"'s", "'t", "'re", "'ve", "'m", "'ll", "'d"};
+    for (size_t i = 0; i < sizeof(ends) / sizeof(ends[0]); i++)
+    {
+        size_t n = strlen(ends[i]);
+        if (n <= size && memcmp(text, ends[i], n) == 0)
+        {
+            return (uint32_t)n;
+        }
+    }
+    unicode_kind_t kind, next;
+    uint32_t n = unicode_next(text, size, &kind), last = 0;
+    if (text[0] == ' ' && n < size)
+    {
+        uint32_t more = unicode_next(text + n, size - n, &next);
+        if (next != UNICODE_SPACE)
+        {
+            kind = next;
+            n += more;
+        }
+    }
+    while (n < size)
+    {
+        uint32_t more = unicode_next(text + n, size - n, &next);
+        if (next != kind)
+        {
+            // The last of several spaces is left for the word after them
+            return kind == UNICODE_SPACE && last > 0 ? last : n;
+        }
+        if (n >= BPE_MAX_WORD_GPT2)
+        {
+            return n;
+        }
+        last = n;
+        n += more;
+    }
+    return n;
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // PRIVATE METHODS
 
@@ -105,36 +167,54 @@ static int bpe_compare_pairs(const void *x, const void *y)
     return (p->b > q->b) - (p->b < q->b);
 }
 
-// Make a tokenizer from its pairs. Returns NULL if one of them uses a token from
-// further on, or makes one which is too long, or if the pool is full.
-static tensor_bpe_t *bpe_create(tensor_pool_t *pool, tensor_t *pairs)
+// Make a tokenizer from its pairs. bytes is the byte for each of the first
+// tokens, or NULL if they're in order. end adds a token for the end of a text.
+// Returns NULL if a pair uses a token from further on, or makes one which is too
+// long, if a byte is missing, or if the pool is full.
+static tensor_bpe_t *bpe_create(tensor_pool_t *pool, tensor_t *pairs, tensor_t *bytes, bool gpt2, bool end)
 {
-    uint32_t n = tensor_dim(pairs, 0);
+    uint32_t n = tensor_dim(pairs, 0), longest = gpt2 ? BPE_MAX_WORD_GPT2 : BPE_MAX_WORD;
     const int32_t *data = tensor_data_int32(pairs);
     tensor_bpe_t *bpe = tensor_pool_alloc(pool, sizeof(tensor_bpe_t), NULL);
     if (bpe == NULL)
     {
         return NULL;
     }
-    bpe->count = TENSOR_BPE_BYTES + n;
+    bpe->npairs = n;
+    bpe->count = TENSOR_BPE_BYTES + n + (end ? 1 : 0);
     bpe->pairs = pairs;
+    bpe->gpt2 = gpt2;
+    bpe->bytes = bytes;
+    bpe->end = end ? (int32_t)(TENSOR_BPE_BYTES + n) : -1;
     bpe->tokens = tensor_pool_alloc(pool, bpe->count * sizeof(bpe_token_t), NULL);
     bpe->sorted = tensor_pool_alloc(pool, n * sizeof(bpe_pair_t), NULL);
-    char *bytes = tensor_pool_alloc(pool, TENSOR_BPE_BYTES * 2, NULL);
-    if (bpe->tokens == NULL || bpe->sorted == NULL || bytes == NULL)
+    char *single = tensor_pool_alloc(pool, TENSOR_BPE_BYTES * 2, NULL);
+    if (bpe->tokens == NULL || bpe->sorted == NULL || single == NULL)
     {
         return NULL;
     }
-    for (uint32_t i = 0; i < TENSOR_BPE_BYTES; i++)
+    bool found[TENSOR_BPE_BYTES] = {false};
+    for (int32_t i = 0; i < TENSOR_BPE_BYTES; i++)
     {
-        bytes[i * 2] = (char)i; // The pool is zeroed, so a zero follows it
-        bpe->tokens[i] = (bpe_token_t){.text = bytes + i * 2, .size = 1};
+        int32_t byte = bytes ? tensor_data_int32(bytes)[i] : i;
+        if (byte < 0 || byte >= TENSOR_BPE_BYTES || found[byte])
+        {
+            return NULL;
+        }
+        found[byte] = true;
+        bpe->first[byte] = i;
+        single[i * 2] = (char)byte; // The pool is zeroed, so a zero follows it
+        bpe->tokens[i] = (bpe_token_t){.text = single + i * 2, .size = 1};
+    }
+    if (end)
+    {
+        bpe->tokens[bpe->end] = (bpe_token_t){.text = BPE_END_TEXT, .size = sizeof(BPE_END_TEXT) - 1};
     }
     for (uint32_t i = 0; i < n; i++)
     {
         // Each token is the text of the two it's made from
         int32_t token = (int32_t)(TENSOR_BPE_BYTES + i), a = data[i * 2], b = data[i * 2 + 1];
-        if (a < 0 || a >= token || b < 0 || b >= token || bpe->tokens[a].size + bpe->tokens[b].size > BPE_MAX_WORD)
+        if (a < 0 || a >= token || b < 0 || b >= token || bpe->tokens[a].size + bpe->tokens[b].size > longest)
         {
             return NULL;
         }
@@ -296,7 +376,7 @@ tensor_bpe_t *tensor_bpe_train(tensor_pool_t *pool, const char *text, size_t siz
     else
     {
         tensor_t *t = ok ? tensor_create_int32(pool, (uint32_t[]){n, 2, 0}, pairs) : NULL;
-        bpe = t ? bpe_create(pool, t) : NULL;
+        bpe = t ? bpe_create(pool, t, NULL, false, false) : NULL;
         if (bpe == NULL)
         {
             fprintf(stderr, "bpe: out of memory\n");
@@ -332,7 +412,7 @@ const char *tensor_bpe_token(tensor_bpe_t *bpe, int32_t token, uint32_t *size)
 
 bool tensor_bpe_pair(tensor_bpe_t *bpe, int32_t token, int32_t *a, int32_t *b)
 {
-    if (bpe == NULL || token < TENSOR_BPE_BYTES || (uint32_t)token >= bpe->count)
+    if (bpe == NULL || token < TENSOR_BPE_BYTES || (uint32_t)token - TENSOR_BPE_BYTES >= bpe->npairs)
     {
         return false;
     }
@@ -342,13 +422,18 @@ bool tensor_bpe_pair(tensor_bpe_t *bpe, int32_t token, int32_t *a, int32_t *b)
     return true;
 }
 
+int32_t tensor_bpe_end(tensor_bpe_t *bpe)
+{
+    return bpe ? bpe->end : -1;
+}
+
 // Turn one word into tokens, and return how many. The pairs are joined in the
 // order they were learned, so the result is the same as in training.
 static uint32_t bpe_encode_word(tensor_bpe_t *bpe, const char *text, uint32_t n, int32_t *word)
 {
     for (uint32_t i = 0; i < n; i++)
     {
-        word[i] = (unsigned char)text[i];
+        word[i] = bpe->first[(unsigned char)text[i]];
     }
     for (;;)
     {
@@ -357,7 +442,7 @@ static uint32_t bpe_encode_word(tensor_bpe_t *bpe, const char *text, uint32_t n,
         for (uint32_t i = 0; i + 1 < n; i++)
         {
             bpe_pair_t key = {.a = word[i], .b = word[i + 1]};
-            const bpe_pair_t *found = bsearch(&key, bpe->sorted, bpe->count - TENSOR_BPE_BYTES, sizeof(bpe_pair_t), bpe_compare_pairs);
+            const bpe_pair_t *found = bsearch(&key, bpe->sorted, bpe->npairs, sizeof(bpe_pair_t), bpe_compare_pairs);
             if (found != NULL && (first == NULL || found->token < first->token))
             {
                 first = found;
@@ -386,7 +471,7 @@ tensor_t *tensor_bpe_encode(tensor_pool_t *pool, tensor_bpe_t *bpe, const char *
         uint32_t n = 0;
         for (size_t i = 0; i < size;)
         {
-            uint32_t word = bpe_word(text + i, size - i);
+            uint32_t word = bpe->gpt2 ? bpe_word_gpt2(text + i, size - i) : bpe_word(text + i, size - i);
             n += bpe_encode_word(bpe, text + i, word, tokens + n);
             i += word;
         }
@@ -429,6 +514,135 @@ char *tensor_bpe_decode(tensor_pool_t *pool, tensor_bpe_t *bpe, const int32_t *t
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+// GPT-2
+//
+// In a GGUF file, GPT-2's tokenizer is two lists of strings: the text of each
+// token, and the pairs, such as "h e". Some bytes can't be seen when they're
+// printed, such as a space, so each of those is swapped for a character from 256
+// up: a space is "Ġ", which is 288. So "Ġ t" is a space joined to a "t".
+
+#define GPT2_TOKENS "tokenizer.ggml.tokens"
+#define GPT2_PAIRS "tokenizer.ggml.merges"
+
+// The byte which a character stands for, or -1 if it's none of them
+static int32_t gpt2_byte(const char *text)
+{
+    // Read the character, which is one or two bytes of UTF-8
+    const unsigned char *u = (const unsigned char *)text;
+    uint32_t c = u[0];
+    if (c >= 0x80)
+    {
+        if (c >> 5 != 6 || u[1] >> 6 != 2)
+        {
+            return -1;
+        }
+        c = (c & 0x1f) << 6 | (u[1] & 0x3f);
+        text++;
+    }
+    if (c == 0 || text[1] != 0)
+    {
+        return -1;
+    }
+    uint32_t swapped = 256;
+    for (uint32_t byte = 0; byte < TENSOR_BPE_BYTES; byte++)
+    {
+        bool seen = (byte >= '!' && byte <= '~') || (byte >= 0xa1 && byte != 0xad);
+        if (c == (seen ? byte : swapped))
+        {
+            return (int32_t)byte;
+        }
+        swapped += !seen;
+    }
+    return -1;
+}
+
+typedef struct
+{
+    const char *text;
+    int32_t token;
+} gpt2_name_t;
+
+static int gpt2_compare(const void *x, const void *y)
+{
+    return strcmp(((const gpt2_name_t *)x)->text, ((const gpt2_name_t *)y)->text);
+}
+
+// Find the token with the first size bytes of text, or -1 if there isn't one
+static int32_t gpt2_find(const gpt2_name_t *names, uint32_t count, const char *text, size_t size)
+{
+    char name[BPE_MAX_WORD_GPT2 * 2 + 1]; // Each byte is up to two
+    if (size >= sizeof(name))
+    {
+        return -1;
+    }
+    memcpy(name, text, size);
+    name[size] = 0;
+    const gpt2_name_t *found = bsearch(&(gpt2_name_t){.text = name}, names, count, sizeof(gpt2_name_t), gpt2_compare);
+    return found ? found->token : -1;
+}
+
+// Make the tokenizer from the two lists. names has room for every token.
+static tensor_bpe_t *gpt2_create(tensor_pool_t *pool, const char *const *tokens, uint32_t count, const char *const *pairs, uint32_t npairs, gpt2_name_t *names)
+{
+    tensor_t *bytes = tensor_create_int32(pool, (uint32_t[]){TENSOR_BPE_BYTES, 0}, NULL);
+    tensor_t *joined = tensor_create_int32(pool, (uint32_t[]){npairs, 2, 0}, NULL);
+    if (bytes == NULL || joined == NULL)
+    {
+        return NULL;
+    }
+    for (uint32_t i = 0; i < count; i++)
+    {
+        names[i] = (gpt2_name_t){.text = tokens[i], .token = (int32_t)i};
+    }
+    qsort(names, count, sizeof(gpt2_name_t), gpt2_compare);
+    for (uint32_t i = 0; i < TENSOR_BPE_BYTES; i++)
+    {
+        tensor_data_int32(bytes)[i] = gpt2_byte(tokens[i]);
+    }
+    for (uint32_t i = 0; i < npairs; i++)
+    {
+        // The two are joined in the list of tokens, in the same order
+        const char *space = strchr(pairs[i], ' '), *token = tokens[TENSOR_BPE_BYTES + i];
+        size_t size = space ? (size_t)(space - pairs[i]) : 0;
+        if (space == NULL || strncmp(token, pairs[i], size) != 0 || strcmp(token + size, space + 1) != 0)
+        {
+            return NULL;
+        }
+        tensor_data_int32(joined)[i * 2] = gpt2_find(names, count, pairs[i], size);
+        tensor_data_int32(joined)[i * 2 + 1] = gpt2_find(names, count, space + 1, strlen(space + 1));
+    }
+    return bpe_create(pool, joined, bytes, true, true);
+}
+
+static tensor_bpe_t *gpt2_load(tensor_pool_t *pool, tensor_gguf_t *file)
+{
+    // Others have the same kind of lists, but split words in other ways
+    const char *words = tensor_gguf_get_string(file, "tokenizer.ggml.pre");
+    if (words != NULL && strcmp(words, "gpt-2") != 0)
+    {
+        fprintf(stderr, "bpe: the file's tokenizer is for %s, and only gpt-2 is supported\n", words);
+        return NULL;
+    }
+    uint32_t count = 0, npairs = 0;
+    const char *const *tokens = tensor_gguf_get_strings(file, GPT2_TOKENS, &count);
+    const char *const *pairs = tensor_gguf_get_strings(file, GPT2_PAIRS, &npairs);
+    if (tokens == NULL || pairs == NULL || npairs == 0 || count <= TENSOR_BPE_BYTES || count - TENSOR_BPE_BYTES - 1 != npairs ||
+        strcmp(tokens[count - 1], BPE_END_TEXT) != 0)
+    {
+        fprintf(stderr, "bpe: the file's tokens aren't GPT-2's: single bytes, one for each pair, then " BPE_END_TEXT "\n");
+        return NULL;
+    }
+    gpt2_name_t *names = malloc(count * sizeof(gpt2_name_t));
+    tensor_bpe_t *bpe = names ? gpt2_create(pool, tokens, count, pairs, npairs, names) : NULL;
+    free(names);
+    if (bpe == NULL)
+    {
+        fprintf(stderr, "bpe: the file's tokenizer is damaged, or there isn't enough memory\n");
+    }
+    return bpe;
+}
+
+///////////////////////////////////////////////////////////////////////////////
 // SAVE AND LOAD
 
 bool tensor_bpe_save(tensor_bpe_t *bpe, const char *path)
@@ -441,6 +655,9 @@ bool tensor_bpe_save(tensor_bpe_t *bpe, const char *path)
     tensor_pool_t *pool = tensor_pool_create(16 * 1024);
     tensor_gguf_t *file = pool ? tensor_gguf_create(pool) : NULL;
     bool ok = file != NULL && tensor_gguf_set_string(file, "general.architecture", BPE_ARCHITECTURE) && tensor_gguf_add(file, "pairs", bpe->pairs);
+    ok = ok && (bpe->bytes == NULL || tensor_gguf_add(file, "bytes", bpe->bytes));
+    ok = ok && (!bpe->gpt2 || tensor_gguf_set_string(file, BPE_WORDS, "gpt2"));
+    ok = ok && (bpe->end < 0 || tensor_gguf_set_uint32(file, BPE_END, (uint32_t)bpe->end));
     if (!ok)
     {
         fprintf(stderr, "bpe: out of memory\n");
@@ -450,25 +667,47 @@ bool tensor_bpe_save(tensor_bpe_t *bpe, const char *path)
     return ok;
 }
 
-tensor_bpe_t *tensor_bpe_load(tensor_pool_t *pool, const char *path)
+tensor_bpe_t *tensor_bpe_from_gguf(tensor_pool_t *pool, tensor_gguf_t *file)
 {
-    tensor_gguf_t *file = tensor_gguf_read(pool, path);
     if (file == NULL)
     {
         return NULL;
     }
-    const char *architecture = tensor_gguf_get_string(file, "general.architecture");
-    tensor_t *pairs = tensor_gguf_get(file, "pairs");
-    if (architecture == NULL || strcmp(architecture, BPE_ARCHITECTURE) != 0 || pairs == NULL ||
-        tensor_dtype(pairs) != TENSOR_INT32 || tensor_ndims(pairs) != 2 || tensor_dim(pairs, 1) != 2)
+    const char *model = tensor_gguf_get_string(file, "tokenizer.ggml.model");
+    if (model != NULL && strcmp(model, "gpt2") == 0)
     {
-        fprintf(stderr, "bpe: %s wasn't saved by tensor_bpe_save\n", path);
+        return gpt2_load(pool, file);
+    }
+    const char *architecture = tensor_gguf_get_string(file, "general.architecture");
+    const char *words = tensor_gguf_get_string(file, BPE_WORDS);
+    tensor_t *pairs = tensor_gguf_get(file, "pairs"), *bytes = tensor_gguf_get(file, "bytes");
+    if (architecture == NULL || strcmp(architecture, BPE_ARCHITECTURE) != 0 || pairs == NULL ||
+        tensor_dtype(pairs) != TENSOR_INT32 || tensor_ndims(pairs) != 2 || tensor_dim(pairs, 1) != 2 ||
+        (bytes != NULL && (tensor_dtype(bytes) != TENSOR_INT32 || tensor_nelems(bytes) != TENSOR_BPE_BYTES)) ||
+        (words != NULL && strcmp(words, "gpt2") != 0))
+    {
+        fprintf(stderr, "bpe: the file has no tokenizer which can be used\n");
         return NULL;
     }
-    tensor_bpe_t *bpe = bpe_create(pool, pairs);
+    // The token for the end of a text can only come after all the others
+    uint32_t end = 0;
+    bool ends = tensor_gguf_get_uint32(file, BPE_END, &end);
+    bool ok = !ends || end - TENSOR_BPE_BYTES == tensor_dim(pairs, 0);
+    tensor_bpe_t *bpe = ok ? bpe_create(pool, pairs, bytes, words != NULL, ends) : NULL;
     if (bpe == NULL)
     {
-        fprintf(stderr, "bpe: %s is damaged, or there isn't enough memory\n", path);
+        fprintf(stderr, "bpe: the file's tokenizer is damaged, or there isn't enough memory\n");
+    }
+    return bpe;
+}
+
+tensor_bpe_t *tensor_bpe_load(tensor_pool_t *pool, const char *path)
+{
+    tensor_gguf_t *file = tensor_gguf_read(pool, path);
+    tensor_bpe_t *bpe = tensor_bpe_from_gguf(pool, file);
+    if (file != NULL && bpe == NULL)
+    {
+        fprintf(stderr, "bpe: can't load %s\n", path);
     }
     return bpe;
 }

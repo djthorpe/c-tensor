@@ -16,7 +16,7 @@ tensors, gradients and backpropagation.
 - Against steps which go too far: gradient clipping, with `tensor_clip_grad`.
 - A small layer API (`tensor/nn.h`) for building networks from linear, convolution, embedding, recurrent (RNN and GRU), transformer and activation layers.
 - Writing text with a small GPT, using `nn_generate`, which can [remember what it has read](examples/faster_writing/README.md).
-- Turning text into tokens and back, with byte-pair encoding (`tensor/bpe.h`).
+- Turning text into tokens and back, with byte-pair encoding (`tensor/bpe.h`). It can learn its own tokens, or load GPT-2's.
 - The slowest operations on the [GPU of a Mac](examples/metal/README.md), with Metal.
 - Saving and loading networks as [GGUF](examples/digits/README.md) files, the format llama.cpp uses (`tensor/gguf.h`).
 - Storing a trained network in [16, 8 or 4 bits for each weight](examples/quantisation/README.md), with `nn_save_as`.
@@ -137,7 +137,7 @@ For additional notes, check each example's README file, which are all indexed in
 - `src/tensor/lazy.c` — runs operations later, from a list, plans the memory for them, and sends them to the GPU together.
 - `src/nn/nn.c` — the layer API, built only on the public tensor functions.
 - `src/gguf/gguf.c` — reads and writes GGUF files.
-- `src/text/bpe.c` — turns text into tokens.
+- `src/text/` — turns text into tokens, and knows the letters and numbers of every language.
 - `src/kernel/` — the arithmetic, on plain float buffers, with a folder for each kind of hardware:
   - `src/kernel/cpu/` — everything, in plain C.
   - `src/kernel/metal/` — most of the operations, for a Mac's GPU: the kernels, and the code which runs them.
