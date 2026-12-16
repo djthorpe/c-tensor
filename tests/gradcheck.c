@@ -79,6 +79,24 @@ static tensor_t *fn_relu(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
     return tensor_sum(pool, tensor_mul(pool, tensor_relu(pool, p[0]), c[0]));
 }
 
+static tensor_t *fn_gelu(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_gelu(pool, p[0]), c[0]));
+}
+
+static tensor_t *fn_matmul_t(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_matmul_t(pool, p[0], p[1]), c[0]));
+}
+
+// The same matrix to look up rows, and to compare the result with: its gradients
+// come from both. As in GPT-2.
+static tensor_t *fn_shared(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    tensor_t *x = tensor_tanh(pool, tensor_gather(pool, p[0], c[1]));
+    return tensor_sum(pool, tensor_mul(pool, tensor_matmul_t(pool, x, p[0]), c[0]));
+}
+
 static tensor_t *fn_mean_square(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
 {
     (void)c;
@@ -228,6 +246,19 @@ static int check(tensor_pool_t *pool, gradcheck_t *g)
     return failures;
 }
 
+// Far from zero, the gradient of gelu is 0 or 1, even where x^2 is too large
+static bool check_large_gelu(tensor_pool_t *pool)
+{
+    tensor_t *x = tensor_param(pool, tensor_vec(pool, 6, (float[]){6, -6, 1000, -1000, 1e20f, -1e20f}));
+    bool ok = tensor_backward(tensor_sum(pool, tensor_gelu(pool, x)));
+    for (uint32_t i = 0; ok && i < 6; i++)
+    {
+        ok = fabsf(tensor_grad(x)[i] - (i % 2 == 0 ? 1 : 0)) < 1e-6f;
+    }
+    printf("%s gelu of large numbers\n", ok ? "ok  " : "FAIL");
+    return ok;
+}
+
 int main(void)
 {
     fixed = tensor_pool_create(1 << 20);
@@ -248,6 +279,10 @@ int main(void)
         {"tanh", {param(3, 2)}, {constant(3, 2)}, fn_tanh},
         {"sigmoid", {param(3, 2)}, {constant(3, 2)}, fn_sigmoid},
         {"relu", {param(3, 2)}, {constant(3, 2)}, fn_relu},
+        {"gelu", {param(3, 2)}, {constant(3, 2)}, fn_gelu},
+        {"matmul_t", {param(3, 4), param(2, 4)}, {constant(3, 2)}, fn_matmul_t},
+        {"matmul_t 3d", {tensor_param(fixed, tensor_randn(fixed, rng, (uint32_t[]){2, 3, 4, 0}, 1)), param(5, 4)}, {tensor_randn(fixed, rng, (uint32_t[]){2, 3, 5, 0}, 1)}, fn_matmul_t},
+        {"shared", {param(4, 3)}, {constant(3, 4), tensor_create_int32(fixed, (uint32_t[]){3, 0}, (int32_t[]){1, 0, 1})}, fn_shared},
         {"mean", {param(3, 2)}, {NULL}, fn_mean_square},
         {"mse", {param(3, 2), param(3, 2)}, {NULL}, fn_mse},
         {"softmax", {param(3, 4)}, {constant(3, 4)}, fn_softmax},
@@ -268,6 +303,9 @@ int main(void)
     {
         failures += check(pool, &checks[i]);
     }
+
+    tensor_pool_zero(pool);
+    failures += !check_large_gelu(pool);
 
     tensor_pool_destroy(pool);
     tensor_pool_destroy(fixed);

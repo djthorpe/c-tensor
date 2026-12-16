@@ -376,6 +376,19 @@ void cpu_relu(uint32_t n, const float *a, float *out)
     }
 }
 
+// sqrt(2 / pi)
+#define GELU_SCALE 0.7978845608f
+#define GELU_CUBE 0.044715f
+
+void cpu_gelu(uint32_t n, const float *a, float *out)
+{
+    for (uint32_t i = 0; i < n; i++)
+    {
+        float x = a[i];
+        out[i] = 0.5f * x * (1 + tanhf(GELU_SCALE * (x + GELU_CUBE * x * x * x)));
+    }
+}
+
 // d/dx tanh(x) = 1 - tanh(x)^2 = 1 - y^2
 void cpu_tanh_backward_acc(uint32_t n, const float *y, const float *g, float *out)
 {
@@ -402,6 +415,21 @@ void cpu_relu_backward_acc(uint32_t n, const float *x, const float *g, float *ou
         // Reading g every time, needed or not, lets the compiler do several at once
         float value = g[i];
         out[i] += x[i] > 0 ? value : 0;
+    }
+}
+
+// gelu(x) = 0.5 * x * (1 + y), where y = tanh(u) and u = scale * (x + cube * x^3).
+// Both x and y change, so d/dx = 0.5 * (1 + y) + 0.5 * x * dy/dx, where
+// dy/dx = (1 - y^2) * scale * (1 + 3 * cube * x^2). From 6 up, y is 1 as a float, so
+// it's the same as relu. x^2 could be too large for a float there.
+void cpu_gelu_backward_acc(uint32_t n, const float *x, const float *g, float *out)
+{
+    for (uint32_t i = 0; i < n; i++)
+    {
+        float square = x[i] * x[i];
+        float y = tanhf(GELU_SCALE * x[i] * (1 + GELU_CUBE * square));
+        float slope = 0.5f * (1 + y + x[i] * (1 - y * y) * GELU_SCALE * (1 + 3 * GELU_CUBE * square));
+        out[i] += g[i] * (fabsf(x[i]) < 6 ? slope : x[i] > 0 ? 1 : 0);
     }
 }
 

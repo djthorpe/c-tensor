@@ -77,12 +77,14 @@ void cpu_maxpool2d_backward_acc(uint32_t n, uint32_t rows, uint32_t cols, uint32
 void cpu_tanh(uint32_t n, const float *a, float *out);
 void cpu_sigmoid(uint32_t n, const float *a, float *out);
 void cpu_relu(uint32_t n, const float *a, float *out);
+void cpu_gelu(uint32_t n, const float *a, float *out);
 
 // Activation gradients, out += f'(x) * g, written using the forward output y
 // where that's simplest
 void cpu_tanh_backward_acc(uint32_t n, const float *y, const float *g, float *out);
 void cpu_sigmoid_backward_acc(uint32_t n, const float *y, const float *g, float *out);
 void cpu_relu_backward_acc(uint32_t n, const float *x, const float *g, float *out);
+void cpu_gelu_backward_acc(uint32_t n, const float *x, const float *g, float *out);
 
 // Sum of all elements
 float cpu_sum(uint32_t n, const float *a);

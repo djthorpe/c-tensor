@@ -2,6 +2,7 @@ BUILD_DIR := build
 BUILD_TYPE ?= RelWithDebInfo
 MNIST_DIR := examples/mnist/data
 BOOKS_DIR := examples/tokens/data
+GPT2_DIR := examples/gpt2/data
 DIGITS_MODEL := $(BUILD_DIR)/digits.gguf
 BOOKS_MODEL := $(BUILD_DIR)/books.gguf
 BOOKS_TOKENS := $(BUILD_DIR)/books_tokens.gguf
@@ -10,7 +11,7 @@ CMAKE := $(shell which cmake)
 # Set to ON to use the GPU of a Mac: make CTENSOR_METAL=ON test
 CTENSOR_METAL ?= OFF
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data clean
 
 all: build
 
@@ -103,6 +104,11 @@ lazy: build
 quantisation: books_model books
 	@$(BUILD_DIR)/quantisation $(BOOKS_MODEL) $(BOOKS_TOKENS) $(BUILD_DIR) $(BOOKS_DIR)/*.txt
 
+# Downloads the network the first time (330 MB). To choose how the text starts:
+# make gpt2 PROMPT="Once upon a time"
+gpt2: build gpt2-data
+	@$(BUILD_DIR)/gpt2 $(GPT2_DIR)/gpt2.f16.gguf $${PROMPT:+"$$PROMPT"}
+
 # The network and its tokenizer are only useful together, so train if either is
 # missing. Only training needs the books.
 books_model: build
@@ -113,6 +119,9 @@ mnist-data:
 
 books:
 	@examples/tokens/download.sh $(BOOKS_DIR)
+
+gpt2-data:
+	@examples/gpt2/download.sh $(GPT2_DIR)
 
 clean:
 	@rm -rf $(BUILD_DIR)

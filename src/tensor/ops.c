@@ -261,6 +261,23 @@ tensor_t *tensor_matmul(tensor_pool_t *pool, tensor_t *a, tensor_t *b)
     return tensor_start(tensor_result(pool, OP_MATMUL, a, b, a->ndims, dims));
 }
 
+tensor_t *tensor_matmul_t(tensor_pool_t *pool, tensor_t *a, tensor_t *b)
+{
+    if (a == NULL || b == NULL)
+    {
+        return NULL;
+    }
+    if (a->ndims < 2 || b->ndims != 2 || a->dims[a->ndims - 1] != b->dims[1])
+    {
+        debug("tensor_matmul_t: need [n,k] and [m,k], or a batch for the first\n");
+        return NULL;
+    }
+    uint32_t dims[TENSOR_MAX_DIMS];
+    memcpy(dims, a->dims, sizeof(dims));
+    dims[a->ndims - 1] = b->dims[0];
+    return tensor_start(tensor_result(pool, OP_MATMUL_T, a, b, a->ndims, dims));
+}
+
 // Transpose x into out, where t is the result of tensor_transpose. Backwards,
 // it's the same swap from t's shape to a's.
 static void tensor_transpose_run(tensor_t *t, const uint32_t *dims, const void *x, void *out, bool acc)
@@ -428,6 +445,11 @@ tensor_t *tensor_sigmoid(tensor_pool_t *pool, tensor_t *a)
 tensor_t *tensor_relu(tensor_pool_t *pool, tensor_t *a)
 {
     return tensor_unary(pool, OP_RELU, a);
+}
+
+tensor_t *tensor_gelu(tensor_pool_t *pool, tensor_t *a)
+{
+    return tensor_unary(pool, OP_GELU, a);
 }
 
 // There's no OP_DROPOUT: it's a multiplication by a mask of random values, so
@@ -668,6 +690,9 @@ void tensor_op_forward(tensor_t *t)
         tensor_matmul_run(batch, rows, k, cols, a->data, false, b->data, false, t->data, false);
         break;
     }
+    case OP_MATMUL_T:
+        tensor_matmul_run(1, a->nelems / b->dims[1], b->dims[1], b->dims[0], a->data, false, b->data, true, t->data, false);
+        break;
     case OP_TANH:
         ON_CPU(cpu_tanh(n, a->data, t->data));
         break;
@@ -678,6 +703,12 @@ void tensor_op_forward(tensor_t *t)
         if (!metal_batching() || !metal_relu(n, a->data, t->data))
         {
             ON_CPU(cpu_relu(n, a->data, t->data));
+        }
+        break;
+    case OP_GELU:
+        if (!tensor_gpu_worth_rows(n, TENSOR_GPU_MIN_EXP) || !metal_gelu(n, a->data, t->data))
+        {
+            ON_CPU(cpu_gelu(n, a->data, t->data));
         }
         break;
     case OP_SUM:
@@ -783,7 +814,9 @@ bool tensor_op_has_kernel(const tensor_t *t)
     case OP_SUB:
     case OP_MUL:
     case OP_MATMUL:
+    case OP_MATMUL_T:
     case OP_RELU:
+    case OP_GELU:
     case OP_SOFTMAX:
     case OP_CROSS_ENTROPY:
     case OP_TRANSPOSE:
@@ -798,7 +831,8 @@ bool tensor_op_has_kernel(const tensor_t *t)
 double tensor_op_work(const tensor_t *t)
 {
     // Multiplying matrices is nearly all of the work in a large network
-    return t->op == OP_MATMUL ? (double)t->a->nelems * t->b->dims[t->b->ndims - 1] : 0;
+    bool matmul = t->op == OP_MATMUL || t->op == OP_MATMUL_T;
+    return matmul ? (double)t->a->nelems * t->dims[t->ndims - 1] : 0;
 }
 
 bool tensor_list_worth(double work, uint32_t waits)
@@ -857,6 +891,20 @@ void tensor_op_backward(tensor_t *t)
         break;
     }
 
+    case OP_MATMUL_T:
+    {
+        // t [n,m] = a [n,k] x transpose(b [m,k]), so it's the same, with b turned
+        // around:
+        //   d(loss)/d(a) = g x b               [n,m] x [m,k] = [n,k]
+        //   d(loss)/d(b) = transpose(g) x a    [m,n] x [n,k] = [m,k]
+        uint32_t k = b->dims[1], cols = b->dims[0], rows = a->nelems / k;
+        if (a->needs_grad)
+            tensor_matmul_run(1, rows, cols, k, g, false, b->data, false, a->grad, true);
+        if (b->needs_grad)
+            tensor_matmul_run(1, cols, rows, k, g, true, a->data, false, b->grad, true);
+        break;
+    }
+
     case OP_TANH:
         ON_CPU(cpu_tanh_backward_acc(n, t->data, g, a->grad));
         break;
@@ -869,6 +917,13 @@ void tensor_op_backward(tensor_t *t)
         if (!metal_batching() || !metal_relu_backward_acc(n, a->data, g, a->grad))
         {
             ON_CPU(cpu_relu_backward_acc(n, a->data, g, a->grad));
+        }
+        break;
+
+    case OP_GELU:
+        if (!tensor_gpu_worth_rows(n, TENSOR_GPU_MIN_EXP) || !metal_gelu_backward_acc(n, a->data, g, a->grad))
+        {
+            ON_CPU(cpu_gelu_backward_acc(n, a->data, g, a->grad));
         }
         break;
 
@@ -979,6 +1034,7 @@ void tensor_op_backward_reads(const tensor_t *t, bool *self, bool *a, bool *b)
     {
     case OP_MUL:
     case OP_MATMUL:
+    case OP_MATMUL_T:
         // The gradient of one needs the values of the other
         *a = t->b->needs_grad;
         *b = t->a->needs_grad;
@@ -992,6 +1048,7 @@ void tensor_op_backward_reads(const tensor_t *t, bool *self, bool *a, bool *b)
         *self = *a = true;
         break;
     case OP_RELU:
+    case OP_GELU:
     case OP_MAXPOOL2D:
         *a = true;
         break;

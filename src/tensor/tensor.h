@@ -10,9 +10,11 @@ typedef enum
     OP_SUB,
     OP_MUL,
     OP_MATMUL,
+    OP_MATMUL_T, // By the transpose of b
     OP_TANH,
     OP_SIGMOID,
     OP_RELU,
+    OP_GELU,
     OP_SUM,
     OP_MEAN,
     OP_MSE,

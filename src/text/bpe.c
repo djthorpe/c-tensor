@@ -693,7 +693,16 @@ tensor_bpe_t *tensor_bpe_from_gguf(tensor_pool_t *pool, tensor_gguf_t *file)
     uint32_t end = 0;
     bool ends = tensor_gguf_get_uint32(file, BPE_END, &end);
     bool ok = !ends || end - TENSOR_BPE_BYTES == tensor_dim(pairs, 0);
-    tensor_bpe_t *bpe = ok ? bpe_create(pool, pairs, bytes, words != NULL, ends) : NULL;
+
+    // Copy them, so that the file isn't needed afterwards
+    pairs = tensor_create_int32(pool, (uint32_t[]){tensor_dim(pairs, 0), 2, 0}, tensor_data_int32(pairs));
+    tensor_t *order = bytes ? tensor_create_int32(pool, (uint32_t[]){TENSOR_BPE_BYTES, 0}, tensor_data_int32(bytes)) : NULL;
+    if (pairs == NULL || (bytes != NULL && order == NULL))
+    {
+        fprintf(stderr, "bpe: out of memory\n");
+        return NULL;
+    }
+    tensor_bpe_t *bpe = ok ? bpe_create(pool, pairs, order, words != NULL, ends) : NULL;
     if (bpe == NULL)
     {
         fprintf(stderr, "bpe: the file's tokenizer is damaged, or there isn't enough memory\n");

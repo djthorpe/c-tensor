@@ -26,6 +26,10 @@ typedef struct nn_instance nn_t;
 /**
  * Create an empty network
  *
+ * To fill in the weights yourself, and only use the network, turn gradients off
+ * for the pool first, with tensor_pool_use_grad. Then the weights start at zero,
+ * and take half of the memory, as there's no room to train them.
+ *
  * @param pool        The pool for the network and its parameters. It must
  *                    last as long as the network.
  * @param rng         Random number generator, to set the initial weights, for
@@ -83,6 +87,7 @@ void nn_flatten(nn_t *nn);
 void nn_tanh(nn_t *nn);
 void nn_sigmoid(nn_t *nn);
 void nn_relu(nn_t *nn);
+void nn_gelu(nn_t *nn);
 
 /**
  * Add a dropout layer, usually after an activation: while training, each
@@ -145,11 +150,33 @@ void nn_tokens(nn_t *nn, uint32_t count, uint32_t width, uint32_t length);
 void nn_transformer(nn_t *nn, uint32_t width, uint32_t heads);
 
 /**
+ * The same, with some differences which other networks have. GPT-2 has both:
+ *
+ *     nn_transformer_with(net, 768, 12, NN_ATTENTION_BIAS | NN_THINK_GELU);
+ */
+#define NN_ATTENTION_BIAS 1u // Add a bias after each matrix in the attention
+#define NN_THINK_GELU 2u     // Use gelu in place of relu: see tensor_gelu
+void nn_transformer_with(nn_t *nn, uint32_t width, uint32_t heads, uint32_t options);
+
+/**
  * Bring each row to a mean of 0 and a variance of 1, then multiply by a scale
  * and add a shift, which are trained. Both have width values. See
  * tensor_layernorm.
  */
 void nn_layernorm(nn_t *nn, uint32_t width);
+
+/**
+ * Score every token, by how alike the input is to its row in the table from
+ * nn_tokens: each value is multiplied by the one in the row, and added up. Goes
+ * last, in place of an nn_linear with as many outputs as there are tokens.
+ *
+ * The network has no weights for this layer, as it shares the table. That saves a
+ * lot of memory when there are many tokens. In training, the gradients from both
+ * uses are added together.
+ *
+ * It takes [batch, n, width], and returns [batch, n, count].
+ */
+void nn_scores(nn_t *nn);
 
 /**
  * Run the network on a batch of inputs, to use it or to test it. A network with
@@ -303,6 +330,15 @@ void nn_zero_grad(nn_t *nn);
 tensor_t *nn_weight(nn_t *nn, uint32_t layer);
 
 /**
+ * Return any weight or bias of a layer by its name in a saved file, without the
+ * number of the layer: "weight", "bias" or "query", for example. Use it to fill in
+ * weights from somewhere else.
+ *
+ * @return            NULL if the layer has nothing with that name
+ */
+tensor_t *nn_find(nn_t *nn, uint32_t layer, const char *name);
+
+/**
  * Save a network to a GGUF file: its layers as metadata, and its weights and
  * biases as tensors named layer.0.weight, layer.0.bias and so on. What the
  * optimiser has stored isn't saved.
@@ -330,7 +366,8 @@ bool nn_save_as(nn_t *nn, const char *path, tensor_dtype_t dtype);
 /**
  * Load a network saved by nn_save or nn_save_as, layers and all. Packed weights
  * stay packed, so it takes less memory too, but it can't be trained: nn_adam and
- * the others fail, and nn_forward_train returns NULL.
+ * the others fail, and nn_forward_train returns NULL. It's the same if gradients
+ * are off for the pool: see nn_create.
  *
  * @param pool        The pool for the network and its parameters. It must
  *                    last as long as the network.

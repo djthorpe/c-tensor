@@ -261,3 +261,17 @@ Stores the network trained on books in 16, 8 and 4 bits for each weight, and com
 - what losing precision means in practice, and why the network still works
 - what the names of downloaded models mean, such as `Q4_K_M`
 - why small processors need this, and what more they need without an FPU
+
+## 21. [gpt2](gpt2/README.md): using weights someone else trained
+
+```bash
+make CTENSOR_METAL=ON gpt2
+```
+
+Writes text with GPT-2, a network with 124 million parameters which OpenAI trained and published. It downloads the network (330 MB) the first time. It shows:
+
+- how the same layers become a much larger network
+- what GPT-2 does differently: GELU, biases, and one table used at both ends
+- what it takes to read someone else's file: names, rows and columns, and the tokenizer
+- what a network learns from millions of web pages, and why it still makes things up
+- how to check that it's calculated correctly

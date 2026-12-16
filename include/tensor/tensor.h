@@ -172,6 +172,12 @@ tensor_t *tensor_mul(tensor_pool_t *pool, tensor_t *a, tensor_t *b);
 // can be a single matrix, which is used for the whole batch.
 tensor_t *tensor_matmul(tensor_pool_t *pool, tensor_t *a, tensor_t *b);
 
+// Multiply by the transpose of b: a is [n,k], b is [m,k], the result is [n,m].
+// So each result is a row of a and a row of b, multiplied together and added up,
+// which is large when they're alike. It's the same as tensor_transpose and then
+// tensor_matmul, but b isn't copied. a can be a batch, and b is a single matrix.
+tensor_t *tensor_matmul_t(tensor_pool_t *pool, tensor_t *a, tensor_t *b);
+
 // Swap two dimensions, counting from zero: swapping 0 and 1 of a [2,3] matrix
 // gives [3,2], with its rows as columns. The values are copied into their new
 // order, so unlike tensor_reshape this isn't a view. Works on int32 too.
@@ -208,6 +214,13 @@ tensor_t *tensor_maxpool2d(tensor_pool_t *pool, tensor_t *x, uint32_t size);
 tensor_t *tensor_tanh(tensor_pool_t *pool, tensor_t *a);
 tensor_t *tensor_sigmoid(tensor_pool_t *pool, tensor_t *a);
 tensor_t *tensor_relu(tensor_pool_t *pool, tensor_t *a);
+
+// Gaussian error linear unit: like relu, but with a smooth curve near zero instead
+// of a corner, so that slightly negative values still count a little. This is the
+// version GPT-2 uses, which works it out with tanh:
+//
+//     0.5 * x * (1 + tanh(sqrt(2 / pi) * (x + 0.044715 * x^3)))
+tensor_t *tensor_gelu(tensor_pool_t *pool, tensor_t *a);
 
 // Layer normalisation: shift and scale each row (the last dimension) to have
 // mean 0 and variance 1. It keeps values at a sensible size in a network with
