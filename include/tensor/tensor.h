@@ -120,6 +120,12 @@ uint32_t tensor_nelems(tensor_t *t);
 size_t tensor_bytes(tensor_t *t);
 
 /**
+ * Return how much memory n values of a type take, in bytes. For TENSOR_Q8 and
+ * TENSOR_Q4, n is a multiple of TENSOR_BLOCK.
+ */
+size_t tensor_dtype_bytes(tensor_dtype_t dtype, size_t n);
+
+/**
  * Return the values, in row-major order, of a float32 or int32 tensor. Packed
  * tensors need tensor_unpack first. NULL if
  * it hasn't been run, or wasn't kept: see tensor_pool_lazy.

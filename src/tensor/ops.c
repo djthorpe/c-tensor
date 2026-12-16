@@ -35,7 +35,7 @@ static tensor_t *tensor_result(tensor_pool_t *pool, tensor_op_t op, tensor_t *a,
         debug("tensor: packed weights can't be used for training\n");
         return NULL;
     }
-    if ((a && a != packed && a->dtype != TENSOR_FLOAT32) ||
+    if ((a && (op != OP_GATHER || a != packed) && a->dtype != TENSOR_FLOAT32) ||
         (op != OP_CROSS_ENTROPY && op != OP_GATHER && b && b != packed && b->dtype != TENSOR_FLOAT32))
     {
         debug("tensor: operation needs float32 inputs\n");

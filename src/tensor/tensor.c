@@ -342,6 +342,11 @@ size_t tensor_bytes(tensor_t *t)
     return cpu_packed_size(t->dtype, t->nelems);
 }
 
+size_t tensor_dtype_bytes(tensor_dtype_t dtype, size_t n)
+{
+    return cpu_packed_size(dtype, n);
+}
+
 float *tensor_data(tensor_t *t)
 {
     assert(t);

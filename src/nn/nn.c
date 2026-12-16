@@ -1176,19 +1176,21 @@ void nn_print(nn_t *nn)
 #define NN_ARCHITECTURE "ctensor"
 #define NN_PREFIX NN_ARCHITECTURE "."
 
+// Decide whether to pack a weight when it's saved
+static bool nn_should_pack(const nn_param_t *param, tensor_dtype_t dtype)
+{
+    uint32_t dims[TENSOR_MAX_DIMS + 1] = {0};
+    for (uint8_t i = 0; i < tensor_ndims(param->t); i++)
+    {
+        dims[i] = tensor_dim(param->t, i);
+    }
+    return dtype != TENSOR_FLOAT32 && !param->bias && nn_can_pack(param->name, dtype, dims);
+}
+
 // The weight to save: t itself, or a packed copy of it. Sets blocks if it has any.
 static tensor_t *nn_pack(tensor_pool_t *pool, const nn_param_t *param, tensor_dtype_t dtype, bool *blocks)
 {
-    tensor_t *t = param->t;
-    uint32_t dims[TENSOR_MAX_DIMS + 1] = {0};
-    for (uint8_t i = 0; i < tensor_ndims(t); i++)
-    {
-        dims[i] = tensor_dim(t, i);
-    }
-    if (dtype != TENSOR_FLOAT32 && !param->bias && nn_can_pack(param->name, dtype, dims))
-    {
-        t = tensor_pack(pool, t, dtype);
-    }
+    tensor_t *t = nn_should_pack(param, dtype) ? tensor_pack(pool, param->t, dtype) : param->t;
     *blocks = *blocks || (t != NULL && (tensor_dtype(t) == TENSOR_Q8 || tensor_dtype(t) == TENSOR_Q4));
     return t;
 }
@@ -1209,7 +1211,8 @@ static bool nn_write(nn_t *nn, const char *path, tensor_dtype_t dtype)
         nn_param_t params[NN_LAYER_PARAMS];
         for (size_t j = nn_layer_params(&nn->layers[i], params); j > 0; j--)
         {
-            size += tensor_bytes(params[j - 1].t) + 1024;
+            // And a little more for each, as it's a tensor too
+            size += nn_should_pack(&params[j - 1], dtype) ? tensor_dtype_bytes(dtype, tensor_nelems(params[j - 1].t)) + 1024 : 0;
         }
     }
     bool blocks = false;

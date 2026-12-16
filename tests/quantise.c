@@ -139,6 +139,8 @@ static void test_refused(tensor_pool_t *pool)
     check("rows which aren't whole blocks", tensor_pack(pool, odd, TENSOR_Q8) == NULL && tensor_pack(pool, odd, TENSOR_FLOAT16) != NULL);
     check("only float32 can be packed", tensor_pack(pool, q, TENSOR_Q8) == NULL && tensor_pack(pool, w, TENSOR_INT32) == NULL && tensor_unpack(pool, w) == NULL);
     check("other operations", tensor_add(pool, q, q) == NULL && tensor_matmul(pool, q, w) == NULL && tensor_relu(pool, q) == NULL && tensor_slice(pool, q, 1, 1) == NULL);
+    tensor_t *square = tensor_pack(pool, tensor_mat(pool, 32, 32, NULL), TENSOR_Q4);
+    check("packed times packed", tensor_matmul(pool, square, square) == NULL && tensor_gather(pool, square, square) == NULL);
     check("no gradients", tensor_param(pool, q) == NULL && tensor_matmul(pool, tensor_param(pool, x), q) == NULL);
 }
 
