@@ -169,3 +169,16 @@ The same network as `names_attention`, using the layer API. It shows:
 - a GPT as a list of layers: `nn_tokens`, `nn_transformer`, `nn_layernorm` and `nn_linear`
 - writing text with `nn_generate`
 - prompts: finishing a name from its first few letters
+
+## 14. [metal](metal/README.md): using the GPU of a Mac
+
+```bash
+make CTENSOR_METAL=ON metal
+```
+
+Times the CPU against the GPU, for multiplying matrices and for training GPTs of different sizes. It needs a Mac with Apple silicon. It shows:
+
+- why bigger networks need a GPU, and why the names didn't
+- a kernel: a function which thousands of threads run at once
+- why copying small tiles into fast memory matters so much
+- when the CPU is quicker, and what limits the speed-up

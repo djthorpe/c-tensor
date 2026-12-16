@@ -1,6 +1,7 @@
 #include <string.h>
 #include "tensor_private.h"
-#include "cpu/kernels.h"
+#include "kernel/cpu/kernels.h"
+#include "kernel/metal/kernels.h"
 
 ///////////////////////////////////////////////////////////////////////////////
 // HOW BACKPROPAGATION WORKS HERE
@@ -157,6 +158,44 @@ static void tensor_matmul_sizes(tensor_t *a, tensor_t *b, uint32_t *batch, uint3
     *batch = a->nelems / *k / *n;
 }
 
+// Sending work to the GPU and waiting for it takes about a tenth of a
+// millisecond. By then the CPU has done a few million multiplications, so
+// anything smaller than that isn't worth sending.
+#define TENSOR_GPU_MIN (4 * 1024 * 1024)
+
+// The GPU works on whole tiles of 32 x 32, so a smaller matrix is filled up with
+// zeros, and some of the work is wasted. Each tile of the result is made by one
+// group of threads, which is only a little faster than the CPU: it can afford to
+// do twice the multiplications which are needed. Many groups run at once, so
+// together they can afford more, up to about 64 times.
+#define TENSOR_GPU_TILE 32
+#define TENSOR_GPU_WASTE 2
+#define TENSOR_GPU_WASTE_MAX 64
+
+// Decide whether a batch of matrices is worth sending to the GPU
+static bool tensor_gpu_worth(uint32_t batch, uint32_t n, uint32_t k, uint32_t m)
+{
+    double needed = (double)batch * n * k * m;
+    double groups = (double)batch * ((n - 1) / TENSOR_GPU_TILE + 1) * ((m - 1) / TENSOR_GPU_TILE + 1);
+    double done = groups * ((k - 1) / TENSOR_GPU_TILE + 1) * TENSOR_GPU_TILE * TENSOR_GPU_TILE * TENSOR_GPU_TILE;
+    double waste = done / needed;
+    return needed >= TENSOR_GPU_MIN && waste <= TENSOR_GPU_WASTE * groups && waste <= TENSOR_GPU_WASTE_MAX;
+}
+
+// Multiply a batch of matrices, as cpu_matmul, on the GPU or the CPU
+static void tensor_matmul_run(uint32_t batch, uint32_t n, uint32_t k, uint32_t m,
+                              const float *a, bool ta, const float *b, bool tb, float *out, bool acc)
+{
+    if (tensor_gpu_worth(batch, n, k, m) && metal_matmul(batch, n, k, m, a, ta, b, tb, out, acc))
+    {
+        return;
+    }
+    for (size_t i = 0; i < batch; i++)
+    {
+        cpu_matmul(n, k, m, a + i * n * k, ta, b + i * k * m, tb, out + i * n * m, acc);
+    }
+}
+
 tensor_t *tensor_matmul(tensor_pool_t *pool, tensor_t *a, tensor_t *b)
 {
     if (a == NULL || b == NULL)
@@ -183,10 +222,7 @@ tensor_t *tensor_matmul(tensor_pool_t *pool, tensor_t *a, tensor_t *b)
     {
         return NULL;
     }
-    for (size_t i = 0; i < batch; i++)
-    {
-        cpu_matmul(n, k, m, a->data + i * n * k, false, b->data + i * k * m, false, t->data + i * n * m, false);
-    }
+    tensor_matmul_run(batch, n, k, m, a->data, false, b->data, false, t->data, false);
     return t;
 }
 
@@ -633,14 +669,10 @@ void tensor_op_backward(tensor_t *t)
         // In a batch, that happens separately for each pair of matrices.
         uint32_t batch, rows, k, cols;
         tensor_matmul_sizes(a, b, &batch, &rows, &k, &cols);
-        for (size_t i = 0; i < batch; i++)
-        {
-            const float *gi = g + i * rows * cols;
-            if (a->grad)
-                cpu_matmul(rows, cols, k, gi, false, b->data + i * k * cols, true, a->grad + i * rows * k, true);
-            if (b->grad)
-                cpu_matmul(k, rows, cols, a->data + i * rows * k, true, gi, false, b->grad + i * k * cols, true);
-        }
+        if (a->grad)
+            tensor_matmul_run(batch, rows, cols, k, g, false, b->data, true, a->grad, true);
+        if (b->grad)
+            tensor_matmul_run(batch, k, rows, cols, a->data, true, g, false, b->grad, true);
         break;
     }
 

@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "tensor_private.h"
+#include "kernel/metal/kernels.h"
 
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -19,7 +20,13 @@ tensor_pool_t *tensor_pool_create(size_t memsize)
     {
         return NULL;
     }
-    pool->mem = malloc(memsize);
+    // Memory which the GPU can use too. Without CTENSOR_METAL, metal_alloc does
+    // nothing and returns NULL: see kernel/metal/kernels.h
+    pool->mem = metal_alloc(memsize);
+    if (pool->mem == NULL)
+    {
+        pool->mem = malloc(memsize);
+    }
     if (pool->mem == NULL)
     {
         free(pool);
@@ -42,9 +49,23 @@ void tensor_pool_destroy(tensor_pool_t *pool)
 {
     if (pool)
     {
-        free(pool->mem);
+        if (!metal_free(pool->mem))
+        {
+            free(pool->mem);
+        }
         free(pool);
     }
+}
+
+bool tensor_use_gpu(bool on)
+{
+    return metal_enable(on);
+}
+
+bool tensor_pool_gpu(tensor_pool_t *pool)
+{
+    assert(pool);
+    return metal_has(pool->mem, pool->memsize);
 }
 
 void *tensor_pool_alloc(tensor_pool_t *pool, size_t size, uint32_t *id)
