@@ -1,13 +1,14 @@
 BUILD_DIR := build
 BUILD_TYPE ?= RelWithDebInfo
 MNIST_DIR := examples/mnist/data
+BOOKS_DIR := examples/tokens/data
 DIGITS_MODEL := $(BUILD_DIR)/digits.gguf
 CMAKE := $(shell which cmake)
 
 # Set to ON to use the GPU of a Mac: make CTENSOR_METAL=ON test
 CTENSOR_METAL ?= OFF
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books clean
 
 all: build
 
@@ -71,8 +72,14 @@ names_gpt: build
 metal: build
 	@$(BUILD_DIR)/metal
 
+tokens: build books
+	@$(BUILD_DIR)/tokens $(BOOKS_DIR)/*.txt
+
 mnist-data:
 	@examples/mnist/download.sh $(MNIST_DIR)
+
+books:
+	@examples/tokens/download.sh $(BOOKS_DIR)
 
 clean:
 	@rm -rf $(BUILD_DIR)

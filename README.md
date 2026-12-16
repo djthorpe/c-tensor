@@ -14,12 +14,13 @@ tensors, gradients and backpropagation.
 - Against overfitting: `tensor_weight_decay` and `tensor_dropout`.
 - A small layer API (`tensor/nn.h`) for building networks from linear, convolution, embedding, recurrent (RNN and GRU), transformer and activation layers.
 - Writing text with a small GPT, using `nn_generate`.
+- Turning text into tokens and back, with byte-pair encoding (`tensor/bpe.h`).
 - Large matrix multiplies on the [GPU of a Mac](examples/metal/README.md), with Metal.
 - Saving and loading networks as [GGUF](examples/digits/README.md) files, the format llama.cpp uses (`tensor/gguf.h`).
 
 ## Setup
 
-You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). The `mnist` example also uses curl, to download its data.
+You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). The `mnist` and `tokens` examples also use curl, to download their data.
 
 On macOS, Apple's command line tools include git, make and clang. CMake comes from [Homebrew](https://brew.sh):
 
@@ -82,6 +83,7 @@ make names_gru   # compare that with a GRU, which chooses what to remember
 make names_attention # look back at every letter, with a tiny transformer
 make names_gpt   # the same, as a small GPT built from layers
 make CTENSOR_METAL=ON metal # compare the CPU with a Mac's GPU
+make tokens      # learn to cut books into pieces of words (downloads 14 MB the first time)
 ```
 
 The [examples](examples/README.md) are meant to be read in order.
@@ -126,6 +128,7 @@ For additional notes, check each example's README file, which are all indexed in
 - `src/tensor/autograd.c` — orders the graph and runs backprop.
 - `src/nn/nn.c` — the layer API, built only on the public tensor functions.
 - `src/gguf/gguf.c` — reads and writes GGUF files.
+- `src/text/bpe.c` — turns text into tokens.
 - `src/kernel/` — the arithmetic, on plain float buffers, with a folder for each kind of hardware:
   - `src/kernel/cpu/` — everything, in plain C.
   - `src/kernel/metal/` — matrix multiplication for a Mac's GPU: the kernel, and the code which runs it.

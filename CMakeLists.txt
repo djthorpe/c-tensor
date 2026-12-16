@@ -31,6 +31,7 @@ add_library(tensor STATIC
     src/tensor/autograd.c
     src/tensor/ops.c
     src/tensor/tensor.c
+    src/text/bpe.c
 )
 target_include_directories(tensor
     PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include
@@ -91,6 +92,9 @@ add_test(NAME attention COMMAND attention)
 add_executable(gpt tests/gpt.c)
 target_link_libraries(gpt tensor)
 add_test(NAME gpt COMMAND gpt)
+add_executable(bpe tests/bpe.c)
+target_link_libraries(bpe tensor)
+add_test(NAME bpe COMMAND bpe)
 if(CTENSOR_METAL)
     add_executable(metal_kernels tests/metal_kernels.c)
     target_link_libraries(metal_kernels tensor)
@@ -142,3 +146,6 @@ target_link_libraries(names_gpt tensor)
 
 add_executable(metal examples/metal/main.c)
 target_link_libraries(metal tensor)
+
+add_executable(tokens examples/tokens/main.c)
+target_link_libraries(tokens tensor)
