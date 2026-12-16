@@ -4,7 +4,7 @@ MNIST_DIR := examples/mnist/data
 DIGITS_MODEL := $(BUILD_DIR)/digits.gguf
 CMAKE := $(shell which cmake)
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt clean
 
 all: build
 
@@ -60,6 +60,9 @@ names_gru: build
 
 names_attention: build
 	@$(BUILD_DIR)/names_attention examples/names/names.txt
+
+names_gpt: build
+	@$(BUILD_DIR)/names_gpt examples/names/names.txt
 
 mnist-data:
 	@examples/mnist/download.sh $(MNIST_DIR)

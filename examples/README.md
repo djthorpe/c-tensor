@@ -157,3 +157,15 @@ Learns from the same names with attention, in a network with the same design as 
 - embeddings for positions, residual connections and layer normalisation
 - a learning rate which falls during training
 - why it's only a draw with the GRU on short names
+
+## 13. [names_gpt](names_gpt/README.md): a small GPT, built from layers
+
+```bash
+make names_gpt
+```
+
+The same network as `names_attention`, using the layer API. It shows:
+
+- a GPT as a list of layers: `nn_tokens`, `nn_transformer`, `nn_layernorm` and `nn_linear`
+- writing text with `nn_generate`
+- prompts: finishing a name from its first few letters

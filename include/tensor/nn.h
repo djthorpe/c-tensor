@@ -28,8 +28,8 @@ typedef struct nn_instance nn_t;
  *
  * @param pool        The pool for the network and its parameters. It must
  *                    last as long as the network.
- * @param rng         Random number generator, to set the initial weights and
- *                    for dropout while training. The network keeps using it,
+ * @param rng         Random number generator, to set the initial weights, for
+ *                    dropout while training, and for nn_generate. The network keeps using it,
  *                    so it must last as long as the network too.
  * @return            The network, or NULL if the pool is full
  */
@@ -118,13 +118,49 @@ void nn_rnn(nn_t *nn, uint32_t in, uint32_t hidden);
 void nn_gru(nn_t *nn, uint32_t in, uint32_t hidden);
 
 /**
+ * Read text, as tokens: numbers which each stand for a letter, a word or a
+ * piece of one. Each token is looked up in a table of count rows, and the row
+ * for its position, from a table of length rows, is added to it. Both tables
+ * have rows of width values, and are trained. Goes first, usually followed by
+ * nn_transformer.
+ *
+ * The input is int32 [batch, n], each from 0 to count - 1, where n is at most
+ * length. Unlike nn_embedding the rows aren't joined, so the output is
+ * [batch, n, width].
+ */
+void nn_tokens(nn_t *nn, uint32_t count, uint32_t width, uint32_t length);
+
+/**
+ * Add a transformer block, which takes and returns [batch, n, width]:
+ *
+ *     x = x + attention(layernorm(x))
+ *     x = x + think(layernorm(x))
+ *
+ * With attention, each position looks back at itself and the ones before it,
+ * never ahead. There are several heads, each looking for something different,
+ * which share the width between them, so it has to divide by heads. To think,
+ * each position goes through two linear layers by itself, with 4 * width values
+ * and a relu in between. The layernorms have a scale and shift, as below.
+ */
+void nn_transformer(nn_t *nn, uint32_t width, uint32_t heads);
+
+/**
+ * Bring each row to a mean of 0 and a variance of 1, then multiply by a scale
+ * and add a shift, which are trained. Both have width values. See
+ * tensor_layernorm.
+ */
+void nn_layernorm(nn_t *nn, uint32_t width);
+
+/**
  * Run the network on a batch of inputs, to use it or to test it. A network with
  * recurrent layers needs nn_forward_step instead.
  *
  * @param pool        The pool for this step's tensors
  * @param nn          The network
- * @param x           Inputs, one row per example: [batch, in]
- * @return            Outputs, [batch, out], or NULL on error
+ * @param x           Inputs, one row per example: [batch, in], or int32
+ *                    [batch, n] for a network starting with nn_tokens
+ * @return            Outputs, [batch, out], or [batch, n, out] for a network
+ *                    starting with nn_tokens. NULL on error.
  */
 tensor_t *nn_forward(tensor_pool_t *pool, nn_t *nn, tensor_t *x);
 
@@ -173,6 +209,28 @@ tensor_t *nn_forward_step(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_state_t
 tensor_t *nn_forward_step_train(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_state_t *state);
 
 /**
+ * Write text: carry on from some tokens, one at a time. The network reads all
+ * the tokens so far, the next one is picked from its predictions by
+ * tensor_sample, and that's added to the end, again and again.
+ *
+ * The network starts with nn_tokens, and ends with one output for each token
+ * there is. It needs its random number generator.
+ *
+ * @param pool        The pool for the tensors of every step
+ * @param nn          The network
+ * @param tokens      The tokens to start from, at least one. The new ones are
+ *                    written after them.
+ * @param n           How many there are to start from
+ * @param max         Stop when there are this many, including those. It can't
+ *                    be more than the length given to nn_tokens, plus one.
+ * @param end         Stop if this token is picked, without adding it. Use -1 if
+ *                    there's no such token.
+ * @param temperature How adventurous to be: see tensor_sample
+ * @return            How many tokens there are now, or zero on error
+ */
+uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, int32_t *tokens, uint32_t n, uint32_t max, int32_t end, float temperature);
+
+/**
  * Gradient descent step on every parameter of the network
  */
 void nn_sgd(nn_t *nn, float lr);
@@ -192,6 +250,7 @@ bool nn_adam(nn_t *nn, float lr);
  * Pull every weight towards zero: see tensor_weight_decay. Call it once per
  * step, after tensor_backward and before the optimiser. Biases are left alone:
  * each only shifts one output, so they do little to help a network memorise.
+ * So are the scales and shifts of a layernorm.
  */
 void nn_weight_decay(nn_t *nn, float lr, float decay);
 
@@ -203,7 +262,8 @@ void nn_zero_grad(nn_t *nn);
 
 /**
  * Return the weights of a layer, counting from zero in the order they were
- * added, or NULL if it has none
+ * added, or NULL if it has none, or is nn_transformer or nn_layernorm. For
+ * nn_tokens, it's the table of tokens.
  */
 tensor_t *nn_weight(nn_t *nn, uint32_t layer);
 
@@ -221,8 +281,8 @@ bool nn_save(nn_t *nn, const char *path);
  *
  * @param pool        The pool for the network and its parameters. It must
  *                    last as long as the network.
- * @param rng         Random number generator for dropout, as nn_create. It can
- *                    be NULL if the network won't be trained any further.
+ * @param rng         Random number generator for dropout and nn_generate, as
+ *                    nn_create. It can be NULL if neither will be used.
  * @return            The network, or NULL, after printing the reason, on error
  */
 nn_t *nn_load(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const char *path);
