@@ -659,7 +659,10 @@ void tensor_op_forward(tensor_t *t)
         tensor_matmul_sizes(a, b, &batch, &rows, &k, &cols);
         if (tensor_is_packed(b->dtype))
         {
-            ON_CPU(cpu_matmul_packed(rows, k, cols, a->data, b->dtype, b->packed, t->data));
+            if (!tensor_gpu_worth(batch, rows, k, cols) || !metal_matmul_packed(rows, k, cols, a->data, b->dtype, b->packed, t->data))
+            {
+                ON_CPU(cpu_matmul_packed(rows, k, cols, a->data, b->dtype, b->packed, t->data));
+            }
             break;
         }
         tensor_matmul_run(batch, rows, k, cols, a->data, false, b->data, false, t->data, false);
@@ -779,6 +782,7 @@ bool tensor_op_has_kernel(const tensor_t *t)
     case OP_ADD:
     case OP_SUB:
     case OP_MUL:
+    case OP_MATMUL:
     case OP_RELU:
     case OP_SOFTMAX:
     case OP_CROSS_ENTROPY:
@@ -786,8 +790,6 @@ bool tensor_op_has_kernel(const tensor_t *t)
     case OP_LAYERNORM:
     case OP_VIEW: // There's nothing to do
         return true;
-    case OP_MATMUL:
-        return !tensor_is_packed(t->b->dtype);
     default:
         return false;
     }
@@ -796,7 +798,7 @@ bool tensor_op_has_kernel(const tensor_t *t)
 double tensor_op_work(const tensor_t *t)
 {
     // Multiplying matrices is nearly all of the work in a large network
-    return t->op == OP_MATMUL && tensor_op_has_kernel(t) ? (double)t->a->nelems * t->b->dims[t->b->ndims - 1] : 0;
+    return t->op == OP_MATMUL ? (double)t->a->nelems * t->b->dims[t->b->ndims - 1] : 0;
 }
 
 bool tensor_list_worth(double work, uint32_t waits)

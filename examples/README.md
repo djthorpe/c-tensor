@@ -252,7 +252,7 @@ Puts the operations in a list instead of running them straight away, and plans t
 ## 20. [quantisation](quantisation/README.md): storing a network in fewer bits
 
 ```bash
-make quantisation
+make CTENSOR_METAL=ON quantisation
 ```
 
 Stores the network trained on books in 16, 8 and 4 bits for each weight, and compares the size, the test loss, the speed and the writing. It shows:

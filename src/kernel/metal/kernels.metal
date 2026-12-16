@@ -30,9 +30,37 @@ constant uint TILE = 32;
 constant uint BLOCK = 8;
 constant uint THREADS = 512; // 16 teams of 32. Must match metal.m
 
+// How b is stored. The kernel below is compiled once for each type, with a
+// different value here. The numbers are those of tensor_dtype_t. See packed.c for what's in a
+// block.
+constant uint TYPE [[function_constant(0)]];
+constant uint FLOAT16 = 2, Q8 = 3, Q4 = 4; // Anything else is float32
+constant uint PACKED = 32;                 // Numbers in a block
+
+static float unpack(device const uchar *b, ulong at)
+{
+    const uint i = at % PACKED;
+    if (TYPE == FLOAT16)
+    {
+        return ((device const half *)b)[at];
+    }
+    if (TYPE == Q8)
+    {
+        device const uchar *block = b + at / PACKED * (2 + PACKED);
+        return *(device const half *)block * (float)(char)block[2 + i];
+    }
+    if (TYPE == Q4)
+    {
+        device const uchar *block = b + at / PACKED * (2 + PACKED / 2);
+        const uint two = block[2 + i % (PACKED / 2)];
+        return *(device const half *)block * ((float)(i < PACKED / 2 ? two & 15 : two >> 4) - 8);
+    }
+    return ((device const float *)b)[at];
+}
+
 kernel void matmul(
     device const float *a [[buffer(0)]],
-    device const float *b [[buffer(1)]],
+    device const uchar *b [[buffer(1)]],
     device float *out [[buffer(2)]],
     constant matmul_args &args [[buffer(3)]],
     threadgroup float *tile_a [[threadgroup(0)]],
@@ -44,12 +72,12 @@ kernel void matmul(
     // This group's tile starts at row, col, of one pair of matrices in a batch
     const uint row = group.y * TILE, col = group.x * TILE;
     a += (ulong)group.z * args.n * args.k;
-    b += (ulong)group.z * args.k * args.m;
     out += (ulong)group.z * args.n * args.m;
 
     // How far apart the rows and columns are in memory
     const ulong a_row = args.ta ? 1 : args.k, a_col = args.ta ? args.n : 1;
     const ulong b_row = args.tb ? 1 : args.m, b_col = args.tb ? args.k : 1;
+    const ulong b_start = (ulong)group.z * args.k * args.m;
 
     // This team's block within the tile
     const uint block_row = team / 4 * BLOCK, block_col = team % 4 * BLOCK;
@@ -61,12 +89,13 @@ kernel void matmul(
     {
         const uint p = t * TILE;
         // Copy the next tiles, sharing the work between the threads. Beyond the
-        // edges of a matrix, they're filled with zeros.
+        // edges of a matrix, they're filled with zeros. If b is packed, a row of
+        // its tile is exactly one block, and this is where it's unpacked.
         for (uint i = me; i < TILE * TILE; i += THREADS)
         {
             const uint y = i / TILE, x = i % TILE;
             tile_a[i] = row + y < args.n && p + x < args.k ? a[(row + y) * a_row + (p + x) * a_col] : 0;
-            tile_b[i] = p + y < args.k && col + x < args.m ? b[(p + y) * b_row + (col + x) * b_col] : 0;
+            tile_b[i] = p + y < args.k && col + x < args.m ? unpack(b, b_start + (p + y) * b_row + (col + x) * b_col) : 0;
         }
 
         // Wait for every thread to finish copying

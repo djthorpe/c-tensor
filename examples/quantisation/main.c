@@ -14,7 +14,7 @@
 #include "../tokens/books.h"
 
 #define BATCH 16    // Pieces of text to read at once
-#define BATCHES 20  // How many times, to test it
+#define BATCHES 20  // How many times, without a GPU. With one, it reads everything.
 #define PROMPT "It was a dark night, and"
 #define TEMPERATURE 0.8f
 #define TIMES 10    // Write this many texts, to time it
@@ -61,24 +61,26 @@ static bool show_block(tensor_pool_t *pool, const float *weights)
     return ok;
 }
 
-// The mean loss for guessing the next token, over the start of a text
-static float test(tensor_pool_t *pool, nn_t *net, const int32_t *text)
+// The mean loss for guessing the next token, over the start of a text. Sets the
+// time for each batch, in seconds.
+static float test(tensor_pool_t *pool, nn_t *net, const int32_t *text, uint32_t batches, double *time)
 {
-    double total = 0;
-    for (int i = 0; i < BATCHES; i++, text += BATCH * LENGTH)
+    double total = 0, start = now();
+    for (uint32_t i = 0; i < batches; i++, text += BATCH * LENGTH)
     {
         tensor_pool_zero(pool);
         tensor_t *x = tensor_create_int32(pool, (uint32_t[]){BATCH, LENGTH, 0}, text);
         tensor_t *y = tensor_create_int32(pool, (uint32_t[]){BATCH * LENGTH, 0}, text + 1);
         tensor_t *logits = x && y ? nn_forward(pool, net, x) : NULL;
         tensor_t *loss = logits ? tensor_cross_entropy(pool, tensor_reshape(pool, logits, (uint32_t[]){BATCH * LENGTH, tensor_dim(logits, 2), 0}), y) : NULL;
-        if (loss == NULL)
+        if (!tensor_run(loss))
         {
             return NAN;
         }
         total += tensor_item(loss);
     }
-    return (float)(total / BATCHES);
+    *time = (now() - start) / batches;
+    return (float)(total / batches);
 }
 
 // Write some texts. Returns the time for each token in seconds, or zero on error,
@@ -149,8 +151,10 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
 
-    // Packed weights are multiplied on the CPU, so use it for all of them
-    tensor_use_gpu(false);
+    // Plan ahead, as in the lazy example
+    bool gpu = tensor_use_gpu(true) && tensor_pool_gpu(step) && tensor_pool_gpu(params);
+    tensor_pool_lazy(step, TENSOR_LAZY_REUSE | TENSOR_LAZY_BATCH);
+    uint32_t batches = gpu ? (tensor_nelems(text) - 1) / (BATCH * LENGTH) : BATCHES;
     static const struct
     {
         const char *name, *file;
@@ -167,8 +171,8 @@ int main(int argc, char **argv)
     };
     static int32_t tokens[WAYS][LENGTH + 1];
     float losses[WAYS];
-    printf("\nThe whole network:\n\n");
-    printf("  weights      file   test loss  perplexity   to write a token\n");
+    printf("\nThe whole network, tested on %u tokens%s:\n\n", batches * BATCH * LENGTH, gpu ? " with the GPU" : "");
+    printf("  weights      file   test loss  perplexity   to read %d tokens   to write one\n", BATCH * LENGTH);
     for (int i = 0; i < WAYS; i++)
     {
         char path[1024];
@@ -186,9 +190,10 @@ int main(int argc, char **argv)
         {
             return EXIT_FAILURE;
         }
-        losses[i] = test(step, net, tensor_data_int32(text));
+        double reading = 0;
+        losses[i] = test(step, net, tensor_data_int32(text), batches, &reading);
         double time = write_texts(step, net, memory, prompt, tokens[i]);
-        printf("  %-7s  %5.1f MB   %9.4f  %10.1f  %13.2f ms\n", ways[i].name, file_size(path) / 1e6, losses[i], exp(losses[i]), time * 1e3);
+        printf("  %-7s  %5.1f MB   %9.4f  %10.1f  %16.1f ms  %10.2f ms\n", ways[i].name, file_size(path) / 1e6, losses[i], exp(losses[i]), reading * 1e3, time * 1e3);
         fflush(stdout);
         if (isnan(losses[i]) || time == 0)
         {
