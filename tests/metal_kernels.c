@@ -122,6 +122,63 @@ static void test_rows(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
     }
 }
 
+// The same operations through the library, large enough for it to choose the GPU,
+// forwards and backwards. Sets the loss and the gradients of the input.
+static bool run_rows(tensor_pool_t *pool, uint32_t operation, bool gpu, float *loss, float *grad)
+{
+    tensor_pool_zero(pool);
+    tensor_use_gpu_for(gpu ? operation : 0);
+    const uint32_t rows = 64, cols = 4096;
+    tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(pool, 1);
+    tensor_t *x = tensor_param(pool, tensor_randn(pool, rng, (uint32_t[]){rows, cols, 0}, 3));
+    tensor_t *t;
+    if (operation == TENSOR_GPU_CROSS_ENTROPY)
+    {
+        tensor_t *labels = tensor_create_int32(pool, (uint32_t[]){rows, 0}, NULL);
+        for (uint32_t i = 0; i < rows; i++)
+        {
+            tensor_data_int32(labels)[i] = i % 5 == 0 ? TENSOR_IGNORE : (int32_t)(i * 61 % cols);
+        }
+        t = tensor_cross_entropy(pool, x, labels);
+    }
+    else
+    {
+        // Multiplied by different numbers, as the sum of a row is always the same
+        t = operation == TENSOR_GPU_SOFTMAX ? tensor_softmax(pool, x) : tensor_layernorm(pool, x);
+        t = tensor_sum(pool, tensor_mul(pool, t, tensor_randn(pool, rng, (uint32_t[]){rows, cols, 0}, 1)));
+    }
+    bool ok = tensor_backward(t);
+    *loss = tensor_item(t);
+    memcpy(grad, tensor_grad(x), (size_t)rows * cols * sizeof(float));
+    return ok;
+}
+
+static void test_library(tensor_pool_t *pool)
+{
+    const struct
+    {
+        const char *name;
+        uint32_t operation;
+    } cases[] = {
+        {"the library: softmax", TENSOR_GPU_SOFTMAX},
+        {"the library: layernorm", TENSOR_GPU_LAYERNORM},
+        {"the library: cross-entropy", TENSOR_GPU_CROSS_ENTROPY},
+    };
+    const uint32_t n = 64 * 4096;
+    float *cpu = malloc(n * sizeof(float)), *gpu = malloc(n * sizeof(float));
+    for (size_t i = 0; cpu != NULL && gpu != NULL && i < sizeof(cases) / sizeof(cases[0]); i++)
+    {
+        float a, b;
+        bool ok = run_rows(pool, cases[i].operation, false, &a, cpu) && run_rows(pool, cases[i].operation, true, &b, gpu);
+
+        // They round differently, so if every gradient is the same, the GPU wasn't used
+        check(cases[i].name, ok && fabsf(a - b) < 1e-3f && difference(n, cpu, gpu) < 1e-4f && memcmp(cpu, gpu, n * sizeof(float)) != 0);
+    }
+    free(cpu);
+    free(gpu);
+    tensor_use_gpu(true);
+}
+
 // One training step of a GPT large enough to use the GPU. Copies the gradient
 // of the first weights, and returns the loss.
 static float train(tensor_pool_t *pool, bool gpu, float *grad, uint32_t size)
@@ -202,6 +259,7 @@ int main(void)
     tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(tensor_pool_create(4096), 1);
     test_matmul(pool, rng);
     test_rows(pool, rng);
+    test_library(pool);
 
     float cpu[10 * 128], gpu[10 * 128];
     float a = train(pool, false, cpu, 10 * 128), b = train(pool, true, gpu, 10 * 128);
