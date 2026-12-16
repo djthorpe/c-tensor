@@ -199,4 +199,4 @@ This is how prompts work in much larger models too. They've read many kinds of t
 - **It hasn't read much.** 3.5 million tokens is a lot of books for a person, but GPT-2 learned from thousands of times more, with a network over 20 times larger.
 - **It trains slowly.** Only the matrix multiplications run on the GPU. That makes them so fast that they're only about a fifth of the time, and the CPU does the rest.
 
-The program which trains it exits with a failure unless the test loss is at least 1 better than guessing from how common each token is.
+The program which trains it exits with a failure, without saving anything, unless the test loss is at least 1 better than guessing from how common each token is.

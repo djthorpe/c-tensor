@@ -241,6 +241,12 @@ int main(int argc, char **argv)
             total = 0;
         }
     }
+    if (test_loss >= guess - 1)
+    {
+        fprintf(stderr, "it has learned too little to be worth saving\n");
+        return EXIT_FAILURE;
+    }
+
     // Only now, so that a run which is stopped early isn't mistaken for a whole
     // one. A network from an earlier run might not match this tokenizer, so take
     // it away first. If saving fails, it's then clear that there's no network.
@@ -249,5 +255,5 @@ int main(int argc, char **argv)
     tensor_pool_destroy(step);
     tensor_pool_destroy(params);
     tensor_pool_destroy(data);
-    return saved && test_loss < guess - 1 ? EXIT_SUCCESS : EXIT_FAILURE;
+    return saved ? EXIT_SUCCESS : EXIT_FAILURE;
 }
