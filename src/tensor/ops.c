@@ -164,23 +164,22 @@ static void tensor_matmul_sizes(tensor_t *a, tensor_t *b, uint32_t *batch, uint3
 #define TENSOR_GPU_MIN (4 * 1024 * 1024)
 
 // The GPU works on whole tiles of 32 x 32, so a smaller matrix is filled up with
-// zeros. It's so much faster than the CPU that it can afford to do 64 times the
-// multiplications which are needed, as it does for 8 x 8, but not many more.
+// zeros, and some of the work is wasted. Each tile of the result is made by one
+// group of threads, which is only a little faster than the CPU: it can afford to
+// do twice the multiplications which are needed. Many groups run at once, so
+// together they can afford more, up to about 64 times.
 #define TENSOR_GPU_TILE 32
-#define TENSOR_GPU_WASTE 64
-
-// The size of a matrix once it's filled up to whole tiles
-static double tensor_gpu_tiles(uint32_t n)
-{
-    return ((double)n + TENSOR_GPU_TILE - 1 - (n - 1) % TENSOR_GPU_TILE);
-}
+#define TENSOR_GPU_WASTE 2
+#define TENSOR_GPU_WASTE_MAX 64
 
 // Decide whether a batch of matrices is worth sending to the GPU
 static bool tensor_gpu_worth(uint32_t batch, uint32_t n, uint32_t k, uint32_t m)
 {
-    double needed = (double)n * k * m;
-    double done = tensor_gpu_tiles(n) * tensor_gpu_tiles(k) * tensor_gpu_tiles(m);
-    return batch * needed >= TENSOR_GPU_MIN && done <= TENSOR_GPU_WASTE * needed;
+    double needed = (double)batch * n * k * m;
+    double groups = (double)batch * ((n - 1) / TENSOR_GPU_TILE + 1) * ((m - 1) / TENSOR_GPU_TILE + 1);
+    double done = groups * ((k - 1) / TENSOR_GPU_TILE + 1) * TENSOR_GPU_TILE * TENSOR_GPU_TILE * TENSOR_GPU_TILE;
+    double waste = done / needed;
+    return needed >= TENSOR_GPU_MIN && waste <= TENSOR_GPU_WASTE * groups && waste <= TENSOR_GPU_WASTE_MAX;
 }
 
 // Multiply a batch of matrices, as cpu_matmul, on the GPU or the CPU

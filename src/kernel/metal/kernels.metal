@@ -55,8 +55,11 @@ kernel void matmul(
     const uint block_row = team / 4 * BLOCK, block_col = team % 4 * BLOCK;
     simdgroup_float8x8 sum(0);
 
-    for (uint p = 0; p < args.k; p += TILE)
+    // Count the tiles, as adding TILE to p could go past the largest uint
+    const uint tiles = (args.k - 1) / TILE + 1;
+    for (uint t = 0; t < tiles; t++)
     {
+        const uint p = t * TILE;
         // Copy the next tiles, sharing the work between the threads. Beyond the
         // edges of a matrix, they're filled with zeros.
         for (uint i = me; i < TILE * TILE; i += THREADS)
