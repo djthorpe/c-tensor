@@ -1,6 +1,6 @@
 # Names, with attention
 
-Makes up names with a tiny **transformer**, the kind of network behind GPT. It has no memory. It keeps every letter it has read, and for each prediction it looks back at whichever ones matter. That's **attention**.
+Makes up names with **attention**. The network has no memory. Instead it keeps every letter it has read, and for each prediction it looks back at whichever ones matter.
 
 ```bash
 make names_attention
@@ -42,11 +42,15 @@ Temperature 1.5:
 
 Your numbers may be slightly different. Compilers round in different ways, and small differences grow during training.
 
-## Looking back
+## What is attention?
+
+Attention lets a network look back at everything it has read, and choose what matters for the next prediction.
 
 The networks in [names_rnn](../names_rnn/README.md) and [names_gru](../names_gru/README.md) read a name one letter at a time, and squeeze everything into a memory. Whatever doesn't fit, or didn't seem useful at the time, is gone.
 
-With attention, nothing is thrown away. Each position works out three things from its own letter, by multiplying by three sets of weights:
+With attention, nothing is thrown away. Each letter has a **position** in the name, and at each position the network predicts the letter after it. That was a step in the RNN, but steps have to be taken in order, as each one needs the memory from the one before. Positions don't wait for each other.
+
+Each position works out three things from its own letter, by multiplying by three sets of weights:
 
 - a **query**: what am I looking for?
 - a **key**: what do I have?
@@ -68,9 +72,51 @@ Nobody says what to look for. The three sets of weights start random, and traini
 
 In the code, `tensor_matmul` works out all of this at once, for every position in every name. There's no loop over the letters, as there was in the RNN. That matters a lot for big networks: a GPU can work on every word of a page at the same time, where an RNN has to wait for each word before it can start the next.
 
-## What it looks at
+## Heads
 
-This is the trained network reading "christina". Each row shows how it shares out its attention after reading the letter on the left:
+So far, each position asks one question and gets one answer. That's a problem if it needs two things.
+
+For example, the network is part of the way through the name "christina". It has read the first five letters, and has to predict the sixth:
+
+```
+position   1   2   3   4   5   6
+letter     c   h   r   i   s   ?
+```
+
+- `s`, at position 5, is the letter it has just read. This is the position asking the question.
+- `i` and `r`, at positions 4 and 3, are earlier letters it can look back at. Suppose that both would help.
+- `t`, at position 6, is the right answer. The network can't see it yet.
+
+With one question, position 5 has to split its attention between the `i` and the `r`, and gets back a blend of their two values:
+
+```mermaid
+flowchart LR
+    q["position 5 (s)<br/>asks one question"] -->|"50%"| i["value from<br/>position 4 (i)"] --> b(("+"))
+    q -->|"50%"| r["value from<br/>position 3 (r)"] --> b
+    b --> o["one answer:<br/>i and r blended"]
+```
+
+So the network does it twice, side by side. Each one is called a **head**, and has its own weights for the queries, keys and values. Now position 5 can ask two questions, and the answers are kept apart:
+
+```mermaid
+flowchart LR
+    q1["position 5 (s)<br/>asks head 1"] -->|"mostly"| i["value from position 4 (i)<br/>14 numbers"] --> o["both answers, side by side<br/>28 numbers"]
+    q2["position 5 (s)<br/>asks head 2"] -->|"mostly"| r["value from position 3 (r)<br/>14 numbers"] --> o
+```
+
+Nobody tells the heads what to look for. They start with different random weights, and training finds a use for each. "Head 1" and "head 2" are only numbers to tell them apart.
+
+Why two? It's a choice, like the width. More heads can ask more questions, but the 28 numbers are shared out between them, so each answer is smaller. The number of parameters stays the same. These are averages over three runs, on names kept aside from the training list:
+
+| Heads | Numbers each | Loss |
+| --- | --- | --- |
+| 1 | 28 | 1.984 |
+| **2** (used here) | 14 | 1.986 |
+| 4 | 7 | 1.996 |
+
+For names, one head would do just as well: they're short, and there isn't much to ask. There are two here to show how it works. Bigger networks, reading whole pages, use many more: GPT-2 small has 12.
+
+This is the trained network reading "christina", with a table for each head. Each row shows how it shares out its attention after reading the letter on the left. The `.` is position 0, which marks the start of the name:
 
 ```
   head 1    .    c    h    r    i    s    t    i    n    a
@@ -100,11 +146,11 @@ This is the trained network reading "christina". Each row shows how it shares ou
 
 Take the row for `s`, when it has read "chris". Head 1 looks mostly at the `i` just before it. Head 2 looks mostly at the `r`, two letters back. The RNN would need to have kept the `r` in its memory through `i` and `s`. Here it's simply looked up.
 
-The two **heads** are two separate sets of queries, keys and values, working side by side, so a position can look for two things at once.
-
 The empty half of each table is the **mask**. While training, the whole name is there from the start, and without a mask the network could cheat by looking at the letter it's supposed to predict. The scores for later positions are set to minus infinity, which softmax turns into a share of exactly 0.
 
 ## The whole network
+
+A network built around attention like this one is called a **transformer**. It's the kind behind GPT:
 
 ```mermaid
 flowchart TB
