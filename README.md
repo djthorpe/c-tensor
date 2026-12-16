@@ -126,7 +126,8 @@ For additional notes, check each example's README file, which are all indexed in
 - `src/tensor/autograd.c` — orders the graph and runs backprop.
 - `src/nn/nn.c` — the layer API, built only on the public tensor functions.
 - `src/gguf/gguf.c` — reads and writes GGUF files.
-- `src/cpu/kernels.c` — all the arithmetic, on plain float buffers.
-- `src/metal/` — matrix multiplication for a Mac's GPU: the kernel, and the code which runs it.
+- `src/kernel/` — the arithmetic, on plain float buffers, with a folder for each kind of hardware:
+  - `src/kernel/cpu/` — everything, in plain C.
+  - `src/kernel/metal/` — matrix multiplication for a Mac's GPU: the kernel, and the code which runs it.
 - `tests/` — the tests, including a comparison of backprop with finite differences.
-- `examples` — contains various example projects demonstrating the use of the library for different tasks.
+- `examples/` — contains various example projects demonstrating the use of the library for different tasks.

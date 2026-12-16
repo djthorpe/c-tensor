@@ -24,7 +24,7 @@ option(CTENSOR_METAL "Run large matrix multiplies on the GPU with Metal" OFF)
 add_library(tensor STATIC
     src/base/debug.c
     src/base/pool.c
-    src/cpu/kernels.c
+    src/kernel/cpu/kernels.c
     src/gguf/gguf.c
     src/math/rand.c
     src/nn/nn.c
@@ -47,13 +47,13 @@ if(CTENSOR_METAL)
     endif()
     enable_language(OBJC)
     target_compile_definitions(tensor PUBLIC CTENSOR_METAL)
-    target_sources(tensor PRIVATE src/metal/metal.m)
-    set_source_files_properties(src/metal/metal.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_sources(tensor PRIVATE src/kernel/metal/metal.m)
+    set_source_files_properties(src/kernel/metal/metal.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(tensor PUBLIC "-framework Foundation" "-framework Metal")
 
     # Put the source of the kernels inside the library, as an array of bytes. It's
     # compiled when a program runs, so this doesn't need Xcode.
-    set(KERNELS ${CMAKE_CURRENT_LIST_DIR}/src/metal/kernels.metal)
+    set(KERNELS ${CMAKE_CURRENT_LIST_DIR}/src/kernel/metal/kernels.metal)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${KERNELS})
     file(READ ${KERNELS} KERNELS_HEX HEX)
     string(REGEX REPLACE "(..)" "0x\\1," KERNELS_HEX "${KERNELS_HEX}")

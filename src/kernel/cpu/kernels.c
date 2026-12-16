@@ -1,7 +1,7 @@
 #include <math.h>
 #include <string.h>
 #include "tensor_private.h"
-#include "cpu/kernels.h"
+#include "kernel/cpu/kernels.h"
 
 ///////////////////////////////////////////////////////////////////////////////
 // ELEMENTWISE

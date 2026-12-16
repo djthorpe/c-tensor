@@ -67,7 +67,7 @@ Nearly all the time goes on matrix multiplication. Two changes made it 24 times 
 | Obvious loop order | 26.2 | 6.3 |
 | Reordered loops | 10.6 | 1.1 |
 
-The reordered version does the same multiplications. It walks along rows of memory in place of jumping down columns, which lets the compiler work on several numbers at once. See `cpu_matmul` in [`kernels.c`](../../src/cpu/kernels.c).
+The reordered version does the same multiplications. It walks along rows of memory in place of jumping down columns, which lets the compiler work on several numbers at once. See `cpu_matmul` in [`kernels.c`](../../src/kernel/cpu/kernels.c).
 
 ## What it gets wrong
 
