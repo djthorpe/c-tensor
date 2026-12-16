@@ -97,6 +97,11 @@ static bool read_books(tensor_pool_t *pool, int n, char **paths, books_t *books)
         {
             split++;
         }
+        // Or in the middle of one, if there's no later line to keep back
+        if (split == size)
+        {
+            split = size - (size + 9) / 10;
+        }
         if (split > BOOKS_MAX - books->ntrain || size - split > BOOKS_MAX - books->ntest)
         {
             fprintf(stderr, "the books are too long\n");

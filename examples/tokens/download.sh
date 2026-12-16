@@ -11,11 +11,11 @@ set -eu
 
 DIR="${1:?usage: download.sh <directory>}"
 
-# Keep what's between the markers. Use plain quotes and dashes, and remove the
+# Keep what's between the markers, and fail unless both are there. Use plain quotes and dashes, and remove the
 # underscores which stand for italics.
 tidy() {
     tr -d '\r' | LC_ALL=C sed -e "s/’/'/g" -e "s/‘/'/g" -e 's/“/"/g' -e 's/”/"/g' -e 's/—/--/g' -e 's/…/.../g' -e 's/_//g' |
-        LC_ALL=C awk '/^\*\*\* ?END OF/ { ended = 1; exit } started { print } /^\*\*\* ?START OF/ { started = 1 } END { if (!ended) exit 1 }'
+        LC_ALL=C awk '/^\*\*\* ?END OF/ { ended = 1; exit } started { print } /^\*\*\* ?START OF/ { started = 1 } END { if (!started || !ended) exit 1 }'
 }
 
 # The lines of a novel are broken to fit on a page. Join them, so that there's
