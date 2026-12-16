@@ -174,14 +174,20 @@ static void tensor_matmul_sizes(tensor_t *a, tensor_t *b, uint32_t *batch, uint3
 #define TENSOR_GPU_WASTE 2
 #define TENSOR_GPU_WASTE_MAX 64
 
-// Decide whether a batch of matrices is worth sending to the GPU
+// Decide whether a batch of matrices is worth sending to the GPU. When operations
+// are sent together, there's nothing to wait for, so it can be any size. But too
+// much waste is never worth it.
 static bool tensor_gpu_worth(uint32_t batch, uint32_t n, uint32_t k, uint32_t m)
 {
     double needed = (double)batch * n * k * m;
     double groups = (double)batch * ((n - 1) / TENSOR_GPU_TILE + 1) * ((m - 1) / TENSOR_GPU_TILE + 1);
     double done = groups * ((k - 1) / TENSOR_GPU_TILE + 1) * TENSOR_GPU_TILE * TENSOR_GPU_TILE * TENSOR_GPU_TILE;
+    if (metal_batching() && done <= TENSOR_GPU_MIN)
+    {
+        return true;
+    }
     double waste = done / needed;
-    return needed >= TENSOR_GPU_MIN && waste <= TENSOR_GPU_WASTE * groups && waste <= TENSOR_GPU_WASTE_MAX;
+    return (metal_batching() || needed >= TENSOR_GPU_MIN) && waste <= TENSOR_GPU_WASTE * groups && waste <= TENSOR_GPU_WASTE_MAX;
 }
 
 // The same for operations which work along rows, where what matters is how many
@@ -190,6 +196,23 @@ static bool tensor_gpu_worth(uint32_t batch, uint32_t n, uint32_t k, uint32_t m)
 // sending sooner.
 #define TENSOR_GPU_MIN_EXP (64 * 1024)
 #define TENSOR_GPU_MIN_ROWS (256 * 1024)
+static bool tensor_gpu_worth_rows(uint32_t n, uint32_t min)
+{
+    return metal_batching() || n >= min;
+}
+
+// To add up columns, the GPU has one team of threads for each. It's quick with
+// many columns, but a few very long ones are quicker on the CPU.
+#define TENSOR_GPU_MAX_REDUCE 8192
+static bool tensor_gpu_worth_reduce(uint32_t n, uint32_t cols)
+{
+    return metal_batching() && n / cols <= TENSOR_GPU_MAX_REDUCE;
+}
+
+// Do something on the CPU. The GPU has to finish what it has been sent first, as
+// it may be using the same memory. Every call to a cpu_ function which can be in
+// a batch goes through this.
+#define ON_CPU(call) (metal_wait(), (call))
 
 // Multiply a batch of matrices, as cpu_matmul, on the GPU or the CPU
 static void tensor_matmul_run(uint32_t batch, uint32_t n, uint32_t k, uint32_t m,
@@ -201,7 +224,7 @@ static void tensor_matmul_run(uint32_t batch, uint32_t n, uint32_t k, uint32_t m
     }
     for (size_t i = 0; i < batch; i++)
     {
-        cpu_matmul(n, k, m, a + i * n * k, ta, b + i * k * m, tb, out + i * n * m, acc);
+        ON_CPU(cpu_matmul(n, k, m, a + i * n * k, ta, b + i * k * m, tb, out + i * n * m, acc));
     }
 }
 
@@ -249,7 +272,10 @@ static void tensor_transpose_run(tensor_t *t, const uint32_t *dims, const void *
             inner *= dims[d];
         }
     }
-    cpu_transpose(outer, dims[i], middle, dims[j], inner, x, out, acc);
+    if (!metal_batching() || !metal_transpose(outer, dims[i], middle, dims[j], inner, x, out, acc))
+    {
+        ON_CPU(cpu_transpose(outer, dims[i], middle, dims[j], inner, x, out, acc));
+    }
 }
 
 tensor_t *tensor_transpose(tensor_pool_t *pool, tensor_t *a, uint8_t i, uint8_t j)
@@ -601,13 +627,22 @@ void tensor_op_forward(tensor_t *t)
     switch (t->op)
     {
     case OP_ADD:
-        cpu_add(n, a->data, b->nelems, b->data, t->data);
+        if (!metal_batching() || !metal_add(n, a->data, 1, b->nelems, b->data, t->data))
+        {
+            ON_CPU(cpu_add(n, a->data, b->nelems, b->data, t->data));
+        }
         break;
     case OP_SUB:
-        cpu_sub(n, a->data, b->nelems, b->data, t->data);
+        if (!metal_batching() || !metal_add(n, a->data, -1, b->nelems, b->data, t->data))
+        {
+            ON_CPU(cpu_sub(n, a->data, b->nelems, b->data, t->data));
+        }
         break;
     case OP_MUL:
-        cpu_mul(n, a->data, b->nelems, b->data, t->data);
+        if (!metal_batching() || !metal_mul(n, a->data, b->nelems, b->data, t->data))
+        {
+            ON_CPU(cpu_mul(n, a->data, b->nelems, b->data, t->data));
+        }
         break;
     case OP_MATMUL:
     {
@@ -617,47 +652,50 @@ void tensor_op_forward(tensor_t *t)
         break;
     }
     case OP_TANH:
-        cpu_tanh(n, a->data, t->data);
+        ON_CPU(cpu_tanh(n, a->data, t->data));
         break;
     case OP_SIGMOID:
-        cpu_sigmoid(n, a->data, t->data);
+        ON_CPU(cpu_sigmoid(n, a->data, t->data));
         break;
     case OP_RELU:
-        cpu_relu(n, a->data, t->data);
+        if (!metal_batching() || !metal_relu(n, a->data, t->data))
+        {
+            ON_CPU(cpu_relu(n, a->data, t->data));
+        }
         break;
     case OP_SUM:
-        t->data[0] = cpu_sum(a->nelems, a->data);
+        ON_CPU(t->data[0] = cpu_sum(a->nelems, a->data));
         break;
     case OP_MEAN:
-        t->data[0] = cpu_sum(a->nelems, a->data) / a->nelems;
+        ON_CPU(t->data[0] = cpu_sum(a->nelems, a->data) / a->nelems);
         break;
     case OP_MSE:
-        t->data[0] = cpu_mse(a->nelems, a->data, b->data);
+        ON_CPU(t->data[0] = cpu_mse(a->nelems, a->data, b->data));
         break;
     case OP_SOFTMAX:
     {
         uint32_t cols = tensor_cols(t);
-        if (n < TENSOR_GPU_MIN_EXP || !metal_softmax(n / cols, cols, a->data, t->data))
+        if (!tensor_gpu_worth_rows(n, TENSOR_GPU_MIN_EXP) || !metal_softmax(n / cols, cols, a->data, t->data))
         {
-            cpu_softmax(n / cols, cols, a->data, t->data);
+            ON_CPU(cpu_softmax(n / cols, cols, a->data, t->data));
         }
         break;
     }
     case OP_LAYERNORM:
     {
         uint32_t cols = tensor_cols(t);
-        if (n < TENSOR_GPU_MIN_ROWS || !metal_layernorm(n / cols, cols, a->data, t->data))
+        if (!tensor_gpu_worth_rows(n, TENSOR_GPU_MIN_ROWS) || !metal_layernorm(n / cols, cols, a->data, t->data))
         {
-            cpu_layernorm(n / cols, cols, a->data, t->data);
+            ON_CPU(cpu_layernorm(n / cols, cols, a->data, t->data));
         }
         break;
     }
     case OP_CROSS_ENTROPY:
     {
         uint32_t rows = a->dims[0], cols = a->dims[1];
-        if (a->nelems < TENSOR_GPU_MIN_EXP || !metal_cross_entropy(rows, cols, a->data, b->idata, t->data))
+        if (!tensor_gpu_worth_rows(a->nelems, TENSOR_GPU_MIN_EXP) || !metal_cross_entropy(rows, cols, a->data, b->idata, t->data))
         {
-            t->data[0] = cpu_cross_entropy(rows, cols, a->data, b->idata);
+            ON_CPU(t->data[0] = cpu_cross_entropy(rows, cols, a->data, b->idata));
         }
         break;
     }
@@ -665,13 +703,13 @@ void tensor_op_forward(tensor_t *t)
         tensor_transpose_run(t, a->dims, a->data, t->data, false);
         break;
     case OP_GATHER:
-        cpu_gather(b->nelems, a->dims[1], a->data, b->idata, t->data);
+        ON_CPU(cpu_gather(b->nelems, a->dims[1], a->data, b->idata, t->data));
         break;
     case OP_UNFOLD:
-        cpu_unfold(a->dims[0], a->dims[1], a->dims[2], a->dims[3], t->size, a->data, t->data);
+        ON_CPU(cpu_unfold(a->dims[0], a->dims[1], a->dims[2], a->dims[3], t->size, a->data, t->data));
         break;
     case OP_MAXPOOL2D:
-        cpu_maxpool2d(a->dims[0], a->dims[1], a->dims[2], a->dims[3], t->size, a->data, t->data);
+        ON_CPU(cpu_maxpool2d(a->dims[0], a->dims[1], a->dims[2], a->dims[3], t->size, a->data, t->data));
         break;
     case OP_VIEW: // It shares a's values
     case OP_NONE:
@@ -684,6 +722,67 @@ void tensor_op_forward(tensor_t *t)
 //
 // g is d(loss)/d(t). Each case adds d(loss)/d(input) into the input's grad,
 // skipping inputs that don't take part in backprop (grad is NULL).
+
+// Add a gradient to an input's. If the input was broadcast, it was used once for
+// each repeat, so its gradient is the sum over those.
+static void tensor_add_grad(uint32_t n, float scale, const float *g, uint32_t nb, float *out)
+{
+    if (nb == n)
+    {
+        if (!metal_batching() || !metal_axpy_acc(n, scale, g, out))
+        {
+            ON_CPU(cpu_axpy_acc(n, scale, g, out));
+        }
+    }
+    else if (!tensor_gpu_worth_reduce(n, nb) || !metal_reduce_acc(n, scale, g, nb, out))
+    {
+        ON_CPU(cpu_reduce_acc(n, scale, g, nb, out));
+    }
+}
+
+void tensor_fill(uint32_t n, float value, float *out)
+{
+    if (metal_batching() && metal_fill(n, value, out))
+    {
+        return;
+    }
+    metal_wait();
+    for (uint32_t i = 0; i < n; i++)
+    {
+        out[i] = value;
+    }
+}
+
+double tensor_op_work(const tensor_t *t)
+{
+    // Multiplying matrices is nearly all of the work in a large network
+    return t->op == OP_MATMUL ? (double)t->a->nelems * t->b->dims[t->b->ndims - 1] : 0;
+}
+
+bool tensor_op_has_kernel(const tensor_t *t)
+{
+    switch (t->op)
+    {
+    case OP_ADD:
+    case OP_SUB:
+    case OP_MUL:
+    case OP_MATMUL:
+    case OP_RELU:
+    case OP_SOFTMAX:
+    case OP_CROSS_ENTROPY:
+    case OP_TRANSPOSE:
+    case OP_LAYERNORM:
+    case OP_VIEW: // There's nothing to do
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool tensor_list_worth(double work, uint32_t waits)
+{
+    return work >= TENSOR_GPU_MIN * (1.0 + waits);
+}
 
 void tensor_op_backward(tensor_t *t)
 {
@@ -699,25 +798,25 @@ void tensor_op_backward(tensor_t *t)
         // t = a + b, so dt/da = 1 and dt/db = 1. A broadcast b was used once
         // per repeat, so its gradient sums over the repeats.
         if (a->needs_grad)
-            cpu_axpy_acc(n, 1.0f, g, a->grad);
+            tensor_add_grad(n, 1, g, n, a->grad);
         if (b->needs_grad)
-            cpu_reduce_acc(n, 1.0f, g, b->nelems, b->grad);
+            tensor_add_grad(n, 1, g, b->nelems, b->grad);
         break;
 
     case OP_SUB:
         // t = a - b, so dt/da = 1 and dt/db = -1
         if (a->needs_grad)
-            cpu_axpy_acc(n, 1.0f, g, a->grad);
+            tensor_add_grad(n, 1, g, n, a->grad);
         if (b->needs_grad)
-            cpu_reduce_acc(n, -1.0f, g, b->nelems, b->grad);
+            tensor_add_grad(n, -1, g, b->nelems, b->grad);
         break;
 
     case OP_MUL:
         // t = a * b, so dt/da = b and dt/db = a
-        if (a->needs_grad)
-            cpu_mul_acc(n, g, b->nelems, b->data, a->grad);
-        if (b->needs_grad)
-            cpu_mul_reduce_acc(n, g, a->data, b->nelems, b->grad);
+        if (a->needs_grad && (!metal_batching() || !metal_mul_acc(n, g, b->nelems, b->data, a->grad)))
+            ON_CPU(cpu_mul_acc(n, g, b->nelems, b->data, a->grad));
+        if (b->needs_grad && (!tensor_gpu_worth_reduce(n, b->nelems) || !metal_mul_reduce_acc(n, g, a->data, b->nelems, b->grad)))
+            ON_CPU(cpu_mul_reduce_acc(n, g, a->data, b->nelems, b->grad));
         break;
 
     case OP_MATMUL:
@@ -737,25 +836,28 @@ void tensor_op_backward(tensor_t *t)
     }
 
     case OP_TANH:
-        cpu_tanh_backward_acc(n, t->data, g, a->grad);
+        ON_CPU(cpu_tanh_backward_acc(n, t->data, g, a->grad));
         break;
 
     case OP_SIGMOID:
-        cpu_sigmoid_backward_acc(n, t->data, g, a->grad);
+        ON_CPU(cpu_sigmoid_backward_acc(n, t->data, g, a->grad));
         break;
 
     case OP_RELU:
-        cpu_relu_backward_acc(n, a->data, g, a->grad);
+        if (!metal_batching() || !metal_relu_backward_acc(n, a->data, g, a->grad))
+        {
+            ON_CPU(cpu_relu_backward_acc(n, a->data, g, a->grad));
+        }
         break;
 
     case OP_SUM:
         // t = a[0] + a[1] + ..., so dt/da[i] = 1 for every i
-        cpu_fill_acc(a->nelems, g[0], a->grad);
+        ON_CPU(cpu_fill_acc(a->nelems, g[0], a->grad));
         break;
 
     case OP_MEAN:
         // t = (a[0] + a[1] + ...) / N, so dt/da[i] = 1/N
-        cpu_fill_acc(a->nelems, g[0] / a->nelems, a->grad);
+        ON_CPU(cpu_fill_acc(a->nelems, g[0] / a->nelems, a->grad));
         break;
 
     case OP_MSE:
@@ -763,11 +865,11 @@ void tensor_op_backward(tensor_t *t)
         // t = (1/N) * sum of (a[i] - b[i])^2, so
         //   dt/da[i] =  2 (a[i] - b[i]) / N
         //   dt/db[i] = -2 (a[i] - b[i]) / N
-        float scale = 2.0f * g[0] / a->nelems;
+        float scale = ON_CPU(2.0f * g[0] / a->nelems);
         if (a->needs_grad)
-            cpu_diff_acc(a->nelems, scale, a->data, b->data, a->grad);
+            ON_CPU(cpu_diff_acc(a->nelems, scale, a->data, b->data, a->grad));
         if (b->needs_grad)
-            cpu_diff_acc(a->nelems, -scale, a->data, b->data, b->grad);
+            ON_CPU(cpu_diff_acc(a->nelems, -scale, a->data, b->data, b->grad));
         break;
     }
 
@@ -777,9 +879,9 @@ void tensor_op_backward(tensor_t *t)
         // derivative is a matrix: dp[i]/dz[j] = p[i] * (1 if i == j else 0 - p[j]).
         // Multiplying g through it gives p * (g - sum(g * p)), row by row.
         uint32_t cols = tensor_cols(t);
-        if (n < TENSOR_GPU_MIN_ROWS || !metal_softmax_backward_acc(n / cols, cols, t->data, g, a->grad))
+        if (!tensor_gpu_worth_rows(n, TENSOR_GPU_MIN_ROWS) || !metal_softmax_backward_acc(n / cols, cols, t->data, g, a->grad))
         {
-            cpu_softmax_backward_acc(n / cols, cols, t->data, g, a->grad);
+            ON_CPU(cpu_softmax_backward_acc(n / cols, cols, t->data, g, a->grad));
         }
         break;
     }
@@ -792,9 +894,9 @@ void tensor_op_backward(tensor_t *t)
         // where rows leaves out those which were ignored. The labels are int32
         // data, with no gradient.
         uint32_t rows = a->dims[0], cols = a->dims[1];
-        if (a->nelems < TENSOR_GPU_MIN_EXP || !metal_cross_entropy_backward_acc(rows, cols, a->data, b->idata, g[0], a->grad))
+        if (!tensor_gpu_worth_rows(a->nelems, TENSOR_GPU_MIN_EXP) || !metal_cross_entropy_backward_acc(rows, cols, a->data, b->idata, g, a->grad))
         {
-            cpu_cross_entropy_backward_acc(rows, cols, a->data, b->idata, g[0], a->grad);
+            ON_CPU(cpu_cross_entropy_backward_acc(rows, cols, a->data, b->idata, g[0], a->grad));
         }
         break;
     }
@@ -805,9 +907,9 @@ void tensor_op_backward(tensor_t *t)
         // the row, which is where the two subtractions come from:
         //   d(loss)/dx[i] = (g[i] - mean(g) - y[i] * mean(g * y)) / s
         uint32_t cols = tensor_cols(t);
-        if (n < TENSOR_GPU_MIN_ROWS || !metal_layernorm_backward_acc(n / cols, cols, a->data, t->data, g, a->grad))
+        if (!tensor_gpu_worth_rows(n, TENSOR_GPU_MIN_ROWS) || !metal_layernorm_backward_acc(n / cols, cols, a->data, t->data, g, a->grad))
         {
-            cpu_layernorm_backward_acc(n / cols, cols, a->data, t->data, g, a->grad);
+            ON_CPU(cpu_layernorm_backward_acc(n / cols, cols, a->data, t->data, g, a->grad));
         }
         break;
     }
@@ -821,19 +923,19 @@ void tensor_op_backward(tensor_t *t)
     case OP_GATHER:
         // Each row of t is a copy of a row of a. A row looked up several times
         // gets the sum of their gradients, and one never looked up gets none.
-        cpu_gather_backward_acc(b->nelems, a->dims[1], b->idata, g, a->grad);
+        ON_CPU(cpu_gather_backward_acc(b->nelems, a->dims[1], b->idata, g, a->grad));
         break;
 
     case OP_UNFOLD:
         // Each value of t is a copy of one pixel. Overlapping patches copy the
         // same pixel several times, so its gradient is the sum of theirs.
-        cpu_unfold_backward_acc(a->dims[0], a->dims[1], a->dims[2], a->dims[3], t->size, g, a->grad);
+        ON_CPU(cpu_unfold_backward_acc(a->dims[0], a->dims[1], a->dims[2], a->dims[3], t->size, g, a->grad));
         break;
 
     case OP_MAXPOOL2D:
         // Only the largest value in each block affected the result, so it gets
         // all of the gradient
-        cpu_maxpool2d_backward_acc(a->dims[0], a->dims[1], a->dims[2], a->dims[3], t->size, a->data, g, a->grad);
+        ON_CPU(cpu_maxpool2d_backward_acc(a->dims[0], a->dims[1], a->dims[2], a->dims[3], t->size, a->data, g, a->grad));
         break;
 
     case OP_VIEW:

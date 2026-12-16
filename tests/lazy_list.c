@@ -5,6 +5,7 @@
 #include <string.h>
 #include <tensor/nn.h>
 #include <tensor/tensor.h>
+#include "../src/kernel/metal/kernels.h"
 
 static int failures;
 
@@ -102,6 +103,7 @@ static tensor_t *gru_loss(tensor_pool_t *pool, nn_t *net)
 }
 
 // Train for a few steps. Sets the loss at each, and how much memory it took.
+// These networks are too small to be worth a batch, so start one here.
 static bool train(void (*create)(nn_t *), build_t build, uint32_t flags, float losses[STEPS], size_t *used)
 {
     tensor_pool_t *params = tensor_pool_create(1 << 20), *step = tensor_pool_create(4 << 20);
@@ -113,7 +115,13 @@ static bool train(void (*create)(nn_t *), build_t build, uint32_t flags, float l
     {
         tensor_pool_zero(step);
         tensor_t *loss = build(step, net);
-        ok = tensor_backward(loss) && nn_clip_grad(net, 1) > 0 && nn_adam(net, 0.01f);
+        if (flags & TENSOR_LAZY_BATCH)
+        {
+            metal_begin();
+        }
+        ok = tensor_backward(loss);
+        metal_end();
+        ok = ok && nn_clip_grad(net, 1) > 0 && nn_adam(net, 0.01f);
         losses[i] = ok ? tensor_item(loss) : NAN;
         *used = tensor_pool_used(step);
     }
@@ -124,12 +132,13 @@ static bool train(void (*create)(nn_t *), build_t build, uint32_t flags, float l
 
 static void test_training(const char *name, void (*create)(nn_t *), build_t build)
 {
-    float now[STEPS], list[STEPS], reuse[STEPS], checked[STEPS];
-    size_t used[4];
+    float now[STEPS], list[STEPS], reuse[STEPS], checked[STEPS], batch[STEPS];
+    size_t used[5];
     bool ok = train(create, build, 0, now, &used[0]) &&
               train(create, build, TENSOR_LAZY_LIST, list, &used[1]) &&
               train(create, build, TENSOR_LAZY_REUSE, reuse, &used[2]) &&
-              train(create, build, TENSOR_LAZY_REUSE | TENSOR_LAZY_CHECK, checked, &used[3]);
+              train(create, build, TENSOR_LAZY_REUSE | TENSOR_LAZY_CHECK, checked, &used[3]) &&
+              train(create, build, TENSOR_LAZY_REUSE | TENSOR_LAZY_BATCH, batch, &used[4]);
 
     // Exactly the same, as the same sums are done in the same order
     char text[128];
@@ -139,16 +148,38 @@ static void test_training(const char *name, void (*create)(nn_t *), build_t buil
     check(text, ok && memcmp(now, reuse, sizeof(now)) == 0);
     snprintf(text, sizeof(text), "%s: nothing is read after its last use", name);
     check(text, ok && memcmp(now, checked, sizeof(now)) == 0);
+
+    // The GPU rounds differently, and each step starts from the one before
+    float worst = 0;
+    for (int i = 0; ok && i < STEPS; i++)
+    {
+        worst = fmaxf(worst, fabsf(now[i] - batch[i]));
+        ok = isfinite(batch[i]);
+    }
+    snprintf(text, sizeof(text), "%s: nearly the same in batches (within %g)", name, worst);
+    check(text, ok && worst < 1e-4f);
     snprintf(text, sizeof(text), "%s: less memory (%zu, %zu and %zu KB)", name, used[0] / 1024, used[1] / 1024, used[2] / 1024);
     check(text, used[2] < used[0]);
 }
 
+// Run a list, forwards only or backwards too, in a batch if there should be one
+static bool run_list(uint32_t flags, bool back, tensor_t *t)
+{
+    if (flags & TENSOR_LAZY_BATCH)
+    {
+        metal_begin();
+    }
+    bool ok = back ? tensor_backward(t) : tensor_run(t);
+    metal_end();
+    return ok;
+}
+
 // Mixing tensors which have values with those which are waiting for them. Every
 // answer is small enough to work out by hand.
-static void test_mixing(void)
+static void test_mixing(uint32_t flags)
 {
     tensor_pool_t *now = tensor_pool_create(64 * 1024), *later = tensor_pool_create(64 * 1024);
-    tensor_pool_lazy(later, TENSOR_LAZY_REUSE);
+    tensor_pool_lazy(later, flags);
     tensor_t *p = tensor_param(now, tensor_vec(now, 3, (float[]){1, 2, 3}));
 
     // The loss is a view, so only one of the gradients it passes on isn't zero.
@@ -159,16 +190,16 @@ static void test_mixing(void)
         tensor_data(other)[i] = 7;
     }
     size_t used = tensor_pool_used(later);
-    tensor_run(tensor_add(later, other, other));
+    run_list(flags, false, tensor_add(later, other, other));
     tensor_pool_rewind(later, used);
     tensor_t *loss = tensor_slice(later, tensor_mul(later, p, p), 1, 1);
     const float *grad = tensor_grad(p);
-    check("a view as the loss", tensor_backward(loss) && tensor_item(loss) == 4 && grad[0] == 0 && grad[1] == 4 && grad[2] == 0);
+    check("a view as the loss", run_list(flags, true, loss) && tensor_item(loss) == 4 && grad[0] == 0 && grad[1] == 4 && grad[2] == 0);
 
     // Part of the sum ran straight away, and the rest is in a list
     tensor_zero_grad(p);
     loss = tensor_sum(later, tensor_mul(now, p, p));
-    check("backwards into what ran straight away", tensor_backward(loss) && grad[0] == 2 && grad[1] == 4 && grad[2] == 6);
+    check("backwards into what ran straight away", run_list(flags, true, loss) && grad[0] == 2 && grad[1] == 4 && grad[2] == 6);
 
     // Changing the numbers of the rows, or the labels, after they've been checked
     tensor_t *m = tensor_mat(now, 2, 2, (float[]){1, 2, 3, 4});
@@ -176,19 +207,19 @@ static void test_mixing(void)
     tensor_t *row = tensor_keep(tensor_gather(later, m, index));
     loss = tensor_cross_entropy(later, row, index);
     tensor_data_int32(index)[0] = 1000000;
-    check("changing the labels before it's run", tensor_run(loss) && tensor_data(row)[0] == 3 && fabsf(tensor_item(loss) - 0.313262f) < 1e-5f);
+    check("changing the labels before it's run", run_list(flags, false, loss) && tensor_data(row)[0] == 3 && fabsf(tensor_item(loss) - 0.313262f) < 1e-5f);
 
     // A result without gradients can become a parameter
     tensor_t *q = tensor_param(now, tensor_relu(now, tensor_vec(now, 2, (float[]){-1, 2})));
-    check("a result as a parameter", tensor_backward(tensor_sum(now, tensor_mul(now, q, q))) && tensor_grad(q)[0] == 0 && tensor_grad(q)[1] == 4);
+    check("a result as a parameter", run_list(flags, true, tensor_sum(now, tensor_mul(now, q, q))) && tensor_grad(q)[0] == 0 && tensor_grad(q)[1] == 4);
 
     // A result kept from an earlier list is a plain input to the next one, so its
     // own gradients stay as they were
     tensor_zero_grad(p);
     tensor_t *k = tensor_keep(tensor_mul(later, p, p));
-    bool ok = tensor_backward(tensor_sum(later, k)) && tensor_grad(k)[0] == 1;
+    bool ok = run_list(flags, true, tensor_sum(later, k)) && tensor_grad(k)[0] == 1;
     tensor_zero_grad(p);
-    ok = ok && tensor_backward(tensor_sum(later, tensor_mul(later, k, tensor_relu(later, p))));
+    ok = ok && run_list(flags, true, tensor_sum(later, tensor_mul(later, k, tensor_relu(later, p))));
     check("a result kept from an earlier list", ok && grad[0] == 1 && grad[1] == 4 && grad[2] == 9 && tensor_grad(k)[0] == 1 && tensor_grad(k)[2] == 1);
     tensor_pool_destroy(later);
     tensor_pool_destroy(now);
@@ -196,7 +227,8 @@ static void test_mixing(void)
 
 int main(void)
 {
-    test_mixing();
+    test_mixing(TENSOR_LAZY_REUSE);
+    test_mixing(TENSOR_LAZY_REUSE | TENSOR_LAZY_BATCH);
     test_training("GPT", gpt_create, gpt_loss);
     test_training("images", conv_create, conv_loss);
     test_training("recurrent", gru_create, gru_loss);

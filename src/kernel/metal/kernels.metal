@@ -106,7 +106,7 @@ kernel void matmul(
 struct rows_args
 {
     uint cols;
-    float scale;
+    float scale; // What it's for depends on the kernel
 };
 
 constant uint TEAM = 32;
@@ -165,7 +165,7 @@ kernel void softmax_backward(
     }
 }
 
-// The loss for each row, which the CPU adds up
+// The loss for each row
 kernel void cross_entropy(
     device const float *logits [[buffer(0)]],
     device const int *labels [[buffer(1)]],
@@ -185,8 +185,9 @@ kernel void cross_entropy(
 kernel void cross_entropy_backward(
     device const float *logits [[buffer(0)]],
     device const int *labels [[buffer(1)]],
-    device float *out [[buffer(2)]],
-    constant rows_args &args [[buffer(3)]],
+    device const float *g [[buffer(2)]], // Only one value
+    device float *out [[buffer(3)]],
+    constant rows_args &args [[buffer(4)]],
     uint i [[threadgroup_position_in_grid]],
     uint me [[thread_index_in_threadgroup]])
 {
@@ -199,7 +200,7 @@ kernel void cross_entropy_backward(
     for (uint j = me; j < args.cols; j += TEAM)
     {
         const float p = exp(logits[at + j] - row.x) / row.y;
-        out[at + j] += args.scale * (p - (j == (uint)labels[i] ? 1 : 0));
+        out[at + j] += g[0] * args.scale * (p - (j == (uint)labels[i] ? 1 : 0));
     }
 }
 
@@ -271,4 +272,176 @@ kernel void layernorm_backward(
     {
         out[at + j] += (g[at + j] - mean - y[at + j] * dot) * row.z;
     }
+}
+
+// The mean of the losses for each row, where scale is one over how many count.
+// One team adds them up.
+kernel void mean_loss(
+    device const float *losses [[buffer(0)]],
+    device float *out [[buffer(1)]],
+    constant rows_args &args [[buffer(2)]],
+    uint me [[thread_index_in_threadgroup]])
+{
+    float sum = 0;
+    for (uint i = me; i < args.cols; i += TEAM)
+    {
+        sum += args.scale * losses[i];
+    }
+    sum = simd_sum(sum);
+    if (me == 0)
+    {
+        out[0] = sum;
+    }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// ADDING UP COLUMNS
+//
+// When b is smaller than a, and is used again for each row, its gradient is the
+// sum over the rows. Here each team adds up one column, j, of g.
+
+// Must match metal.m
+struct reduce_args
+{
+    uint rows, cols;
+    float scale;
+};
+
+kernel void reduce_acc(
+    device const float *g [[buffer(0)]],
+    device float *out [[buffer(1)]],
+    constant reduce_args &args [[buffer(2)]],
+    uint j [[threadgroup_position_in_grid]],
+    uint me [[thread_index_in_threadgroup]])
+{
+    float sum = 0;
+    for (uint i = me; i < args.rows; i += TEAM)
+    {
+        sum += g[(ulong)i * args.cols + j];
+    }
+    sum = simd_sum(sum);
+    if (me == 0)
+    {
+        out[j] += args.scale * sum;
+    }
+}
+
+kernel void multiply_reduce_acc(
+    device const float *g [[buffer(0)]],
+    device const float *a [[buffer(1)]],
+    device float *out [[buffer(2)]],
+    constant reduce_args &args [[buffer(3)]],
+    uint j [[threadgroup_position_in_grid]],
+    uint me [[thread_index_in_threadgroup]])
+{
+    float sum = 0;
+    for (uint i = me; i < args.rows; i += TEAM)
+    {
+        sum += g[(ulong)i * args.cols + j] * a[(ulong)i * args.cols + j];
+    }
+    sum = simd_sum(sum);
+    if (me == 0)
+    {
+        out[j] += sum;
+    }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// ONE THREAD FOR EACH VALUE
+//
+// Here no value depends on any other, so there's nothing to share out: each
+// thread works out one value, number i. When b is smaller than a, it has cols
+// values, which are used again for each row.
+
+kernel void add(
+    device const float *a [[buffer(0)]],
+    device const float *b [[buffer(1)]],
+    device float *out [[buffer(2)]],
+    constant rows_args &args [[buffer(3)]],
+    uint i [[thread_position_in_grid]])
+{
+    out[i] = a[i] + args.scale * b[i % args.cols];
+}
+
+kernel void multiply(
+    device const float *a [[buffer(0)]],
+    device const float *b [[buffer(1)]],
+    device float *out [[buffer(2)]],
+    constant rows_args &args [[buffer(3)]],
+    uint i [[thread_position_in_grid]])
+{
+    out[i] = a[i] * b[i % args.cols];
+}
+
+kernel void multiply_acc(
+    device const float *g [[buffer(0)]],
+    device const float *b [[buffer(1)]],
+    device float *out [[buffer(2)]],
+    constant rows_args &args [[buffer(3)]],
+    uint i [[thread_position_in_grid]])
+{
+    out[i] += g[i] * b[i % args.cols];
+}
+
+kernel void relu(
+    device const float *a [[buffer(0)]],
+    device float *out [[buffer(1)]],
+    constant rows_args &args [[buffer(2)]],
+    uint i [[thread_position_in_grid]])
+{
+    out[i] = a[i] > 0 ? a[i] : 0;
+}
+
+kernel void relu_backward(
+    device const float *x [[buffer(0)]],
+    device const float *g [[buffer(1)]],
+    device float *out [[buffer(2)]],
+    constant rows_args &args [[buffer(3)]],
+    uint i [[thread_position_in_grid]])
+{
+    out[i] += x[i] > 0 ? g[i] : 0;
+}
+
+// As for cpu_transpose. Must match metal.m.
+struct transpose_args
+{
+    uint a, middle, b, inner;
+    uint acc;
+};
+
+// Work out where value number i of the result came from. They're copied as
+// uint, which is also 4 bytes, so that int32 isn't changed.
+kernel void transpose(
+    device const uint *x [[buffer(0)]],
+    device uint *out [[buffer(1)]],
+    constant transpose_args &args [[buffer(2)]],
+    uint i [[thread_position_in_grid]])
+{
+    uint rest = i;
+    const uint inner = rest % args.inner;
+    rest /= args.inner;
+    const uint a = rest % args.a;
+    rest /= args.a;
+    const uint middle = rest % args.middle;
+    rest /= args.middle;
+    const uint b = rest % args.b, outer = rest / args.b;
+    const uint value = x[(((outer * args.a + a) * args.middle + middle) * args.b + b) * args.inner + inner];
+    out[i] = args.acc ? as_type<uint>(as_type<float>(out[i]) + as_type<float>(value)) : value;
+}
+
+kernel void add_acc(
+    device const float *g [[buffer(0)]],
+    device float *out [[buffer(1)]],
+    constant rows_args &args [[buffer(2)]],
+    uint i [[thread_position_in_grid]])
+{
+    out[i] += args.scale * g[i];
+}
+
+kernel void fill(
+    device float *out [[buffer(0)]],
+    constant rows_args &args [[buffer(1)]],
+    uint i [[thread_position_in_grid]])
+{
+    out[i] = args.scale;
 }
