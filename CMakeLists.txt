@@ -174,5 +174,8 @@ target_link_libraries(faster_writing tensor)
 add_executable(lazy examples/lazy/main.c)
 target_link_libraries(lazy tensor)
 
+add_executable(gpt2 examples/gpt2/main.c examples/gpt2/gpt2.c)
+target_link_libraries(gpt2 tensor)
+
 add_executable(quantisation examples/quantisation/main.c examples/tokens/books.c)
 target_link_libraries(quantisation tensor)

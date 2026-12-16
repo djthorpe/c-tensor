@@ -23,10 +23,21 @@ static void check(const char *name, bool ok)
     failures += !ok;
 }
 
+// Whether to build the network as GPT-2 is: biases in the attention, gelu, and an
+// output which shares the table of tokens
+static bool gpt2 = false;
+
 static nn_t *build(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
 {
     nn_t *net = nn_create(pool, rng);
     nn_tokens(net, TOKENS, WIDTH, LENGTH);
+    if (gpt2)
+    {
+        nn_transformer_with(net, WIDTH, HEADS, NN_ATTENTION_BIAS | NN_THINK_GELU);
+        nn_layernorm(net, WIDTH);
+        nn_scores(net);
+        return net;
+    }
     nn_transformer(net, WIDTH, HEADS);
     nn_layernorm(net, WIDTH);
     nn_linear(net, WIDTH, TOKENS);
@@ -39,27 +50,37 @@ static const struct
     const char *name;
     int size;
     bool decays;
+    enum { BOTH, PLAIN, GPT2 } in; // Which networks have it
 } weights[] = {
-    {"layer.0.weight", TOKENS * WIDTH, true},
-    {"layer.0.positions", LENGTH * WIDTH, true},
-    {"layer.1.norm1.scale", WIDTH, false},
-    {"layer.1.norm1.shift", WIDTH, false},
-    {"layer.1.query", WIDTH * WIDTH, true},
-    {"layer.1.key", WIDTH * WIDTH, true},
-    {"layer.1.value", WIDTH * WIDTH, true},
-    {"layer.1.mix", WIDTH * WIDTH, true},
-    {"layer.1.norm2.scale", WIDTH, false},
-    {"layer.1.norm2.shift", WIDTH, false},
-    {"layer.1.think1.weight", WIDTH * 4 * WIDTH, true},
-    {"layer.1.think1.bias", 4 * WIDTH, false},
-    {"layer.1.think2.weight", 4 * WIDTH * WIDTH, true},
-    {"layer.1.think2.bias", WIDTH, false},
-    {"layer.2.scale", WIDTH, false},
-    {"layer.2.shift", WIDTH, false},
-    {"layer.3.weight", WIDTH * TOKENS, true},
-    {"layer.3.bias", TOKENS, false},
+    {"layer.0.weight", TOKENS * WIDTH, true, BOTH},
+    {"layer.0.positions", LENGTH * WIDTH, true, BOTH},
+    {"layer.1.norm1.scale", WIDTH, false, BOTH},
+    {"layer.1.norm1.shift", WIDTH, false, BOTH},
+    {"layer.1.query", WIDTH * WIDTH, true, BOTH},
+    {"layer.1.key", WIDTH * WIDTH, true, BOTH},
+    {"layer.1.value", WIDTH * WIDTH, true, BOTH},
+    {"layer.1.mix", WIDTH * WIDTH, true, BOTH},
+    {"layer.1.norm2.scale", WIDTH, false, BOTH},
+    {"layer.1.norm2.shift", WIDTH, false, BOTH},
+    {"layer.1.think1.weight", WIDTH * 4 * WIDTH, true, BOTH},
+    {"layer.1.think1.bias", 4 * WIDTH, false, BOTH},
+    {"layer.1.think2.weight", 4 * WIDTH * WIDTH, true, BOTH},
+    {"layer.1.think2.bias", WIDTH, false, BOTH},
+    {"layer.2.scale", WIDTH, false, BOTH},
+    {"layer.2.shift", WIDTH, false, BOTH},
+    {"layer.3.weight", WIDTH * TOKENS, true, PLAIN},
+    {"layer.3.bias", TOKENS, false, PLAIN},
+    {"layer.1.query.bias", WIDTH, false, GPT2},
+    {"layer.1.key.bias", WIDTH, false, GPT2},
+    {"layer.1.value.bias", WIDTH, false, GPT2},
+    {"layer.1.mix.bias", WIDTH, false, GPT2},
 };
 #define WEIGHTS (sizeof(weights) / sizeof(weights[0]))
+
+static bool has(size_t i)
+{
+    return weights[i].in == BOTH || weights[i].in == (gpt2 ? GPT2 : PLAIN);
+}
 
 static const float *saved(tensor_gguf_t *file, const char *name)
 {
@@ -124,7 +145,7 @@ static void expected(tensor_gguf_t *file, const int32_t *tokens, int n, float lo
     const float *w[WEIGHTS];
     for (size_t i = 0; i < WEIGHTS; i++)
     {
-        w[i] = saved(file, weights[i].name);
+        w[i] = has(i) ? saved(file, weights[i].name) : NULL;
     }
     float x[LENGTH][WIDTH], normal[WIDTH], q[LENGTH][WIDTH], k[LENGTH][WIDTH], v[LENGTH][WIDTH];
     for (int t = 0; t < n; t++)
@@ -134,9 +155,9 @@ static void expected(tensor_gguf_t *file, const int32_t *tokens, int n, float lo
             x[t][i] = w[0][tokens[t] * WIDTH + i] + w[1][t * WIDTH + i];
         }
         norm(x[t], w[2], w[3], normal);
-        sum(WIDTH, WIDTH, normal, w[4], NULL, q[t]);
-        sum(WIDTH, WIDTH, normal, w[5], NULL, k[t]);
-        sum(WIDTH, WIDTH, normal, w[6], NULL, v[t]);
+        sum(WIDTH, WIDTH, normal, w[4], w[18], q[t]);
+        sum(WIDTH, WIDTH, normal, w[5], w[19], k[t]);
+        sum(WIDTH, WIDTH, normal, w[6], w[20], v[t]);
     }
     for (int t = 0; t < n; t++)
     {
@@ -162,7 +183,7 @@ static void expected(tensor_gguf_t *file, const int32_t *tokens, int n, float lo
                 }
             }
         }
-        sum(WIDTH, WIDTH, mixed, w[7], NULL, found);
+        sum(WIDTH, WIDTH, mixed, w[7], w[21], found);
         for (int i = 0; i < WIDTH; i++)
         {
             x[t][i] += found[i];
@@ -171,7 +192,7 @@ static void expected(tensor_gguf_t *file, const int32_t *tokens, int n, float lo
         sum(WIDTH, 4 * WIDTH, normal, w[10], w[11], h);
         for (int i = 0; i < 4 * WIDTH; i++)
         {
-            h[i] = h[i] > 0 ? h[i] : 0;
+            h[i] = !gpt2 ? (h[i] > 0 ? h[i] : 0) : 0.5f * h[i] * (1 + tanhf(0.797884561f * (h[i] + 0.044715f * h[i] * h[i] * h[i])));
         }
         sum(4 * WIDTH, WIDTH, h, w[12], w[13], thought);
         for (int i = 0; i < WIDTH; i++)
@@ -179,7 +200,19 @@ static void expected(tensor_gguf_t *file, const int32_t *tokens, int n, float lo
             x[t][i] += thought[i];
         }
         norm(x[t], w[14], w[15], normal);
-        sum(WIDTH, TOKENS, normal, w[16], w[17], logits[t]);
+        if (!gpt2)
+        {
+            sum(WIDTH, TOKENS, normal, w[16], w[17], logits[t]);
+            continue;
+        }
+        for (int token = 0; token < TOKENS; token++)
+        {
+            logits[t][token] = 0;
+            for (int i = 0; i < WIDTH; i++)
+            {
+                logits[t][token] += normal[i] * w[0][token * WIDTH + i];
+            }
+        }
     }
 }
 
@@ -214,6 +247,10 @@ static void test_layers(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
     bool trained = true, kept = true, decay = true;
     for (size_t i = 0; i < WEIGHTS; i++)
     {
+        if (!has(i))
+        {
+            continue;
+        }
         trained = trained && changed(before, file, i) >= weights[i].size * 3 / 4;
         kept = kept && changed(file, cleared, i) == 0;
         decay = decay && (changed(cleared, decayed, i) > 0) == weights[i].decays;
@@ -395,12 +432,94 @@ static void test_mistakes(tensor_pool_t *pool, tensor_math_rand_generator_t *rng
     check("rows which aren't a sequence", nn_forward(pool, flat, tensor_mat(pool, 1, 2, NULL)) == NULL);
 }
 
+// Networks which are only used: the weights are filled in by name, with no room
+// for gradients
+static void test_fill(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
+{
+    nn_t *from = build(pool, rng);
+    size_t start = tensor_pool_used(pool);
+    build(pool, rng);
+    size_t with = tensor_pool_used(pool) - start;
+    tensor_pool_use_grad(pool, false);
+    nn_t *net = build(pool, rng);
+    size_t without = tensor_pool_used(pool) - start - with;
+    nn_t *loaded = nn_save(from, PATH) ? nn_load(pool, rng, PATH) : NULL;
+    tensor_pool_use_grad(pool, true);
+    check("fill: less memory", without < with);
+
+    bool ok = true, zeros = true;
+    for (size_t i = 0; i < WEIGHTS; i++)
+    {
+        const char *name = weights[i].name + strlen("layer.0.");
+        uint32_t layer = (uint32_t)(weights[i].name[strlen("layer.")] - '0');
+        tensor_t *a = nn_find(from, layer, name), *b = nn_find(net, layer, name);
+        ok = ok && (a != NULL) == has(i) && (b != NULL) == has(i);
+        if (ok && has(i))
+        {
+            // Only the scales start at one
+            float first = strstr(name, "scale") != NULL ? 1 : 0;
+            zeros = zeros && tensor_data(b)[0] == first && tensor_grad(b) == NULL;
+            memcpy(tensor_data(b), tensor_data(a), (size_t)weights[i].size * sizeof(float));
+        }
+    }
+    check("fill: every weight by name", ok && nn_find(net, 0, "nope") == NULL && nn_find(net, 9, "weight") == NULL && nn_find(NULL, 0, "weight") == NULL);
+    check("fill: starts at zero", zeros);
+    tensor_t *x = tensor_create_int32(pool, (uint32_t[]){1, 3, 0}, (int32_t[]){1, 4, 2});
+    tensor_t *a = nn_forward(pool, from, x), *b = nn_forward(pool, net, x), *c = nn_forward(pool, loaded, x);
+    check("fill: the same network", a && b && c && memcmp(tensor_data(a), tensor_data(b), tensor_nelems(a) * sizeof(float)) == 0 && memcmp(tensor_data(a), tensor_data(c), tensor_nelems(a) * sizeof(float)) == 0);
+    check("fill: can't be trained", nn_forward_train(pool, net, x) == NULL && !nn_adam(net, 0.1f) && nn_forward_train(pool, loaded, x) == NULL);
+    remove(PATH);
+}
+
+static void test_scores(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
+{
+    tensor_t *x = tensor_create_int32(pool, (uint32_t[]){1, 2, 0}, NULL);
+    nn_t *none = nn_create(pool, rng);
+    nn_linear(none, 2, 3);
+    nn_scores(none);
+    check("scores: without tokens", nn_forward(pool, none, tensor_mat(pool, 1, 2, NULL)) == NULL);
+    nn_t *first = nn_create(pool, rng);
+    nn_scores(first);
+    check("scores: first", nn_forward(pool, first, x) == NULL);
+    nn_t *wide = nn_create(pool, rng);
+    nn_tokens(wide, TOKENS, WIDTH, LENGTH);
+    nn_linear(wide, WIDTH, WIDTH + 1);
+    nn_scores(wide);
+    check("scores: another width", nn_forward(pool, wide, x) == NULL);
+    nn_t *option = nn_create(pool, rng);
+    nn_tokens(option, TOKENS, WIDTH, LENGTH);
+    nn_transformer_with(option, WIDTH, HEADS, 4);
+    check("an option which doesn't exist", nn_forward(pool, option, x) == NULL);
+
+    // The table stays as it is when the others are packed
+    nn_t *net = nn_create(pool, rng);
+    nn_tokens(net, TOKENS, 32, LENGTH);
+    nn_transformer_with(net, 32, 2, NN_ATTENTION_BIAS | NN_THINK_GELU);
+    nn_scores(net);
+    nn_t *packed = nn_save_as(net, PATH, TENSOR_Q8) ? nn_load(pool, NULL, PATH) : NULL;
+    tensor_t *a = nn_forward(pool, net, x), *b = nn_forward(pool, packed, x);
+    bool ok = a && b && tensor_dtype(nn_find(packed, 0, "weight")) == TENSOR_FLOAT32 && tensor_dtype(nn_find(packed, 1, "query")) == TENSOR_Q8;
+    for (uint32_t i = 0; ok && i < tensor_nelems(a); i++)
+    {
+        ok = fabsf(tensor_data(a)[i] - tensor_data(b)[i]) < 0.05f;
+    }
+    check("scores: packed, apart from the table", ok);
+    remove(PATH);
+}
+
 int main(void)
 {
     tensor_pool_t *pool = tensor_pool_create(32 << 20);
     tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(pool, 5);
-    test_layers(pool, rng);
-    test_generate(pool, rng);
+    for (int i = 0; i < 2; i++)
+    {
+        gpt2 = i == 1;
+        printf("%s\n", gpt2 ? "As GPT-2" : "Plain");
+        test_layers(pool, rng);
+        test_generate(pool, rng);
+        test_fill(pool, rng);
+    }
+    test_scores(pool, rng);
     test_mistakes(pool, rng);
     tensor_pool_destroy(pool);
     return failures ? 1 : 0;

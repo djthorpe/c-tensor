@@ -44,6 +44,16 @@ static tensor_t *gpt_loss(tensor_pool_t *pool, nn_t *net)
                                 tensor_create_int32(pool, (uint32_t[]){ROWS * 5, 0}, y));
 }
 
+// The same as GPT-2 is, where the table of tokens is used at both ends
+static void gpt2_create(nn_t *net)
+{
+    nn_tokens(net, 11, 8, 5);
+    nn_transformer_with(net, 8, 2, NN_ATTENTION_BIAS | NN_THINK_GELU);
+    nn_gelu(net);
+    nn_layernorm(net, 8);
+    nn_scores(net);
+}
+
 // Images, and the operations which the GPT doesn't use
 static void conv_create(nn_t *net)
 {
@@ -230,6 +240,7 @@ int main(void)
     test_mixing(TENSOR_LAZY_REUSE);
     test_mixing(TENSOR_LAZY_REUSE | TENSOR_LAZY_BATCH);
     test_training("GPT", gpt_create, gpt_loss);
+    test_training("GPT-2", gpt2_create, gpt_loss);
     test_training("images", conv_create, conv_loss);
     test_training("recurrent", gru_create, gru_loss);
 

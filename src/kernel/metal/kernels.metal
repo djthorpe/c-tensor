@@ -431,6 +431,36 @@ kernel void relu_backward(
     out[i] += x[i] > 0 ? g[i] : 0;
 }
 
+// The tanh in gelu: see cpu_gelu. From 9 up it's 1 as a float, and a GPU's tanh can
+// go wrong with large numbers, so stop there.
+static float gelu_tanh(float x)
+{
+    return tanh(clamp(0.7978845608f * x * (1 + 0.044715f * x * x), -9.0f, 9.0f));
+}
+
+kernel void gelu(
+    device const float *a [[buffer(0)]],
+    device float *out [[buffer(1)]],
+    constant rows_args &args [[buffer(2)]],
+    uint i [[thread_position_in_grid]])
+{
+    out[i] = 0.5f * a[i] * (1 + gelu_tanh(a[i]));
+}
+
+kernel void gelu_backward(
+    device const float *x [[buffer(0)]],
+    device const float *g [[buffer(1)]],
+    device float *out [[buffer(2)]],
+    constant rows_args &args [[buffer(3)]],
+    uint i [[thread_position_in_grid]])
+{
+    // Far from zero, it's the same as relu. 1 - y * y should be zero there, but a
+    // tiny error in it would be multiplied by x^3.
+    const float y = gelu_tanh(x[i]);
+    const float slope = 0.5f * (1 + y + x[i] * (1 - y * y) * 0.7978845608f * (1 + 3 * 0.044715f * x[i] * x[i]));
+    out[i] += g[i] * (fabs(x[i]) < 6 ? slope : x[i] > 0 ? 1 : 0);
+}
+
 // As for cpu_transpose. Must match metal.m.
 struct transpose_args
 {

@@ -57,6 +57,8 @@ bool metal_reduce_acc(uint32_t n, float scale, const float *g, uint32_t nb, floa
 bool metal_mul_reduce_acc(uint32_t n, const float *g, const float *a, uint32_t nb, float *out);
 bool metal_relu(uint32_t n, const float *a, float *out);
 bool metal_relu_backward_acc(uint32_t n, const float *x, const float *g, float *out);
+bool metal_gelu(uint32_t n, const float *a, float *out);
+bool metal_gelu_backward_acc(uint32_t n, const float *x, const float *g, float *out);
 bool metal_transpose(uint32_t outer, uint32_t a, uint32_t middle, uint32_t b, uint32_t inner, const void *x, void *out, bool acc);
 bool metal_fill(uint32_t n, float value, float *out);
 
@@ -122,6 +124,8 @@ static inline bool metal_has(const void *mem, size_t size)
 #define metal_mul_reduce_acc(...) false
 #define metal_relu(...) false
 #define metal_relu_backward_acc(...) false
+#define metal_gelu(...) false
+#define metal_gelu_backward_acc(...) false
 #define metal_transpose(...) false
 #define metal_fill(...) false
 

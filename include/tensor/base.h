@@ -69,7 +69,7 @@ bool tensor_use_gpu(bool on);
 #define TENSOR_GPU_SOFTMAX 2u
 #define TENSOR_GPU_CROSS_ENTROPY 4u
 #define TENSOR_GPU_LAYERNORM 8u
-#define TENSOR_GPU_ELEMENTWISE 16u // Add, subtract, multiply and relu
+#define TENSOR_GPU_ELEMENTWISE 16u // Add, subtract, multiply, relu and gelu
 #define TENSOR_GPU_TRANSPOSE 32u
 #define TENSOR_GPU_ALL 63u
 

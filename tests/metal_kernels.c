@@ -208,8 +208,8 @@ static void test_simple(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
             tensor_pool_zero(pool);
             float *a = tensor_data(tensor_randn(pool, rng, (uint32_t[]){n, 0}, 1));
             float *b = tensor_data(tensor_randn(pool, rng, (uint32_t[]){nb, 0}, 1));
-            float *got[11], *want[11];
-            for (int i = 0; i < 11; i++)
+            float *got[13], *want[13];
+            for (int i = 0; i < 13; i++)
             {
                 // One more at the end, to check that it's left alone
                 got[i] = tensor_data(tensor_randn(pool, rng, (uint32_t[]){n + 1, 0}, 1));
@@ -224,6 +224,8 @@ static void test_simple(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
             cpu_mul_reduce_acc(n, a, want[0], nb, want[6]);
             cpu_relu(n, a, want[7]);
             cpu_relu_backward_acc(n, a, want[0], want[8]);
+            cpu_gelu(n, a, want[11]);
+            cpu_gelu_backward_acc(n, a, want[0], want[12]);
             for (uint32_t i = 0; i < n; i++)
             {
                 want[9][i] = 4;
@@ -236,9 +238,10 @@ static void test_simple(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
             ok = ok && metal_mul_acc(n, a, nb, b, got[3]) && metal_axpy_acc(n, -2, a, got[4]) && metal_reduce_acc(n, -1, a, nb, got[5]);
             ok = ok && metal_mul_reduce_acc(n, a, got[0], nb, got[6]) && metal_relu(n, a, got[7]) && metal_relu_backward_acc(n, a, got[0], got[8]);
             ok = ok && metal_fill(n, 4, got[9]) && metal_axpy_acc(n, 1, got[9], got[10]);
+            ok = ok && metal_gelu(n, a, got[11]) && metal_gelu_backward_acc(n, a, got[0], got[12]);
             ok = ok && metal_batching() == batch;
             metal_end();
-            for (int i = 0; i < 11; i++)
+            for (int i = 0; i < 13; i++)
             {
                 ok = ok && difference(n + 1, got[i], want[i]) < 1e-3f;
             }
@@ -247,6 +250,26 @@ static void test_simple(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
         snprintf(name, sizeof(name), "simple operations, %u and %u values", n, nb);
         check(name, ok);
     }
+}
+
+// Numbers far from zero, where a GPU's tanh can go wrong
+static void test_gelu(tensor_pool_t *pool)
+{
+    tensor_pool_zero(pool);
+    const float values[] = {0, -0.0f, 1e-20f, 3, -3, 5.99f, -6.01f, 20, -20, 1000, -1000, 1e12f, -1e12f};
+    uint32_t n = sizeof(values) / sizeof(values[0]);
+    float *a = tensor_data(tensor_vec(pool, n, values)), *g = tensor_data(tensor_vec(pool, n, NULL));
+    float *got = tensor_data(tensor_vec(pool, n, NULL)), *want = tensor_data(tensor_vec(pool, n, NULL));
+    cpu_gelu(n, a, want);
+    check("gelu of large numbers", metal_gelu(n, a, got) && difference(n, got, want) < 1e-5f && got[9] == 1000 && got[10] == 0);
+    for (uint32_t i = 0; i < n; i++)
+    {
+        g[i] = 1;
+        got[i] = want[i] = 0;
+    }
+    n -= 2; // x^2 is fine, but stay where the gradient is only 0 or 1
+    cpu_gelu_backward_acc(n, a, g, want);
+    check("gelu of large numbers, backwards", metal_gelu_backward_acc(n, a, g, got) && difference(n, got, want) < 1e-5f && got[9] == 1 && got[10] == 0);
 }
 
 static void test_transpose(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
@@ -462,6 +485,7 @@ int main(void)
     test_packed_library(pool);
     test_rows(pool, rng);
     test_simple(pool, rng);
+    test_gelu(pool);
     test_transpose(pool, rng);
     test_library(pool);
 

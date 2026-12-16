@@ -63,6 +63,8 @@ typedef enum
     KERNEL_MULTIPLY_ACC,
     KERNEL_RELU,
     KERNEL_RELU_BACKWARD,
+    KERNEL_GELU,
+    KERNEL_GELU_BACKWARD,
     KERNEL_FILL,
     KERNEL_TRANSPOSE,
     KERNELS,
@@ -93,6 +95,8 @@ static const struct
     [KERNEL_MULTIPLY_ACC] = {"multiply_acc", TENSOR_GPU_ELEMENTWISE},
     [KERNEL_RELU] = {"relu", TENSOR_GPU_ELEMENTWISE},
     [KERNEL_RELU_BACKWARD] = {"relu_backward", TENSOR_GPU_ELEMENTWISE},
+    [KERNEL_GELU] = {"gelu", TENSOR_GPU_ELEMENTWISE},
+    [KERNEL_GELU_BACKWARD] = {"gelu_backward", TENSOR_GPU_ELEMENTWISE},
     [KERNEL_FILL] = {"fill", TENSOR_GPU_ELEMENTWISE},
     [KERNEL_TRANSPOSE] = {"transpose", TENSOR_GPU_TRANSPOSE},
 };
@@ -534,6 +538,18 @@ bool metal_relu_backward_acc(uint32_t n, const float *x, const float *g, float *
 {
     size_t size = n * sizeof(float);
     return metal_run_values(KERNEL_RELU_BACKWARD, n, &(rows_args_t){n, 0}, sizeof(rows_args_t), 3, (metal_memory_t[]){{x, size}, {g, size}, {out, size}});
+}
+
+bool metal_gelu(uint32_t n, const float *a, float *out)
+{
+    size_t size = n * sizeof(float);
+    return metal_run_values(KERNEL_GELU, n, &(rows_args_t){n, 0}, sizeof(rows_args_t), 2, (metal_memory_t[]){{a, size}, {out, size}});
+}
+
+bool metal_gelu_backward_acc(uint32_t n, const float *x, const float *g, float *out)
+{
+    size_t size = n * sizeof(float);
+    return metal_run_values(KERNEL_GELU_BACKWARD, n, &(rows_args_t){n, 0}, sizeof(rows_args_t), 3, (metal_memory_t[]){{x, size}, {g, size}, {out, size}});
 }
 
 bool metal_transpose(uint32_t outer, uint32_t a, uint32_t middle, uint32_t b, uint32_t inner, const void *x, void *out, bool acc)

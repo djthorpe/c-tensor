@@ -109,7 +109,7 @@ bool tensor_bpe_save(tensor_bpe_t *bpe, const char *path);
  * Get the tokenizer from a GGUF file which has been read: one saved by
  * tensor_bpe_save, or a GPT-2 network in the form used by llama.cpp
  *
- * @param pool        The pool for the tokenizer. The file must last as long.
+ * @param pool        The pool for the tokenizer. The file isn't needed afterwards.
  * @return            The tokenizer, or NULL, after printing the reason, on error
  */
 tensor_bpe_t *tensor_bpe_from_gguf(tensor_pool_t *pool, tensor_gguf_t *file);
