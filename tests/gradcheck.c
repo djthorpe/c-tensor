@@ -246,6 +246,19 @@ static int check(tensor_pool_t *pool, gradcheck_t *g)
     return failures;
 }
 
+// Far from zero, the gradient of gelu is 0 or 1, even where x^2 is too large
+static bool check_large_gelu(tensor_pool_t *pool)
+{
+    tensor_t *x = tensor_param(pool, tensor_vec(pool, 6, (float[]){6, -6, 1000, -1000, 1e20f, -1e20f}));
+    bool ok = tensor_backward(tensor_sum(pool, tensor_gelu(pool, x)));
+    for (uint32_t i = 0; ok && i < 6; i++)
+    {
+        ok = fabsf(tensor_grad(x)[i] - (i % 2 == 0 ? 1 : 0)) < 1e-6f;
+    }
+    printf("%s gelu of large numbers\n", ok ? "ok  " : "FAIL");
+    return ok;
+}
+
 int main(void)
 {
     fixed = tensor_pool_create(1 << 20);
@@ -290,6 +303,9 @@ int main(void)
     {
         failures += check(pool, &checks[i]);
     }
+
+    tensor_pool_zero(pool);
+    failures += !check_large_gelu(pool);
 
     tensor_pool_destroy(pool);
     tensor_pool_destroy(fixed);

@@ -432,11 +432,11 @@ kernel void relu_backward(
     out[i] += x[i] > 0 ? g[i] : 0;
 }
 
-// The tanh in gelu: see cpu_gelu. From 9 up it's 1 as a float, and a GPU's tanh can
-// go wrong with large numbers, so stop there.
+// The tanh in gelu: see cpu_gelu. From 10 up it's 1 as a float, and a GPU's tanh
+// can go wrong with large numbers, so stop there.
 static float gelu_tanh(float x)
 {
-    return tanh(clamp(0.7978845608f * x * (1 + 0.044715f * x * x), -9.0f, 9.0f));
+    return tanh(clamp(0.7978845608f * x * (1 + 0.044715f * x * x), -10.0f, 10.0f));
 }
 
 kernel void gelu(

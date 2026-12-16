@@ -420,14 +420,16 @@ void cpu_relu_backward_acc(uint32_t n, const float *x, const float *g, float *ou
 
 // gelu(x) = 0.5 * x * (1 + y), where y = tanh(u) and u = scale * (x + cube * x^3).
 // Both x and y change, so d/dx = 0.5 * (1 + y) + 0.5 * x * dy/dx, where
-// dy/dx = (1 - y^2) * scale * (1 + 3 * cube * x^2).
+// dy/dx = (1 - y^2) * scale * (1 + 3 * cube * x^2). From 6 up, y is 1 as a float, so
+// it's the same as relu. x^2 could be too large for a float there.
 void cpu_gelu_backward_acc(uint32_t n, const float *x, const float *g, float *out)
 {
     for (uint32_t i = 0; i < n; i++)
     {
         float square = x[i] * x[i];
         float y = tanhf(GELU_SCALE * x[i] * (1 + GELU_CUBE * square));
-        out[i] += g[i] * 0.5f * (1 + y + x[i] * (1 - y * y) * GELU_SCALE * (1 + 3 * GELU_CUBE * square));
+        float slope = 0.5f * (1 + y + x[i] * (1 - y * y) * GELU_SCALE * (1 + 3 * GELU_CUBE * square));
+        out[i] += g[i] * (fabsf(x[i]) < 6 ? slope : x[i] > 0 ? 1 : 0);
     }
 }
 

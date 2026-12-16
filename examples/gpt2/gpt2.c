@@ -99,6 +99,11 @@ static nn_t *create(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, tens
         fprintf(stderr, "gpt2: the file isn't GPT-2\n");
         return NULL;
     }
+    if (tensor_ndims(tokens) != 2 || blocks > NN_MAX_LAYERS - 3)
+    {
+        fprintf(stderr, "gpt2: the table of tokens isn't a matrix, or there are more than %d blocks\n", NN_MAX_LAYERS - 3);
+        return NULL;
+    }
 
     // The same network as in books_gpt, only larger, with what GPT-2 does differently
     nn_t *net = nn_create(pool, rng);
