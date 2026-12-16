@@ -62,6 +62,11 @@ static bool reply(tensor_pool_t *pool, nn_t *net, tensor_bpe_t *bpe, tensor_t *s
         }
         uint32_t length;
         const char *piece = tensor_bpe_token(bpe, tokens[n], &length);
+        if (piece == NULL)
+        {
+            fprintf(stderr, "the network and the tokenizer don't belong together\n");
+            return false;
+        }
         if (size == 0 && strspn(piece, " \n") == length)
         {
             continue; // Nothing said yet, so pick again
@@ -187,6 +192,13 @@ int main(int argc, char **argv)
     }
     if (nturns > 0)
     {
+        // Everything up to the network's last reply. Write it out again, as the
+        // latest script may have been one which was too long.
+        tensor_pool_zero(step);
+        if (write_script(step, bpe, turns, first, nturns - 1, them, &script) == NULL)
+        {
+            return EXIT_FAILURE;
+        }
         printf("\n\nThe last prompt, which is all that the network knew:\n\n%s\n", script);
     }
     free(turns);
