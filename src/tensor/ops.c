@@ -758,9 +758,29 @@ double tensor_op_work(const tensor_t *t)
     return t->op == OP_MATMUL ? (double)t->a->nelems * t->b->dims[t->b->ndims - 1] : 0;
 }
 
-bool tensor_list_worth(double work)
+bool tensor_op_has_kernel(const tensor_t *t)
 {
-    return work >= TENSOR_GPU_MIN;
+    switch (t->op)
+    {
+    case OP_ADD:
+    case OP_SUB:
+    case OP_MUL:
+    case OP_MATMUL:
+    case OP_RELU:
+    case OP_SOFTMAX:
+    case OP_CROSS_ENTROPY:
+    case OP_TRANSPOSE:
+    case OP_LAYERNORM:
+    case OP_VIEW: // There's nothing to do
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool tensor_list_worth(double work, uint32_t waits)
+{
+    return work >= TENSOR_GPU_MIN * (1.0 + waits);
 }
 
 void tensor_op_backward(tensor_t *t)

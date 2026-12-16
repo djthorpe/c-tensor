@@ -288,6 +288,39 @@ static float train(tensor_pool_t *pool, bool gpu, uint32_t lazy, float *grad, ui
     return value;
 }
 
+// Multiply by the same small matrix many times, with another operation in between,
+// and then train on the result
+static void run_chain(tensor_pool_t *pool, uint32_t lazy, tensor_t *(*between)(tensor_pool_t *, tensor_t *), float grad[64 * 64])
+{
+    tensor_pool_zero(pool);
+    tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(pool, 1);
+    tensor_t *w = tensor_param(pool, tensor_randn(pool, rng, (uint32_t[]){64, 64, 0}, 0.15f));
+    tensor_t *x = tensor_randn(pool, rng, (uint32_t[]){64, 64, 0}, 1);
+    tensor_pool_lazy(pool, lazy);
+    for (int i = 0; i < 32; i++)
+    {
+        x = between(pool, tensor_matmul(pool, x, w));
+    }
+    bool ok = tensor_backward(tensor_sum(pool, x));
+    tensor_pool_lazy(pool, 0);
+    memcpy(grad, tensor_grad(w), 64 * 64 * sizeof(float));
+    grad[0] = ok ? grad[0] : NAN;
+}
+
+// A list which is only worth a batch if the CPU doesn't have to wait each time.
+// The GPU rounds differently, so exactly the same means that it wasn't used.
+static void test_waits(tensor_pool_t *pool)
+{
+    static float now[64 * 64], batch[64 * 64];
+    const uint32_t flags = TENSOR_LAZY_REUSE | TENSOR_LAZY_BATCH;
+    run_chain(pool, 0, tensor_tanh, now);
+    run_chain(pool, flags, tensor_tanh, batch);
+    check("a wait after every operation isn't worth a batch", !isnan(now[0]) && memcmp(now, batch, sizeof(now)) == 0);
+    run_chain(pool, 0, tensor_relu, now);
+    run_chain(pool, flags, tensor_relu, batch);
+    check("no waits is worth a batch", !isnan(batch[0]) && memcmp(now, batch, sizeof(now)) != 0);
+}
+
 // Create, use and destroy pools. Several threads do this at once.
 static void *use_pools(void *arg)
 {
@@ -351,6 +384,7 @@ int main(void)
     b = train(pool, true, TENSOR_LAZY_REUSE | TENSOR_LAZY_BATCH, gpu, 10 * 128);
     check("training a GPT in batches", fabsf(a - b) < 1e-4f && difference(10 * 128, cpu, gpu) < 1e-4f && !metal_batching());
 
+    test_waits(pool);
     test_threads();
 
     // NAN isn't hidden by the values after it

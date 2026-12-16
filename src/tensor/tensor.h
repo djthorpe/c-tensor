@@ -107,10 +107,14 @@ void tensor_op_backward(tensor_t *t);
 // Set every value, on the GPU if there's a batch
 void tensor_fill(uint32_t n, float value, float *out);
 
-// Roughly how many multiplications an operation does, and whether that many in a
-// list make it worth sending to the GPU
+// Roughly how many multiplications an operation does, and whether the GPU can do
+// it when it's in a batch
 double tensor_op_work(const tensor_t *t);
-bool tensor_list_worth(double work);
+bool tensor_op_has_kernel(const tensor_t *t);
+
+// Whether a list with this many multiplications is worth sending to the GPU, when
+// the CPU has to wait this many times in the middle
+bool tensor_list_worth(double work, uint32_t waits);
 
 // Which values tensor_op_backward reads: those of t, a and b
 void tensor_op_backward_reads(const tensor_t *t, bool *self, bool *a, bool *b);

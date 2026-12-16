@@ -378,13 +378,19 @@ bool tensor_list_run(tensor_pool_t *pool, tensor_t *t, tensor_t *back)
     }
 
     // With a batch, the steps below are only sent to the GPU, which runs them in
-    // the same order. A small network is quicker on the CPU.
+    // the same order. A small network is quicker on the CPU, and so is one which
+    // keeps going back to the CPU for an operation in the middle.
     double work = 0;
+    uint32_t waits = 0;
+    bool sent = false;
     for (tensor_t *p = pool->first; p != NULL; p = p->later)
     {
+        bool kernel = tensor_op_has_kernel(p);
         work += tensor_op_work(p);
+        waits += sent && !kernel;
+        sent = kernel && (sent || p->op != OP_VIEW);
     }
-    bool batch = (pool->lazy & TENSOR_LAZY_BATCH) && tensor_list_worth(work) && metal_begin();
+    bool batch = (pool->lazy & TENSOR_LAZY_BATCH) && tensor_list_worth(work, waits) && metal_begin();
 
     // Forwards, then backwards
     uint32_t step = 0;

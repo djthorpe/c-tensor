@@ -410,8 +410,16 @@ bool metal_cross_entropy(uint32_t rows, uint32_t cols, const float *logits, cons
     }
     uint32_t count = metal_count_labels(rows, labels);
     const metal_memory_t memory[] = {{logits, (size_t)rows * cols * sizeof(float)}, {labels, rows * sizeof(int32_t)}, {losses, rows * sizeof(float)}};
+
+    // Two kernels, so without a batch, make one to only wait once
+    bool alone = !batch.open;
+    batch.open = true;
     bool ok = metal_run_rows(KERNEL_CROSS_ENTROPY, rows, (rows_args_t){cols, 0}, 3, memory) &&
               metal_run_rows(KERNEL_MEAN_LOSS, 1, (rows_args_t){rows, count > 0 ? 1.0f / count : 0}, 2, (metal_memory_t[]){{losses, rows * sizeof(float)}, {loss, sizeof(float)}});
+    if (alone)
+    {
+        metal_end();
+    }
     metal_free(losses);
     return ok;
 }
@@ -466,6 +474,10 @@ bool metal_reduce_acc(uint32_t n, float scale, const float *g, uint32_t nb, floa
 
 bool metal_mul_reduce_acc(uint32_t n, const float *g, const float *a, uint32_t nb, float *out)
 {
+    if (nb == n)
+    {
+        return metal_mul_acc(n, g, n, a, out); // Nothing to add up
+    }
     return metal_run_columns(KERNEL_MULTIPLY_REDUCE_ACC, (reduce_args_t){n / nb, nb, 1}, 3, (metal_memory_t[]){{g, n * sizeof(float)}, {a, n * sizeof(float)}, {out, nb * sizeof(float)}});
 }
 

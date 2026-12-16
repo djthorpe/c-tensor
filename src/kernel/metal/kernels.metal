@@ -285,12 +285,12 @@ kernel void mean_loss(
     float sum = 0;
     for (uint i = me; i < args.cols; i += TEAM)
     {
-        sum += losses[i];
+        sum += args.scale * losses[i];
     }
     sum = simd_sum(sum);
     if (me == 0)
     {
-        out[0] = args.scale * sum;
+        out[0] = sum;
     }
 }
 

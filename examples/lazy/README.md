@@ -143,7 +143,7 @@ On its own, an operation in a small network isn't worth sending to the GPU. Toge
 | 32 | 256 | 1.6 ms | 0.9 ms |
 | 64 | 512 | 6.2 ms | 1.0 ms |
 
-Even the smallest batch takes over half a millisecond. A list with fewer than about 4 million multiplications is quicker on the CPU, so it stays there.
+Even the smallest batch takes over half a millisecond. A list with fewer than about 4 million multiplications is quicker on the CPU, so it stays there. So does one which would have to wait too often in the middle.
 
 ## Only what you ask for is kept
 
