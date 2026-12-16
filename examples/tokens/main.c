@@ -179,7 +179,7 @@ int main(int argc, char **argv)
         {
             return EXIT_FAILURE;
         }
-        printf("  %4u tokens to choose from: %6u needed, %.1f letters each\n", count, tensor_nelems(t), (double)books.ntest / tensor_nelems(t));
+        printf("  %4u tokens to choose from: %6u needed, %.1f letters each\n", tensor_bpe_count(other), tensor_nelems(t), (double)books.ntest / tensor_nelems(t));
         fflush(stdout);
         char *back = tensor_bpe_decode(pool, other, tensor_data_int32(t), tensor_nelems(t));
         if (back == NULL || memcmp(back, books.test, books.ntest) != 0)
