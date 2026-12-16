@@ -319,6 +319,21 @@ static void test_waits(tensor_pool_t *pool)
     run_chain(pool, 0, tensor_relu, now);
     run_chain(pool, flags, tensor_relu, batch);
     check("no waits is worth a batch", !isnan(batch[0]) && memcmp(now, batch, sizeof(now)) != 0);
+
+    // A row times a column, where nearly all of each tile would be zeros. It's
+    // left to the CPU, even in a batch.
+    float sums[2];
+    for (int i = 0; i < 2; i++)
+    {
+        tensor_pool_zero(pool);
+        tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(pool, 1);
+        tensor_t *a = tensor_randn(pool, rng, (uint32_t[]){1, 1 << 22, 0}, 1), *b = tensor_randn(pool, rng, (uint32_t[]){1 << 22, 1, 0}, 1);
+        tensor_pool_lazy(pool, i == 1 ? flags : 0);
+        tensor_t *t = tensor_matmul(pool, a, b);
+        sums[i] = tensor_run(t) ? tensor_item(t) : NAN;
+        tensor_pool_lazy(pool, 0);
+    }
+    check("too much waste isn't worth a batch", sums[0] == sums[1]);
 }
 
 // Create, use and destroy pools. Several threads do this at once.

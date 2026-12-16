@@ -184,18 +184,19 @@ static void tensor_matmul_sizes(tensor_t *a, tensor_t *b, uint32_t *batch, uint3
 #define TENSOR_GPU_WASTE_MAX 64
 
 // Decide whether a batch of matrices is worth sending to the GPU. When operations
-// are sent together, there's nothing to wait for, and it's always worth it.
+// are sent together, there's nothing to wait for, so it can be any size. But too
+// much waste is never worth it.
 static bool tensor_gpu_worth(uint32_t batch, uint32_t n, uint32_t k, uint32_t m)
 {
-    if (metal_batching())
-    {
-        return true;
-    }
     double needed = (double)batch * n * k * m;
     double groups = (double)batch * ((n - 1) / TENSOR_GPU_TILE + 1) * ((m - 1) / TENSOR_GPU_TILE + 1);
     double done = groups * ((k - 1) / TENSOR_GPU_TILE + 1) * TENSOR_GPU_TILE * TENSOR_GPU_TILE * TENSOR_GPU_TILE;
+    if (metal_batching() && done <= TENSOR_GPU_MIN)
+    {
+        return true;
+    }
     double waste = done / needed;
-    return needed >= TENSOR_GPU_MIN && waste <= TENSOR_GPU_WASTE * groups && waste <= TENSOR_GPU_WASTE_MAX;
+    return (metal_batching() || needed >= TENSOR_GPU_MIN) && waste <= TENSOR_GPU_WASTE * groups && waste <= TENSOR_GPU_WASTE_MAX;
 }
 
 // The same for operations which work along rows, where what matters is how many
