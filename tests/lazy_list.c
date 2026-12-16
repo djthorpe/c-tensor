@@ -143,8 +143,60 @@ static void test_training(const char *name, void (*create)(nn_t *), build_t buil
     check(text, used[2] < used[0]);
 }
 
+// Mixing tensors which have values with those which are waiting for them. Every
+// answer is small enough to work out by hand.
+static void test_mixing(void)
+{
+    tensor_pool_t *now = tensor_pool_create(64 * 1024), *later = tensor_pool_create(64 * 1024);
+    tensor_pool_lazy(later, TENSOR_LAZY_REUSE);
+    tensor_t *p = tensor_param(now, tensor_vec(now, 3, (float[]){1, 2, 3}));
+
+    // The loss is a view, so only one of the gradients it passes on isn't zero.
+    // The first list leaves other numbers behind in the memory.
+    tensor_t *other = tensor_vec(now, 4000, NULL);
+    for (int i = 0; i < 4000; i++)
+    {
+        tensor_data(other)[i] = 7;
+    }
+    size_t used = tensor_pool_used(later);
+    tensor_run(tensor_add(later, other, other));
+    tensor_pool_rewind(later, used);
+    tensor_t *loss = tensor_slice(later, tensor_mul(later, p, p), 1, 1);
+    const float *grad = tensor_grad(p);
+    check("a view as the loss", tensor_backward(loss) && tensor_item(loss) == 4 && grad[0] == 0 && grad[1] == 4 && grad[2] == 0);
+
+    // Part of the sum ran straight away, and the rest is in a list
+    tensor_zero_grad(p);
+    loss = tensor_sum(later, tensor_mul(now, p, p));
+    check("backwards into what ran straight away", tensor_backward(loss) && grad[0] == 2 && grad[1] == 4 && grad[2] == 6);
+
+    // Changing the numbers of the rows, or the labels, after they've been checked
+    tensor_t *m = tensor_mat(now, 2, 2, (float[]){1, 2, 3, 4});
+    tensor_t *index = tensor_create_int32(now, (uint32_t[]){1, 0}, (int32_t[]){1});
+    tensor_t *row = tensor_keep(tensor_gather(later, m, index));
+    loss = tensor_cross_entropy(later, row, index);
+    tensor_data_int32(index)[0] = 1000000;
+    check("changing the labels before it's run", tensor_run(loss) && tensor_data(row)[0] == 3 && fabsf(tensor_item(loss) - 0.313262f) < 1e-5f);
+
+    // A result without gradients can become a parameter
+    tensor_t *q = tensor_param(now, tensor_relu(now, tensor_vec(now, 2, (float[]){-1, 2})));
+    check("a result as a parameter", tensor_backward(tensor_sum(now, tensor_mul(now, q, q))) && tensor_grad(q)[0] == 0 && tensor_grad(q)[1] == 4);
+
+    // A result kept from an earlier list is a plain input to the next one, so its
+    // own gradients stay as they were
+    tensor_zero_grad(p);
+    tensor_t *k = tensor_keep(tensor_mul(later, p, p));
+    bool ok = tensor_backward(tensor_sum(later, k)) && tensor_grad(k)[0] == 1;
+    tensor_zero_grad(p);
+    ok = ok && tensor_backward(tensor_sum(later, tensor_mul(later, k, tensor_relu(later, p))));
+    check("a result kept from an earlier list", ok && grad[0] == 1 && grad[1] == 4 && grad[2] == 9 && tensor_grad(k)[0] == 1 && tensor_grad(k)[2] == 1);
+    tensor_pool_destroy(later);
+    tensor_pool_destroy(now);
+}
+
 int main(void)
 {
+    test_mixing();
     test_training("GPT", gpt_create, gpt_loss);
     test_training("images", conv_create, conv_loss);
     test_training("recurrent", gru_create, gru_loss);
