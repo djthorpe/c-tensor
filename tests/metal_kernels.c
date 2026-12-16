@@ -1,6 +1,7 @@
 // Checks matrix multiplication on the GPU against the CPU
 
 #include <math.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,14 +18,19 @@ static void check(const char *name, bool ok)
     failures += !ok;
 }
 
-// The largest difference between two lists of values
+// The largest difference between two lists of values, or NAN if there's one in
+// either. A comparison with NAN is always false, so check for it first.
 static float difference(uint32_t n, const float *a, const float *b)
 {
     float worst = 0;
     for (uint32_t i = 0; i < n; i++)
     {
         float d = fabsf(a[i] - b[i]);
-        worst = d <= worst ? worst : d; // Keeps NAN
+        if (isnan(d))
+        {
+            return NAN;
+        }
+        worst = d > worst ? d : worst;
     }
     return worst;
 }
@@ -89,6 +95,43 @@ static float train(tensor_pool_t *pool, bool gpu, float *grad, uint32_t size)
     return value;
 }
 
+// Create, use and destroy pools. Several threads do this at once.
+static void *use_pools(void *arg)
+{
+    bool *ok = arg;
+    float ones[16 * 16];
+    for (int i = 0; i < 16 * 16; i++)
+    {
+        ones[i] = 1;
+    }
+    for (int i = 0; i < 300; i++)
+    {
+        tensor_pool_t *pool = tensor_pool_create(64 * 1024);
+        float *a = tensor_data(tensor_create(pool, (uint32_t[]){16 * 16, 0}, ones));
+        float *out = tensor_data(tensor_create(pool, (uint32_t[]){16 * 16, 0}, ones));
+        *ok = *ok && metal_matmul(1, 16, 16, 16, a, false, a, false, out, false) && out[0] == 16 && out[255] == 16;
+        tensor_pool_destroy(pool);
+    }
+    return NULL;
+}
+
+static void test_threads(void)
+{
+    pthread_t threads[8];
+    bool ok[8], all = true;
+    for (int i = 0; i < 8; i++)
+    {
+        ok[i] = true;
+        all = pthread_create(&threads[i], NULL, use_pools, &ok[i]) == 0 && all;
+    }
+    for (int i = 0; i < 8; i++)
+    {
+        pthread_join(threads[i], NULL);
+        all = all && ok[i];
+    }
+    check("a pool for each thread", all);
+}
+
 int main(void)
 {
     if (!tensor_use_gpu(true))
@@ -103,6 +146,14 @@ int main(void)
     float cpu[10 * 128], gpu[10 * 128];
     float a = train(pool, false, cpu, 10 * 128), b = train(pool, true, gpu, 10 * 128);
     check("training a GPT", fabsf(a - b) < 1e-4f && difference(10 * 128, cpu, gpu) < 1e-4f && cpu[0] != 0);
+
+    test_threads();
+
+    // NAN isn't hidden by the values after it
+    check("finding NAN", isnan(difference(3, (float[]){1, NAN, 1}, (float[]){1, 1, 1})));
+
+    // Too large for the GPU, so the pool uses ordinary memory
+    check("memory for the GPU", tensor_pool_gpu(pool) && metal_alloc(SIZE_MAX / 4) == NULL);
 
     // When it can't be used, it leaves the result alone
     float x[4] = {1, 2, 3, 4}, y[4] = {5, 5, 5, 5};

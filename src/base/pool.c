@@ -62,6 +62,12 @@ bool tensor_use_gpu(bool on)
     return metal_enable(on);
 }
 
+bool tensor_pool_gpu(tensor_pool_t *pool)
+{
+    assert(pool);
+    return metal_has(pool->mem, pool->memsize);
+}
+
 void *tensor_pool_alloc(tensor_pool_t *pool, size_t size, uint32_t *id)
 {
     assert(pool);
