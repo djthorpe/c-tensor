@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="{{ site.Language.Locale }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ if .IsHome }}{{ site.Title }}{{ else }}{{ .Title }} · {{ site.Title }}{{ end }}</title>
+<link rel="stylesheet" href="{{ "style.css" | relURL }}">
+</head>
+<body>
+<header><a class="home" href="{{ site.Home.RelPermalink }}">{{ site.Title }}</a>
+<nav>{{ range site.Menus.main }}<a href="{{ .URL }}">{{ .Name }}</a>{{ end }}</nav></header>
+<div class="columns">
+{{ partial "contents.html" . }}
+<main{{ with .Params.file }} class="wide"{{ end }}>{{ block "main" . }}{{ end }}</main>
+</div>
+<script>
+// The contents are closed on a phone, and can be opened. On a wide screen they're always
+// open, with the page being read in view.
+const contents = document.querySelector(".contents"), here = contents.querySelector("[aria-current]");
+const narrow = matchMedia("(max-width: 60rem)");
+function arrange() {
+  contents.open = !narrow.matches;
+  if (contents.open && here) contents.scrollTop += here.getBoundingClientRect().top - contents.getBoundingClientRect().top - contents.clientHeight / 3;
+}
+narrow.addEventListener("change", arrange);
+arrange();
+</script>
+{{ if .Store.Get "mermaid" }}<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.esm.min.mjs";
+mermaid.initialize({ startOnLoad: true, theme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default" });
+</script>{{ end }}
+</body>
+</html>

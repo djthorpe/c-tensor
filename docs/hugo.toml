@@ -1,0 +1,53 @@
+baseURL = "https://djthorpe.github.io/c-tensor/"
+title = "c-tensor"
+locale = "en-GB"
+disableKinds = ["taxonomy", "term", "rss"]
+
+[params]
+# Links to source files go here
+source = "https://github.com/djthorpe/c-tensor/blob/main/"
+
+# The list on the left is split into these. Each starts at an example, and goes on to the
+# next one here.
+[[params.groups]]
+name = "First networks"
+from = "xor"
+[[params.groups]]
+name = "Training better"
+from = "optimisers"
+[[params.groups]]
+name = "Making up names"
+from = "names"
+[[params.groups]]
+name = "Writing like a book"
+from = "metal"
+[[params.groups]]
+name = "GPT-2"
+from = "gpt2"
+
+[menus]
+main = [
+  { name = "Getting started", pageRef = "/start", weight = 1 },
+  { name = "Examples", pageRef = "/examples", weight = 2 },
+  { name = "GitHub", url = "https://github.com/djthorpe/c-tensor", weight = 3 },
+]
+
+[markup.tableOfContents]
+endLevel = 2
+
+[markup.highlight]
+noClasses = false
+
+# One README has <br/> in a table
+[markup.goldmark.renderer]
+unsafe = true
+
+# The examples stay where they are, and content/examples/_content.gotmpl makes pages of
+# their READMEs and code. Naming one mount means that the usual ones have to be named too.
+[module]
+mounts = [
+  { source = "content", target = "content" },
+  { source = "layouts", target = "layouts" },
+  { source = "static", target = "static" },
+  { source = "../examples", target = "assets/examples", files = ["README.md", "*/*.{md,c,h,sh,gbnf}"] },
+]

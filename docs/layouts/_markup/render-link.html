@@ -1,0 +1,31 @@
+{{- /* READMEs link to each other and to source files, as they're on GitHub. Here READMEs
+       and the code of the examples are pages, and anything else is still on GitHub. */ -}}
+{{- $u := urls.Parse .Destination -}}
+{{- $href := .Destination -}}
+{{- if and (not $u.IsAbs) $u.Path -}}
+  {{- with .Page.Params.dir -}}
+    {{- $path := path.Join . $u.Path -}}
+    {{- if eq $path "examples/README.md" -}}
+      {{- $href = (site.GetPage "/examples").RelPermalink -}}
+    {{- else if hasSuffix $path "/README.md" -}}
+      {{- with site.GetPage (printf "/%s" (path.Dir $path)) -}}
+        {{- $href = .RelPermalink -}}
+      {{- else -}}
+        {{- errorf "%s links to %s, which isn't a page" $.Page.Path $.Destination -}}
+      {{- end -}}
+    {{- else if resources.Get $path -}}
+      {{- $href = relURL (printf "%s/" $path) -}}
+    {{- else -}}
+      {{- $href = printf "%s%s" site.Params.source $path -}}
+    {{- end -}}
+  {{- else -}}
+    {{- with .Page.GetPage $u.Path -}}
+      {{- $href = .RelPermalink -}}
+    {{- else -}}
+      {{- errorf "%s links to %s, which isn't a page" $.Page.Path $.Destination -}}
+    {{- end -}}
+  {{- end -}}
+  {{- with $u.Fragment -}}{{- $href = printf "%s#%s" $href . -}}{{- end -}}
+{{- end -}}
+<a href="{{ $href | safeURL }}">{{ .Text }}</a>
+{{- /**/ -}}
