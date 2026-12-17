@@ -79,12 +79,12 @@ These are questions which it wasn't trained on:
 | | GPT-2 | After reading the questions once |
 | --- | --- | --- |
 | Stops by itself within 100 tokens | 0 of 60 | 54 of 60 |
-| Gets the capital of a country right | 12 of 152 | 74 of 152 |
+| Gets the capital of a country right | 11 of 152 | 73 of 152 |
 | Bits per letter for the answers which people wrote | 0.899 | 0.795 |
 
 ### It knew more than it could say
 
-Nobody set out to teach it capitals. Only 11 of the 152 are asked about in the training, but it gets 74 right, instead of 12.
+Nobody set out to teach it capitals. Only 11 of the 152 are asked about in the training, but it gets 73 right, instead of 11.
 
 It had read most of them on the web already. Asked to finish "The capital of Japan is the city of", GPT-2 says Tokyo. Asked a question, it didn't. The training taught it how to use what it knew, and this is most of what instruction tuning does.
 
@@ -137,7 +137,7 @@ More training isn't always better. This is a longer run, which goes through the 
 | Loss on the questions it's trained on | 2.330 | 1.870 |
 | Bits per letter for answers kept apart | 0.790 | 0.798 |
 | Stops by itself | 50 of 60 | 57 of 60 |
-| Capitals | 72 of 152 | 76 of 152 |
+| Capitals | 71 of 152 | 74 of 152 |
 
 The loss keeps falling on what it's trained on, but not on the rest. It has started to learn those answers by heart, which is [overfitting](../overfitting/README.md). It still gets better at stopping.
 
@@ -154,7 +154,7 @@ It has far fewer numbers to change, so it goes through the questions twice:
 | | All the weights | LoRA |
 | --- | --- | --- |
 | Stops by itself | 54 of 60 | 56 of 60 |
-| Capitals | 74 of 152 | 63 of 152 |
+| Capitals | 73 of 152 | 62 of 152 |
 | Bits per letter for answers kept apart | 0.795 | 0.794 |
 | Time, on an M4 Max | 4.9 minutes | 5.1 minutes |
 | Memory for the network, gradients and Adam | 2.0 GB | 0.5 GB |

@@ -50,6 +50,10 @@ typedef struct
 // Sets ended if it stopped by itself. The answer is in the pool. Returns NULL on error.
 const char *instruct_answer(const asked_t *asked, const char *question, uint32_t max, bool *ended);
 
+// Whether an answer has the capital of a country in it, as a word of its own. The name of
+// the country doesn't count: Tunis is the start of Tunisia.
+bool instruct_has_capital(const char *answer, const country_t *country);
+
 // What a network does with the questions which were kept apart
 typedef struct
 {

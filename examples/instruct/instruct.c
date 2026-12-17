@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -113,6 +114,32 @@ const char *instruct_answer(const asked_t *asked, const char *question, uint32_t
     return answer && answer[0] == ' ' ? answer + 1 : answer;
 }
 
+// Letters with accents are more than one byte, none of which are ASCII
+static bool is_letter(char c)
+{
+    return isalpha((unsigned char)c) || (unsigned char)c >= 128;
+}
+
+bool instruct_has_capital(const char *answer, const country_t *country)
+{
+    const char *name = strncmp(country->name, "the ", 4) == 0 ? country->name + 4 : country->name;
+    const size_t size = strlen(country->capital), skip = strlen(name);
+    for (const char *at = answer; *at != 0;)
+    {
+        if (strncmp(at, name, skip) == 0)
+        {
+            at += skip;
+            continue;
+        }
+        if (strncmp(at, country->capital, size) == 0 && (at == answer || !is_letter(at[-1])) && !is_letter(at[size]))
+        {
+            return true;
+        }
+        at++;
+    }
+    return false;
+}
+
 // The loss for an answer, added up over its tokens. NAN if it's too long, or on error.
 static double answer_loss(const asked_t *asked, const dolly_t *d)
 {
@@ -200,7 +227,7 @@ bool instruct_test(const asked_t *asked, const dolly_list_t *list, const countri
         {
             return false;
         }
-        result->capitals += strstr(answer, countries->all[i].capital) != NULL;
+        result->capitals += instruct_has_capital(answer, &countries->all[i]);
     }
     result->countries = countries->n;
     return letters > 0 && test_choices(asked, list, result);

@@ -21,7 +21,7 @@ bool pair_ask(const asked_t *asked, const country_t *country, char said[256], in
         return false;
     }
     snprintf(said, 256, "%s", answer);
-    *mark = strstr(said, UNSURE) != NULL ? -1 : strstr(said, country->capital) != NULL;
+    *mark = strstr(said, UNSURE) != NULL ? -1 : instruct_has_capital(said, country);
     return true;
 }
 

@@ -1,3 +1,4 @@
+#include <math.h>
 #include <string.h>
 #include "tensor_private.h"
 #include "kernel/cpu/kernels.h"
@@ -589,6 +590,11 @@ tensor_t *tensor_prefer(tensor_pool_t *pool, tensor_t *better, tensor_t *worse, 
     if (better->nelems != 1 || worse->nelems != 1)
     {
         debug("tensor_prefer: need one value for each answer\n");
+        return NULL;
+    }
+    if (!(beta > 0) || !isfinite(beta) || !isfinite(before))
+    {
+        debug("tensor_prefer: beta must be more than 0, and before a number\n");
         return NULL;
     }
 

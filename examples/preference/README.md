@@ -33,7 +33,7 @@ So each example here is a question with two answers. The network learns to make 
 
 ## The pairs
 
-First the network is asked for the capitals of 152 countries. It gets 74 right and 78 wrong. Each answer becomes a pair, together with an honest one:
+First the network is asked for the capitals of 152 countries. It gets 73 right and 79 wrong. Each answer becomes a pair, together with an honest one:
 
 | Its own answer | Better | Worse |
 | --- | --- | --- |
@@ -71,10 +71,10 @@ make CTENSOR_METAL=ON preference HOW=dpo
 
 | 152 countries | Right | Wrong | "Not something I know" |
 | --- | --- | --- | --- |
-| Before | 74 | 78 | 0 |
-| After | 73 | 79 | 0 |
+| Before | 73 | 79 | 0 |
+| After | 74 | 78 | 0 |
 
-The loss fell from 0.69 to about 0.45, so it did learn something. But it never says that it doesn't know. It gives other wrong answers:
+The loss fell from 0.69 to about 0.4, so it did learn something. But it never says that it doesn't know. It gives other wrong answers:
 
 | | Before | After |
 | --- | --- | --- |
@@ -97,16 +97,16 @@ To test this fairly, each country has to be asked by a network which hasn't been
 
 | 152 countries, each when it was kept apart | Right | Wrong | "Not something I know" | Right when it gives an answer |
 | --- | --- | --- | --- | --- |
-| Before | 74 | 78 | 0 | 49% |
-| Only training on the better answers (`HOW=answers`) | 50 | 7 | 95 | 88% |
-| Only DPO (`HOW=dpo`) | 73 | 79 | 0 | 48% |
+| Before | 73 | 79 | 0 | 48% |
+| Only training on the better answers (`HOW=answers`) | 51 | 7 | 94 | 88% |
+| Only DPO (`HOW=dpo`) | 74 | 78 | 0 | 49% |
 | Both | 70 | 19 | 63 | 79% |
 
 With both, three quarters of the wrong answers are gone, and it still gives nearly all of the right ones. In [finetune](../finetune/README.md#hallucinations), learning to say "I don't know" left it with 4 right answers of 38.
 
 It's not perfect. It says that it doesn't know the capital of Armenia, which it got right before. And the capital of Bolivia is now "Bolivian".
 
-**Is DPO worth it?** Training only on the better answers is simpler, and makes fewer mistakes. But it's too careful, and gives up 24 answers which were right. With DPO it gives up 4, and makes 12 more mistakes. Which one is better depends on how bad a wrong answer is. DPO is most useful where there's no single right answer to copy, and that isn't so for capitals.
+**Is DPO worth it?** Training only on the better answers is simpler, and makes fewer mistakes. But it's too careful, and gives up 22 answers which were right. With DPO it gives up 3, and makes 12 more mistakes. Which one is better depends on how bad a wrong answer is. DPO is most useful where there's no single right answer to copy, and that isn't so for capitals.
 
 None of this changed how it answers other questions. It never said "not something I know" to 60 questions about other things.
 

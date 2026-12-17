@@ -271,7 +271,8 @@ tensor_t *tensor_log_chance(tensor_pool_t *pool, tensor_t *logits, tensor_t *lab
 //     -log(sigmoid(beta * ((better - worse) - before)))
 //
 // It's log(2) at the start, and falls as the better answer gains on the worse
-// one. beta is how soon that's enough: with a larger one, a smaller change is.
+// one. beta is how soon that's enough: with a larger one, a smaller change is. It
+// must be more than 0.
 tensor_t *tensor_prefer(tensor_pool_t *pool, tensor_t *better, tensor_t *worse, float before, float beta);
 
 // The index of the largest value in each row: [batch, classes] in, int32
