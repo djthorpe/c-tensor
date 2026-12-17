@@ -141,6 +141,26 @@ bool instruct_has_capital(const char *answer, const country_t *country)
     return false;
 }
 
+bool instruct_has_continent(const char *answer, const country_t *country, const char *continent)
+{
+    const char *name = strncmp(country->name, "the ", 4) == 0 ? country->name + 4 : country->name;
+    const size_t size = strlen(continent), skip = strlen(name);
+    for (const char *at = answer; *at != 0;)
+    {
+        if (strncmp(at, name, skip) == 0)
+        {
+            at += skip;
+            continue;
+        }
+        if (strncmp(at, continent, size) == 0)
+        {
+            return true;
+        }
+        at++;
+    }
+    return false;
+}
+
 // The loss for an answer, added up over its tokens. NAN if it's too long, or on error.
 static double answer_loss(const asked_t *asked, const dolly_t *d)
 {

@@ -214,7 +214,7 @@ static bool test_continents(asked_t *asked, tensor_pool_t *work, const countries
         bool any = false;
         for (size_t c = 0; c < CONTINENTS; c++)
         {
-            const bool is = strcmp(countries->all[i].continent, continents[c][0]) == 0, has = strstr(answer, continents[c][1]) != NULL;
+            const bool is = strcmp(countries->all[i].continent, continents[c][0]) == 0, has = instruct_has_continent(answer, &countries->all[i], continents[c][1]);
             real[c] += is;
             any = any || has;
             right[0] += is && has;

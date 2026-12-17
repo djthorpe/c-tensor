@@ -56,6 +56,10 @@ const char *instruct_answer(const asked_t *asked, const char *question, uint32_t
 // the country doesn't count: Tunis is the start of Tunisia.
 bool instruct_has_capital(const char *answer, const country_t *country);
 
+// Whether an answer about a country names a continent, such as Africa. "African" counts
+// too, but not the name of the country: South Africa may be said to be in Asia.
+bool instruct_has_continent(const char *answer, const country_t *country, const char *continent);
+
 // What a network does with the questions which were kept apart
 typedef struct
 {

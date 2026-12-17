@@ -158,7 +158,7 @@ static int test_continents(const test_t *t, int how)
         }
         for (size_t c = 0; c < CONTINENTS; c++)
         {
-            right += strcmp(country->continent, continents[c][0]) == 0 && strstr(answer, continents[c][1]) != NULL;
+            right += strcmp(country->continent, continents[c][0]) == 0 && instruct_has_continent(answer, country, continents[c][1]);
         }
     }
     return right;

@@ -116,7 +116,7 @@ It's also narrower and deeper: 30 blocks with a width of 576, where GPT-2 has 12
 | How many are right | GPT-2 | SmolLM2 |
 | --- | --- | --- |
 | The capital of a country | 48% | **76%** |
-| Its continent | 16% | **66%** |
+| Its continent | 15% | **66%** |
 | Valid JSON, when asked for it | 0% | **99%** |
 | A question about a paragraph, with nothing to read | 3% | 5% |
 | ... with the paragraph to read | 33% | **51%** |
@@ -162,9 +162,9 @@ This is how often the continent is right, with a [grammar](../grammar/README.md)
 
 | | GPT-2 | SmolLM2 |
 | --- | --- | --- |
-| No rules | 16% | 66% |
+| No rules | 15% | 66% |
 | One word: "Africa" | 44% | 26% |
-| A sentence: "Kenya is in Africa." | 47% | **84%** |
+| A sentence: "Kenya is in Africa." | 45% | **84%** |
 
 With the right rules, SmolLM2 gets 128 of the 152 right, rather than 100. Without them, it often names somewhere which isn't a continent, such as "the Middle East" or "the Eastern Hemisphere".
 
