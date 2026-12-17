@@ -303,6 +303,19 @@ Trains GPT-2 on questions which people have answered, then asks it some others. 
 - that it can know something without being able to say it
 - how a network finds the easiest rule in its data, which can be the wrong one
 
+## 24. [preference](preference/README.md): showing it which answer is better
+
+```bash
+make CTENSOR_METAL=ON preference
+```
+
+Trains the network from `instruct` on pairs of answers, so that it says when it doesn't know a capital. It takes about four minutes, once that network is there. It shows:
+
+- why some things can't be taught with good answers alone
+- direct preference optimisation (DPO), and its loss
+- why a loss which falls doesn't mean that the answers got better
+- how to test fairly with few questions, by keeping different ones apart in turn
+
 ## What's changed since GPT-2
 
 GPT-2 is from 2019. The models people use today are still transformers which guess the next token, and everything above applies to them. These are the main differences.
@@ -329,11 +342,10 @@ So a network can have the weights of a large one to store what it knows in, with
 
 The idea isn't new: [this paper](https://arxiv.org/abs/1701.06538) used it in 2017, before there were transformers. It spread once networks became so large that running all of one for every token was too expensive.
 
-**More training afterwards.** Chatbots are trained to [answer](instruct/README.md), then to prefer better answers, and many to work through a problem in steps before answering.
+**More training afterwards.** Chatbots are trained to [answer](instruct/README.md), then to [prefer better answers](preference/README.md), and many to work through a problem in steps before answering.
 
 ### What's missing here
 
 - The four changes in the first table. With those, the library could run SmolLM2, and compare it with GPT-2 at the same size. Better small models, such as Qwen3-0.6B, need little more.
 - A mixture of experts. There are some small enough to run on a laptop.
-- Training on pairs of better and worse answers.
 - Searching text by what it means, to give a network the facts it needs ([#82](https://github.com/djthorpe/c-tensor/issues/82)). It uses [embeddings](names/README.md#embeddings), as `names` does for letters, but with one row of numbers for a whole sentence. Sentences with similar meanings get similar rows, so the closest rows to a question are the best places to look for its answer.

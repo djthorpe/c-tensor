@@ -13,7 +13,7 @@ CMAKE := $(shell which cmake)
 # Set to ON to use the GPU of a Mac: make CTENSOR_METAL=ON test
 CTENSOR_METAL ?= OFF
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference clean
 
 all: build
 
@@ -135,6 +135,13 @@ instruct: build gpt2-data
 
 instruct_train: build gpt2-data instruct-data finetune-data
 	@$(BUILD_DIR)/instruct_train $(if $(LORA),lora,all) $(GPT2_DIR)/gpt2.f16.gguf $(INSTRUCT_MODEL) $(INSTRUCT_DIR)/databricks-dolly-15k.jsonl $(FACTS_DIR)/countryInfo.txt
+
+# Shows the network from make instruct which of two answers is better, then asks it again.
+# To leave out a part of the training: make preference HOW=dpo, or HOW=answers
+HOW ?= both
+preference: build gpt2-data instruct-data finetune-data
+	@test -f $(BUILD_DIR)/gpt2_instruct.gguf || $(MAKE) --no-print-directory instruct_train LORA=
+	@$(BUILD_DIR)/preference $(HOW) $(GPT2_DIR)/gpt2.f16.gguf $(BUILD_DIR)/gpt2_instruct.gguf $(INSTRUCT_DIR)/databricks-dolly-15k.jsonl $(FACTS_DIR)/countryInfo.txt
 
 # The network and its tokenizer are only useful together, so train if either is
 # missing. Only training needs the books.

@@ -103,8 +103,10 @@ struct nn_instance
     uint32_t width;
     uint32_t rows, cols;
 
-    // Set while loading: where the weights come from, in place of rng
+    // Set while loading: where the weights come from, in place of rng, and whether to
+    // unpack them
     tensor_gguf_t *file;
+    bool unpack;
 
     // Set when building fails
     bool failed;
@@ -203,10 +205,14 @@ static tensor_t *nn_param(nn_t *nn, const char *what, const uint32_t *dims, floa
             fprintf(stderr, "nn: %s is missing, or has the wrong shape or type\n", name);
             return NULL;
         }
-        if (packed)
+        if (packed && !nn->unpack)
         {
             nn->packed = true;
             return t;
+        }
+        if (packed && (t = tensor_unpack(nn->pool, t)) == NULL)
+        {
+            return NULL;
         }
     }
     else if (stddev > 0 && nn_has_grad(nn))
@@ -1558,7 +1564,7 @@ static void nn_load_layer(nn_t *nn)
     }
 }
 
-nn_t *nn_load(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const char *path)
+static nn_t *nn_load_file(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const char *path, bool unpack)
 {
     tensor_gguf_t *file = tensor_gguf_read(pool, path);
     nn_t *nn = file ? nn_create(pool, rng) : NULL;
@@ -1575,6 +1581,7 @@ nn_t *nn_load(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const char
         return NULL;
     }
     nn->file = file;
+    nn->unpack = unpack;
     for (uint32_t i = 0; i < nlayers && !nn->failed; i++)
     {
         nn_load_layer(nn);
@@ -1586,6 +1593,16 @@ nn_t *nn_load(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const char
         return NULL;
     }
     return nn;
+}
+
+nn_t *nn_load(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const char *path)
+{
+    return nn_load_file(pool, rng, path, false);
+}
+
+nn_t *nn_load_unpacked(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const char *path)
+{
+    return nn_load_file(pool, rng, path, true);
 }
 
 ///////////////////////////////////////////////////////////////////////////////

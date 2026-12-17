@@ -192,5 +192,8 @@ target_link_libraries(instruct_train tensor)
 add_executable(instruct examples/instruct/main.c examples/instruct/instruct.c examples/gpt2/gpt2.c)
 target_link_libraries(instruct tensor)
 
+add_executable(preference examples/preference/main.c examples/preference/pairs.c examples/instruct/instruct.c examples/instruct/dolly.c examples/finetune/facts.c examples/finetune/finetune.c)
+target_link_libraries(preference tensor)
+
 add_executable(quantisation examples/quantisation/main.c examples/tokens/books.c)
 target_link_libraries(quantisation tensor)

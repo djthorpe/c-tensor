@@ -378,6 +378,13 @@ bool nn_save_as(nn_t *nn, const char *path, tensor_dtype_t dtype);
  */
 nn_t *nn_load(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const char *path);
 
+/**
+ * The same, with any packed weights turned back into float32, to train the network
+ * some more. What was lost by packing them stays lost, so this is best from
+ * TENSOR_FLOAT16. The pool needs room for the file as well as the weights.
+ */
+nn_t *nn_load_unpacked(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const char *path);
+
 ///////////////////////////////////////////////////////////////////////////////
 // LORA
 //
