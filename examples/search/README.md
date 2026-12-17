@@ -5,26 +5,26 @@ A language model only knows what was in its training, and it makes up the rest. 
 This example searches 864 paragraphs from Wikipedia for the one which answers a question. It does it in two ways:
 
 ```
-Which inventor liked to feed birds?
+How do teachers get paid?
 ```
 
-By the words in the question, it finds a paragraph with a lot of birds in it:
+By the words in the question, it finds a paragraph with "teachers" and "paid" in it, which is about something else:
 
 ```
-The region is home to about 2.5 million insect species, tens of thousands of plants, and some 2,000 birds and mammals.
+Teachers are required to be registered with the Teaching Council; under Section 30 of the Teaching Council Act 2001, a person employed in any capacity in a recognised teaching post - who is not registered with the Teaching Council - may not be paid from Oireachtas funds.
 ```
 
-By what the question means, it finds the right one, which has neither "inventor" nor "birds" in it:
+By what the question means, it finds one which never says "paid":
 
 ```
-Near the end of his life, Tesla walked to the park every day to feed the pigeons and even brought injured ones into his hotel room to nurse back to health.
+Salaries for Nursery, Primary and Secondary School teachers ranged from £20,133 to £41,004 in September 2007, although some salaries can go much higher depending on experience and extra responsibilities.
 ```
 
 ```bash
 make CTENSOR_METAL=ON search
 ```
 
-The first time, it downloads the paragraphs (35 MB) and trains for about 11 minutes on an M4 Max. It also needs the network from [instruct](../instruct/README.md), and trains that if it isn't there. After that it takes a few seconds. To ask something else:
+The first time, it downloads the paragraphs (35 MB) and trains for about 12 minutes on an M4 Max. It also needs the network from [instruct](../instruct/README.md), and trains that if it isn't there. After that it takes a few seconds. To ask something else:
 
 ```bash
 make CTENSOR_METAL=ON search PROMPT="How did the plague reach Europe?"
@@ -50,7 +50,7 @@ Each paragraph then gets a score, by three rules:
 
 This way of scoring is called **BM25**. It's from the 1990s, needs no training, and search engines still use it. It puts the right paragraph first for 80% of the questions.
 
-It can't see that two words mean the same. To this search, "birds" and "pigeons" are as different as "birds" and "Tuesday".
+It can't see that two words mean the same. To this search, "paid" and "salaries" are as different as "paid" and "Tuesday".
 
 ## Searching by meaning
 
@@ -58,14 +58,14 @@ In [names](../names/README.md#embeddings), each letter has a row of numbers, and
 
 It might look like this, if there were only three numbers in a row, and somebody had chosen what they mean:
 
-| | About animals? | About people? | About sport? |
+| | About school? | About money? | About the law? |
 | --- | --- | --- | --- |
-| Which inventor liked to feed birds? | 0.8 | 0.9 | 0 |
-| Tesla walked to the park to feed the pigeons | 0.9 | 0.8 | 0.1 |
-| The region is home to 2,000 birds and mammals | 1 | 0 | 0 |
-| Newton was sacked seven times | 0 | 0.8 | 1 |
+| How do teachers get paid? | 0.9 | 0.9 | 0.1 |
+| Salaries for teachers ranged from £20,133 to £41,004 | 0.8 | 1 | 0.1 |
+| Teachers are required to be registered | 0.9 | 0.2 | 0.9 |
+| The stadium cost $1.2 billion | 0 | 0.9 | 0 |
 
-The first two rows are alike, though they share only small words and "feed". Here there are 768 numbers in each, and nobody has chosen what they mean.
+The first two rows are alike, though the only word they share is "teachers". Here there are 768 numbers in each, and nobody has chosen what they mean.
 
 ### How alike are two rows?
 
@@ -92,9 +92,9 @@ So that's what it's trained to do. Each step takes 32 questions with their parag
 
 This is how alike they might be, with only three:
 
-| | Tesla's pigeons | The Super Bowl | The plague |
+| | Teachers' salaries | The Super Bowl | The plague |
 | --- | --- | --- | --- |
-| Which inventor liked to feed birds? | **0.7** | 0.1 | 0.2 |
+| How do teachers get paid? | **0.7** | 0.2 | 0.1 |
 | How many turnovers did Newton have? | 0.1 | **0.8** | 0 |
 | How did the plague reach Europe? | 0.2 | 0.1 | **0.9** |
 
@@ -119,27 +119,27 @@ Only the few extra numbers of [LoRA](../finetune/README.md#lora-training-only-a-
 | GPT-2 as it is | 4% | 9% | |
 | All the weights, 300 steps | 32% | 59% | 6 minutes |
 | LoRA, 300 steps | 38% | 66% | 4 minutes |
-| **LoRA, 1,000 steps** | 52% | 79% | 11 minutes |
+| **LoRA, 1,000 steps** | 50% | 77% | 12 minutes |
 
 ## Which is better?
 
-By words, easily: 80% against 52%. But this test suits it. The people who wrote the questions were looking at the paragraph, so they used its words. When you search for something, you don't know which words the answer has.
+By words, easily: 80% against 50%. But this test suits it. The people who wrote the questions were looking at the paragraph, so they used its words. When you search for something, you don't know which words the answer has.
 
 So here are the same questions, split by how many of their rarer words are in the right paragraph:
 
 | Words shared | Questions | By words | By meaning | Both |
 | --- | --- | --- | --- | --- |
-| None | 105 | 0% | 15% | 0% |
-| Up to a third | 786 | 42% | 38% | **53%** |
-| Up to two thirds | 2,382 | 88% | 55% | 89% |
-| More | 1,140 | 98% | 60% | 97% |
-| **All of them** | 4,413 | 80% | 52% | **83%** |
+| None | 105 | 0% | 12% | 0% |
+| Up to a third | 782 | 41% | 36% | **52%** |
+| Up to two thirds | 2,366 | 88% | 53% | 89% |
+| More | 1,135 | 98% | 58% | 97% |
+| **All of them** | 4,388 | 80% | 50% | **82%** |
 
 Searching by words depends on having them. Searching by meaning changes much less.
 
 They also make different mistakes, which is why using both is best. The two kinds of score have different sizes, so first each is turned into how far it is above the average paragraph. Then they're added up. This is called **hybrid search**, and many search engines for chatbots do something like it.
 
-It isn't always better. If the right paragraph has none of the words, the score for words only favours others which do, and it drowns out the other one. That's what happens to the question about birds: both together pick the wrong paragraph, with 2,000 birds in it.
+It isn't always better. If the right paragraph has none of the words, the score for words only favours others which do, and it drowns out the other one. That's what happens to the question about teachers: both together pick the wrong paragraph, about registering. Asked "Did the inventor ever get married?", they get it right, and find the one which starts with "Tesla never married".
 
 ## Giving it what was found
 
@@ -163,13 +163,14 @@ Newton had three turnovers in Super Bowl 50.
 
 Three is right. Finding some text and putting it in front of the question is called **retrieval-augmented generation**, or RAG. It's how chatbots answer questions about your own documents, or about today's news.
 
-The search and the answer can each go wrong, so it's worth testing them apart. This is with 402 of the questions:
+The search and the answer can each go wrong, so it's worth testing them apart. This is with 399 of the questions:
 
 | What it read | Right answers |
 | --- | --- |
 | Nothing | 3% |
+| What was found by meaning | 18% |
 | What was found by words | 29% |
-| What was found by both | 30% |
+| What was found by both | 29% |
 | The right paragraph, every time | 33% |
 
 - **Reading helps enormously.** It gets ten times as many right, without any more training.
@@ -177,15 +178,21 @@ The search and the answer can each go wrong, so it's worth testing them apart. T
 
 Larger networks are much better at reading. There, finding the right text is usually the hard part.
 
-### A wrong paragraph is worse than none
+### A wrong paragraph gives a wrong answer
 
-Here's the question about birds again, with the paragraph about the rainforest to read:
+Here's the question about teachers again. From memory, the answer isn't bad:
 
 ```
-The inventor of the bird feeder was a man named Carlos de Oliveira.
+Teachers get paid by the state. Teachers get paid by the state for their work.
 ```
 
-There's nobody of that name in the paragraph. It made one up, and sounds sure of it. So a chatbot which has searched can still be wrong, and it's worth looking at the text it found.
+With the wrong paragraph to read, about registering:
+
+```
+Teachers are paid from Oireachtas funds.
+```
+
+The paragraph is about Ireland, and says who may **not** be paid from them. The answer uses its words, gets the meaning wrong, and sounds sure of itself. So a chatbot which has searched can still be wrong, and it's worth looking at the text it found.
 
 ## In the code
 

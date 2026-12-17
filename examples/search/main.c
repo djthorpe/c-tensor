@@ -175,8 +175,8 @@ int main(int argc, char **argv)
 
     const char *examples[] = {
         "How many turnovers did Cam Newton have?",
-        "Which inventor liked to feed birds?",
-        "What is the weather like in Los Angeles?",
+        "How do teachers get paid?",
+        "Did the inventor ever get married?",
     };
     const char **questions = argc > 5 ? (const char **)argv + 5 : examples;
     const int n = argc > 5 ? argc - 5 : (int)(sizeof(examples) / sizeof(examples[0]));

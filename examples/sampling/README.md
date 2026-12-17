@@ -191,4 +191,4 @@ Finding the largest few of 50,257 scores doesn't need them all sorted. They're a
 - **It can't take anything back.** Each token is picked without knowing where it leads. One bad pick stays there, and the rest of the text has to follow from it.
 - **The best settings depend on the network.** Larger ones give more of the chance to tokens which make sense, so they need less help.
 - **It can't teach the network anything.** It only chooses from what the network finds likely. To make it write in another style, or say "I don't know", it has to be trained some more, as in [finetune](../finetune/README.md).
-- **It can't look anything up.** The facts have to come from somewhere else, and be put in front of the question. The first step is to find them, by [searching for text with the same meaning](https://github.com/djthorpe/c-tensor/issues/82).
+- **It can't look anything up.** The facts have to come from somewhere else, and be put in front of the question. The first step is to find them, by [searching for text with the same meaning](../search/README.md).

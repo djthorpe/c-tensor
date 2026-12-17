@@ -329,6 +329,19 @@ Trains the network from `instruct` on pairs of answers, so that it says when it 
 - why a loss which falls doesn't mean that the answers got better
 - how to test fairly with few questions, by keeping different ones apart in turn
 
+## 26. [search](search/README.md): finding text by what it means
+
+```bash
+make CTENSOR_METAL=ON search
+```
+
+Finds the paragraph of Wikipedia which answers a question, then has the network from `instruct` read it and answer. The first time, it downloads 35 MB and trains for about 12 minutes, once that network is there. It shows:
+
+- how to search by words, with an index, and what that can't find
+- how to turn a whole text into one row of numbers, so that similar meanings have similar rows
+- how to train that with only pairs which belong together
+- how much better the answers are with the facts to read, and what happens when they're the wrong ones
+
 ## What's changed since GPT-2
 
 GPT-2 is from 2019. The models people use today are still transformers which guess the next token, and everything above applies to them. These are the main differences.
@@ -361,4 +374,3 @@ The idea isn't new: [this paper](https://arxiv.org/abs/1701.06538) used it in 20
 
 - The four changes in the first table. With those, the library could run SmolLM2, and compare it with GPT-2 at the same size. Better small models, such as Qwen3-0.6B, need little more.
 - A mixture of experts. There are some small enough to run on a laptop.
-- Searching text by what it means, to give a network the facts it needs ([#82](https://github.com/djthorpe/c-tensor/issues/82)). It uses [embeddings](names/README.md#embeddings), as `names` does for letters, but with one row of numbers for a whole sentence. Sentences with similar meanings get similar rows, so the closest rows to a question are the best places to look for its answer.
