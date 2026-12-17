@@ -205,6 +205,12 @@ target_link_libraries(search_train tensor)
 add_executable(search examples/search/main.c examples/search/search.c examples/search/squad.c examples/instruct/instruct.c examples/gpt2/gpt2.c)
 target_link_libraries(search tensor)
 
+add_executable(tools_train examples/tools/train.c examples/tools/tools.c examples/instruct/instruct.c examples/instruct/dolly.c examples/finetune/facts.c examples/finetune/finetune.c)
+target_link_libraries(tools_train tensor)
+
+add_executable(tools examples/tools/main.c examples/tools/tools.c examples/instruct/instruct.c examples/instruct/dolly.c examples/finetune/facts.c examples/finetune/finetune.c)
+target_link_libraries(tools tensor)
+
 add_executable(grammar examples/grammar/main.c examples/instruct/instruct.c examples/finetune/facts.c examples/finetune/finetune.c)
 target_link_libraries(grammar tensor)
 
