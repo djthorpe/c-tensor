@@ -170,7 +170,7 @@ int main(int argc, char **argv)
     }
     if (test)
     {
-        return measure(&search, &asked) ? EXIT_SUCCESS : EXIT_FAILURE;
+        return search_questions(data, step, net, asked.bpe, &search) && measure(&search, &asked) ? EXIT_SUCCESS : EXIT_FAILURE;
     }
 
     const char *examples[] = {

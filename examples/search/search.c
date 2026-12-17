@@ -251,8 +251,8 @@ tensor_t *meaning_create_all(tensor_pool_t *pool, tensor_pool_t *step, nn_t *net
 bool search_create(tensor_pool_t *pool, tensor_pool_t *step, nn_t *net, tensor_bpe_t *bpe, const squad_t *squad, search_t *search)
 {
     *search = (search_t){.squad = squad};
-    const uint32_t np = squad->nparagraphs, nq = squad->nquestions;
-    const char **texts = tensor_pool_alloc(pool, ((size_t)np + nq) * sizeof(char *), NULL);
+    const uint32_t np = squad->nparagraphs;
+    const char **texts = tensor_pool_alloc(pool, np * sizeof(char *), NULL);
     bool ok = texts != NULL && index_create(pool, squad, &search->index);
     for (int i = 0; i < 3; i++)
     {
@@ -264,12 +264,28 @@ bool search_create(tensor_pool_t *pool, tensor_pool_t *step, nn_t *net, tensor_b
         fprintf(stderr, "out of memory\n");
         return false;
     }
-    for (uint32_t i = 0; i < np + nq; i++)
+    for (uint32_t i = 0; i < np; i++)
     {
-        texts[i] = i < np ? squad->paragraphs[i].text : squad->questions[i - np].text;
+        texts[i] = squad->paragraphs[i].text;
     }
     search->paragraphs = meaning_create_all(pool, step, net, bpe, texts, np);
-    search->questions = search->paragraphs ? meaning_create_all(pool, step, net, bpe, texts + np, nq) : NULL;
+    return search->paragraphs != NULL;
+}
+
+bool search_questions(tensor_pool_t *pool, tensor_pool_t *step, nn_t *net, tensor_bpe_t *bpe, search_t *search)
+{
+    const uint32_t n = search->squad->nquestions;
+    const char **texts = tensor_pool_alloc(pool, n * sizeof(char *), NULL);
+    if (texts == NULL)
+    {
+        fprintf(stderr, "out of memory\n");
+        return false;
+    }
+    for (uint32_t i = 0; i < n; i++)
+    {
+        texts[i] = search->squad->questions[i].text;
+    }
+    search->questions = meaning_create_all(pool, step, net, bpe, texts, n);
     return search->questions != NULL;
 }
 
@@ -330,6 +346,10 @@ bool search_test(search_t *search, found_t found[SPLITS])
 {
     const squad_t *squad = search->squad;
     memset(found, 0, SPLITS * sizeof(found_t));
+    if (search->questions == NULL)
+    {
+        return false;
+    }
     for (uint32_t q = 0; q < squad->nquestions; q++)
     {
         const question_t *question = &squad->questions[q];

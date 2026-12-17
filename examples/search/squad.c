@@ -44,7 +44,7 @@ static char *json_text(char *from, char **text)
     for (; *at != '"'; at++)
     {
         uint32_t c = (unsigned char)*at;
-        bool raw = c >= 0x80; // Already UTF-8
+        bool raw = c >= 0x80; // One byte of a character which is already UTF-8
         if (c == 0)
         {
             return NULL;
@@ -73,7 +73,7 @@ static char *json_text(char *from, char **text)
                 c = ' ';
             }
         }
-        if (c == ' ' || c == '\n' || c == '\t' || c == 0xA0)
+        if (c == ' ' || c == '\n' || c == '\t' || (c == 0xA0 && !raw))
         {
             if (out > *text && out[-1] != ' ')
             {

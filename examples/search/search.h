@@ -64,7 +64,7 @@ typedef struct
     const squad_t *squad;
     index_t index;
     tensor_t *paragraphs; // A row for each
-    tensor_t *questions;  // The same, for those in the dataset
+    tensor_t *questions;  // The same, for those in the dataset. NULL until search_questions.
     float *scores[3];     // For each way
 } search_t;
 
@@ -75,8 +75,11 @@ typedef enum
     BY_BOTH,
 } way_t;
 
-// Read every paragraph and question. step is zeroed.
+// Read every paragraph. step is zeroed.
 bool search_create(tensor_pool_t *pool, tensor_pool_t *step, nn_t *net, tensor_bpe_t *bpe, const squad_t *squad, search_t *search);
+
+// Read every question in the dataset too, to measure with. step is zeroed.
+bool search_questions(tensor_pool_t *pool, tensor_pool_t *step, nn_t *net, tensor_bpe_t *bpe, search_t *search);
 
 // Score every paragraph in all three ways, for a question and its row
 bool search_run(search_t *search, const char *question, const float *row);
