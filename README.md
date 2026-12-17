@@ -22,8 +22,8 @@ and other materials for learning are published on [ctensor.mutablelogic.com](htt
 
 ## What's a tensor?
 
-A *tensor* is an array of numbers with any number of dimensions. Their sizes are its *shape*. There's a defined set of
-operations for manipulating them. They aren't specific to machine learning, but are the fundamental building blocks
+A *tensor* is an array of numbers with any number of dimensions. The sizes of those dimensions are its *shape*.
+There's a defined set of operations for manipulating tensors. They aren't specific to machine learning, but are the fundamental building blocks
 for implementation.
 
 *Machine Learning* uses tensors to represent data, model parameters, and intermediate computations. There
