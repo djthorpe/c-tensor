@@ -43,13 +43,13 @@ const char *model_ask(model_t *model, tensor_pool_t *work, const char *question,
 // Any JSON object, with spaces and new lines wherever they're allowed
 static const char *const json_rules =
     "root   ::= object\n"
-    "s      ::= [ \\n\\t]*\n"
+    "s      ::= [ \\n\\r\\t]*\n"
     "value  ::= object | array | text | number | \"true\" | \"false\" | \"null\"\n"
     "object ::= \"{\" s (pair (s \",\" s pair)*)? s \"}\"\n"
     "pair   ::= text s \":\" s value\n"
     "array  ::= \"[\" s (value (s \",\" s value)*)? s \"]\"\n"
-    "text   ::= \"\\\"\" ([^\"\\\\\\x01-\\x1f] | \"\\\\\" [\"\\\\/bfnrtu])* \"\\\"\"\n"
-    "number ::= \"-\"? [0-9]+ (\".\" [0-9]+)?\n";
+    "text   ::= \"\\\"\" ([^\"\\\\\\x01-\\x1f] | \"\\\\\" ([\"\\\\/bfnrt] | \"u\" [0-9a-fA-F]{4}))* \"\\\"\"\n"
+    "number ::= \"-\"? (\"0\" | [1-9] [0-9]*) (\".\" [0-9]+)? ([eE] [-+]? [0-9]+)?\n";
 
 // Whether there's JSON in an answer, from its first { to its last }
 static bool has_json(tensor_pool_t *work, tensor_bpe_t *bpe, const char *answer)

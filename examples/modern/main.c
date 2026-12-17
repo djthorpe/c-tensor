@@ -69,6 +69,11 @@ int main(int argc, char **argv)
         static countries_t countries;
         static squad_t squad;
         tensor_pool_t *data = tensor_pool_create((size_t)128 * 1024 * 1024);
+        if (data == NULL)
+        {
+            fprintf(stderr, "out of memory\n");
+            return EXIT_FAILURE;
+        }
         return countries_load(argv[4], &countries) && squad_load(data, argv[5], &squad) && modern_test(models, work, &countries, &squad, print) ? EXIT_SUCCESS : EXIT_FAILURE;
     }
 
