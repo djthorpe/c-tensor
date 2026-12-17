@@ -1,3 +1,4 @@
+#include <math.h>
 #include <string.h>
 #include "tensor_private.h"
 #include "kernel/cpu/kernels.h"
@@ -562,6 +563,49 @@ tensor_t *tensor_cross_entropy(tensor_pool_t *pool, tensor_t *logits, tensor_t *
         }
     }
     return tensor_start(tensor_result(pool, OP_CROSS_ENTROPY, logits, labels, 0, NULL));
+}
+
+tensor_t *tensor_log_chance(tensor_pool_t *pool, tensor_t *logits, tensor_t *labels)
+{
+    // The cross-entropy is a mean, and of -log(p)
+    tensor_t *mean = tensor_cross_entropy(pool, logits, labels);
+    if (mean == NULL)
+    {
+        return NULL;
+    }
+    float n = 0;
+    for (uint32_t i = 0; i < labels->nelems; i++)
+    {
+        n += labels->idata[i] != TENSOR_IGNORE;
+    }
+    return tensor_mul(pool, mean, tensor_create(pool, (uint32_t[]){0}, &(float){-n}));
+}
+
+tensor_t *tensor_prefer(tensor_pool_t *pool, tensor_t *better, tensor_t *worse, float before, float beta)
+{
+    if (better == NULL || worse == NULL)
+    {
+        return NULL;
+    }
+    if (better->nelems != 1 || worse->nelems != 1)
+    {
+        debug("tensor_prefer: need one value for each answer\n");
+        return NULL;
+    }
+    if (!(beta > 0) || !isfinite(beta) || !isfinite(before))
+    {
+        debug("tensor_prefer: beta must be more than 0, and before a number\n");
+        return NULL;
+    }
+
+    // sigmoid(x) is the softmax of the two scores x and 0, so this is choosing between
+    // two classes. Taking the log inside the cross-entropy is safe for any x, where
+    // sigmoid can round to zero.
+    const uint32_t one[] = {1, 1, 0};
+    tensor_t *gain = tensor_sub(pool, tensor_reshape(pool, better, one), tensor_reshape(pool, worse, one));
+    gain = tensor_sub(pool, gain, tensor_create(pool, one, &before));
+    tensor_t *scores = tensor_matmul(pool, gain, tensor_create(pool, (uint32_t[]){1, 2, 0}, (float[]){beta, 0}));
+    return tensor_cross_entropy(pool, scores, tensor_create_int32(pool, (uint32_t[]){1, 0}, (int32_t[]){0}));
 }
 
 tensor_t *tensor_argmax(tensor_pool_t *pool, tensor_t *a)

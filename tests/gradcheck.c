@@ -119,6 +119,19 @@ static tensor_t *fn_cross_entropy(tensor_pool_t *pool, tensor_t **p, tensor_t **
     return tensor_cross_entropy(pool, p[0], c[0]);
 }
 
+static tensor_t *fn_log_chance(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_log_chance(pool, p[0], c[0]);
+}
+
+// Two answers from one batch, as when training: the first two rows, then the rest
+static tensor_t *fn_prefer(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    tensor_t *better = tensor_log_chance(pool, tensor_slice(pool, p[0], 0, 2), tensor_slice(pool, c[0], 0, 2));
+    tensor_t *worse = tensor_log_chance(pool, tensor_slice(pool, p[0], 2, 3), tensor_slice(pool, c[0], 2, 3));
+    return tensor_prefer(pool, better, worse, 0.3f, 0.5f);
+}
+
 // Two overlapping slices of a tensor in the middle of the graph. The shared
 // row is used twice, and tanh must wait for both before passing gradients on.
 static tensor_t *fn_slice(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
@@ -288,6 +301,8 @@ int main(void)
         {"softmax", {param(3, 4)}, {constant(3, 4)}, fn_softmax},
         {"xentropy", {param(4, 3)}, {tensor_create_int32(fixed, (uint32_t[]){4, 0}, (int32_t[]){2, 0, 1, 2})}, fn_cross_entropy},
         {"ignore", {param(4, 3)}, {tensor_create_int32(fixed, (uint32_t[]){4, 0}, (int32_t[]){2, TENSOR_IGNORE, 1, TENSOR_IGNORE})}, fn_cross_entropy},
+        {"logchance", {param(4, 3)}, {tensor_create_int32(fixed, (uint32_t[]){4, 0}, (int32_t[]){2, TENSOR_IGNORE, 1, 0})}, fn_log_chance},
+        {"prefer", {param(5, 3)}, {tensor_create_int32(fixed, (uint32_t[]){5, 0}, (int32_t[]){2, 0, 1, TENSOR_IGNORE, 2})}, fn_prefer},
         {"slice", {param(3, 4)}, {constant(2, 4)}, fn_slice},
         {"reshape", {param(3, 4)}, {constant(2, 6)}, fn_reshape},
         {"dropout", {param(3, 4)}, {constant(3, 4)}, fn_dropout},

@@ -70,6 +70,13 @@ int main(void)
     check("cross_entropy: every row ignored", tensor_backward(none) && tensor_item(none) == 0 && tensor_grad(z)[0] == 0);
     check("cross_entropy: other negative labels", tensor_cross_entropy(pool, z, tensor_create_int32(pool, (uint32_t[]){1, 0}, (int32_t[]){-2})) == NULL);
 
+    // The better one is 1 ahead, where it was 0.5
+    tensor_t *better = tensor_mat(pool, 1, 1, (float[]){-1}), *worse = tensor_mat(pool, 1, 1, (float[]){-2});
+    tensor_t *prefer = tensor_prefer(pool, better, worse, 0.5f, 2);
+    check("prefer", prefer && fabsf(tensor_item(prefer) - logf(1 + expf(-1))) < 1e-6f && fabsf(tensor_item(tensor_prefer(pool, better, worse, 1, 2)) - logf(2)) < 1e-6f);
+    check("prefer: beta out of range", tensor_prefer(pool, better, worse, 0, 0) == NULL && tensor_prefer(pool, better, worse, 0, -1) == NULL && tensor_prefer(pool, better, worse, 0, NAN) == NULL &&
+                                           tensor_prefer(pool, better, worse, 0, INFINITY) == NULL && tensor_prefer(pool, better, worse, NAN, 1) == NULL);
+
     nn_t *net = nn_create(pool, rng);
     nn_embedding(net, 5, 4, 3);
     nn_linear(net, 12, 2);

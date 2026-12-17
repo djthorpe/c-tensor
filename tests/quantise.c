@@ -251,6 +251,23 @@ static void test_network(tensor_pool_t *pool)
         ok = ok && nn_forward_train(pool, packed, x) == NULL && !nn_adam(packed, 1) && isnan(nn_clip_grad(packed, 1));
         snprintf(text, sizeof(text), "%s: can't be trained", names[i]);
         check(text, ok && nn_save(packed, PATH2) && same_files(PATH, PATH2));
+
+        // Unless it's unpacked, when it starts with the same predictions
+        nn_t *again = nn_load_unpacked(params, tensor_math_rand_generator_create(params, 2), PATH);
+        tensor_t *c = nn_forward_train(pool, again, x), *labels = tensor_create_int32(pool, (uint32_t[]){16, 0}, &tokens[0]);
+        ok = again != NULL && c != NULL && tensor_dtype(nn_weight(again, 0)) == TENSOR_FLOAT32;
+        worst = 0;
+        for (uint32_t j = 0; ok && j < 16 * 50; j++)
+        {
+            worst = fmaxf(worst, fabsf(tensor_data(b)[j] - tensor_data(c)[j]));
+        }
+        tensor_t *loss = ok ? tensor_cross_entropy(pool, tensor_reshape(pool, c, (uint32_t[]){16, 50, 0}), labels) : NULL;
+        float start = loss ? tensor_item(loss) : NAN;
+        ok = ok && worst < 1e-4f && tensor_backward(loss) && nn_adam(again, 0.01f);
+        c = ok ? nn_forward(pool, again, x) : NULL;
+        loss = c ? tensor_cross_entropy(pool, tensor_reshape(pool, c, (uint32_t[]){16, 50, 0}), labels) : NULL;
+        snprintf(text, sizeof(text), "%s: can be trained when it's unpacked", names[i]);
+        check(text, loss != NULL && tensor_item(loss) < start);
     }
     check("the network itself is as it was", tensor_dtype(nn_weight(net, 0)) == TENSOR_FLOAT32 && nn_forward_train(pool, net, x) != NULL);
     check("int32", !nn_save_as(net, PATH2, TENSOR_INT32));

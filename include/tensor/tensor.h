@@ -257,6 +257,24 @@ tensor_t *tensor_softmax(tensor_pool_t *pool, tensor_t *logits);
 #define TENSOR_IGNORE -1
 tensor_t *tensor_cross_entropy(tensor_pool_t *pool, tensor_t *logits, tensor_t *labels);
 
+// How likely a whole answer is: logits [tokens, classes] and an int32 label for
+// each token, as tensor_cross_entropy. The chance of all of it is the chance of
+// each token multiplied together, which is far too small a number to store, so
+// this is its log: log(p[label]) added up over the tokens. It's zero for an
+// answer which is certain, and further below zero the less likely it is.
+tensor_t *tensor_log_chance(tensor_pool_t *pool, tensor_t *logits, tensor_t *labels);
+
+// Loss for learning which of two answers is better, called direct preference
+// optimisation (DPO). better and worse are from tensor_log_chance. before is
+// what better - worse was before any of this training, so only a change counts:
+//
+//     -log(sigmoid(beta * ((better - worse) - before)))
+//
+// It's log(2) at the start, and falls as the better answer gains on the worse
+// one. beta is how soon that's enough: with a larger one, a smaller change is. It
+// must be more than 0.
+tensor_t *tensor_prefer(tensor_pool_t *pool, tensor_t *better, tensor_t *worse, float before, float beta);
+
 // The index of the largest value in each row: [batch, classes] in, int32
 // [batch] out. The predicted class. No gradient.
 tensor_t *tensor_argmax(tensor_pool_t *pool, tensor_t *a);
