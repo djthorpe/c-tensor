@@ -245,3 +245,13 @@ The layers are made by `nn_transformer_as` in `tensor/nn.h`, which takes the fou
 - **It answers straight away.** Many newer networks are trained to write down their thinking first, and then the answer. That helps a lot with sums and puzzles, but takes many more tokens.
 - **It doesn't use any help here.** SmolLM2 could also be trained to say that it doesn't know, or to ask for a tool. The examples which do that with GPT-2 would work in the same way.
 - **There are no experts in it.** The library can't run a mixture of experts. Some are small enough for a laptop, such as [granite-3.1-1b-a400m](https://huggingface.co/ibm-granite/granite-3.1-1b-a400m-instruct), with 1.3 billion weights, of which about 400 million are used for each token.
+
+## Coda
+
+The [first example](../xor/README.md) was a network with two layers, which learned four answers. This one explains why the sky is blue, though it can't multiply 23 by 17.
+
+Not much was needed to get from one to the other. Both are made of matrices, multiplied together, with something in between which isn't a straight line. Both learn in the same way: make a guess, measure how wrong it is, and change every weight a little to make it less wrong. The rest is attention, so that each token can look at the ones before it, and a great deal of text.
+
+Everything after that is about getting something useful out of a network which only guesses the next token: good answers to learn from, a choice between two of them, something to read, rules for the form, and a tool for what it can't do.
+
+The largest networks have thousands of times as many weights, and cost far more to train. But they're mostly made of the same pieces, and that's enough about training language models for now.
