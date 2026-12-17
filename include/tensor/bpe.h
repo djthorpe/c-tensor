@@ -25,6 +25,10 @@
 // GPT-2's tokenizer is the same kind, and can be loaded from a GGUF file. It has
 // 50,257 tokens, its own order for the single bytes, its own rules for splitting
 // text into words, and a token for the end of a text.
+//
+// So can SmolLM2's, which is like GPT-2's, except that each digit is a token by itself.
+// It also has tokens with a meaning of their own, such as "<|im_start|>", which marks
+// where somebody starts to speak. They're called special here.
 
 // Tokens which are single bytes
 #define TENSOR_BPE_BYTES 256
@@ -74,7 +78,22 @@ bool tensor_bpe_pair(tensor_bpe_t *bpe, int32_t token, int32_t *a, int32_t *b);
 int32_t tensor_bpe_end(tensor_bpe_t *bpe);
 
 /**
+ * Return the special token with this name, such as "<|im_start|>", or -1 if there isn't
+ * one. The end of a text is one of them. tensor_bpe_encode never makes them, so that
+ * nobody can put one in a text by writing its name: add them between the parts.
+ */
+int32_t tensor_bpe_special(tensor_bpe_t *bpe, const char *name);
+
+/**
+ * Whether a token is special
+ */
+bool tensor_bpe_is_special(tensor_bpe_t *bpe, int32_t token);
+
+/**
  * Turn text into tokens
+ *
+ * SmolLM2 has no tokens for a few bytes which are rare, or never found in UTF-8. Those
+ * are left out.
  *
  * @param pool        The pool for the result
  * @param bpe         The tokenizer
@@ -98,8 +117,8 @@ char *tensor_bpe_decode(tensor_pool_t *pool, tensor_bpe_t *bpe, const int32_t *t
 
 /**
  * Save a tokenizer to a GGUF file: the pairs which were joined, in order, as an
- * int32 tensor named "pairs". GPT-2's also has the order of its single bytes, its
- * rules for splitting words, and its token for the end of a text.
+ * int32 tensor named "pairs". Those from elsewhere also have the order of their single
+ * bytes, their rules for splitting words, and their special tokens.
  *
  * @return            false, after printing the reason, on error
  */
@@ -107,7 +126,7 @@ bool tensor_bpe_save(tensor_bpe_t *bpe, const char *path);
 
 /**
  * Get the tokenizer from a GGUF file which has been read: one saved by
- * tensor_bpe_save, or a GPT-2 network in the form used by llama.cpp
+ * tensor_bpe_save, or a GPT-2 or SmolLM2 network in the form used by llama.cpp
  *
  * @param pool        The pool for the tokenizer. The file isn't needed afterwards.
  * @return            The tokenizer, or NULL, after printing the reason, on error

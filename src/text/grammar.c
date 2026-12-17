@@ -946,7 +946,7 @@ static void check_tokens(tensor_grammar_t *g)
             }
             g->place[fits + 2] = to + left;
         }
-        g->allowed[token] = size > 0 && fits == size;
+        g->allowed[token] = size > 0 && fits == size && !tensor_bpe_is_special(g->bpe, token);
     }
     if (g->end >= 0 && (uint32_t)g->end < g->ntokens)
     {

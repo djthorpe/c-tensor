@@ -8,11 +8,11 @@ A small tensor library in C, for training neural networks and running them. It c
 - **Lazy running:** operations can be planned first and run later, in much less memory.
 - **Losses:** mean squared error, cross-entropy, and direct preference optimisation (DPO).
 - **Optimisers:** gradient descent, momentum and Adam, with weight decay, dropout and gradient clipping.
-- **Layers:** linear, convolution, embedding, RNN, GRU and transformer, to build networks from (`tensor/nn.h`).
+- **Layers:** linear, convolution, embedding, RNN, GRU and transformer, to build networks from (`tensor/nn.h`). A transformer can be like GPT-2's, or like those in newer networks: rotary positions, RMSNorm, a gate, and shared heads.
 - **LoRA:** fine-tuning a network by training a few extra numbers.
 - **Text generation:** with a KV cache, temperature, top-k, top-p and a repeat penalty.
 - **Grammars:** rules for what a network may write, such as valid JSON (`tensor/grammar.h`).
-- **Tokenizer:** byte-pair encoding, which learns its own tokens or loads GPT-2's (`tensor/bpe.h`).
+- **Tokenizer:** byte-pair encoding, which learns its own tokens or loads the ones from GPT-2 and SmolLM2 (`tensor/bpe.h`).
 - **Files:** saving and loading GGUF, the format llama.cpp uses (`tensor/gguf.h`).
 - **Quantisation:** weights in 16, 8 or 4 bits.
 - **GPU:** the slowest operations on a Mac, with Metal.

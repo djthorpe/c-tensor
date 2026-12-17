@@ -82,6 +82,7 @@ void cpu_tanh(uint32_t n, const float *a, float *out);
 void cpu_sigmoid(uint32_t n, const float *a, float *out);
 void cpu_relu(uint32_t n, const float *a, float *out);
 void cpu_gelu(uint32_t n, const float *a, float *out);
+void cpu_silu(uint32_t n, const float *a, float *out);
 
 // Activation gradients, out += f'(x) * g, written using the forward output y
 // where that's simplest
@@ -89,6 +90,7 @@ void cpu_tanh_backward_acc(uint32_t n, const float *y, const float *g, float *ou
 void cpu_sigmoid_backward_acc(uint32_t n, const float *y, const float *g, float *out);
 void cpu_relu_backward_acc(uint32_t n, const float *x, const float *g, float *out);
 void cpu_gelu_backward_acc(uint32_t n, const float *x, const float *g, float *out);
+void cpu_silu_backward_acc(uint32_t n, const float *x, const float *g, float *out);
 
 // Sum of all elements
 float cpu_sum(uint32_t n, const float *a);
@@ -114,6 +116,20 @@ void cpu_layernorm(uint32_t rows, uint32_t cols, const float *x, float *out);
 // Layer normalisation gradient, using its input x and output y:
 // out += (g - mean(g) - y * mean(g * y)) / sqrt(variance), per row
 void cpu_layernorm_backward_acc(uint32_t rows, uint32_t cols, const float *x, const float *y, const float *g, float *out);
+
+// Root mean square normalisation: y = x / sqrt(mean(x^2) + epsilon), for each row
+void cpu_rmsnorm(uint32_t rows, uint32_t cols, float epsilon, const float *x, float *out);
+
+// Its gradient, using its input x and output y:
+// out += (g - y * mean(g * y)) / sqrt(mean(x^2) + epsilon), per row
+void cpu_rmsnorm_backward_acc(uint32_t rows, uint32_t cols, float epsilon, const float *x, const float *y, const float *g, float *out);
+
+// Turn each pair of numbers in a, as a point, by an angle. turns has nt numbers, the
+// cosine and sine for each pair, which repeat along a.
+void cpu_rotate(uint32_t n, const float *a, uint32_t nt, const float *turns, float *out);
+
+// Its gradient: out += g, turned the other way
+void cpu_rotate_backward_acc(uint32_t n, const float *g, uint32_t nt, const float *turns, float *out);
 
 // Cross-entropy: mean of -log(softmax(row)[label]), over the rows whose label
 // isn't TENSOR_IGNORE

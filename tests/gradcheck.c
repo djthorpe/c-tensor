@@ -191,6 +191,21 @@ static tensor_t *fn_layernorm(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
     return tensor_sum(pool, tensor_mul(pool, tensor_layernorm(pool, p[0]), c[0]));
 }
 
+static tensor_t *fn_silu(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_silu(pool, p[0]), c[0]));
+}
+
+static tensor_t *fn_rmsnorm(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_rmsnorm(pool, p[0], 1e-5f), c[0]));
+}
+
+static tensor_t *fn_rotate(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
+{
+    return tensor_sum(pool, tensor_mul(pool, tensor_rotate(pool, p[0], tensor_turns(pool, 5, 3, 4, 100)), c[0]));
+}
+
 // One head of attention, with a mask: x is used as queries, keys and values
 static tensor_t *fn_attention(tensor_pool_t *pool, tensor_t **p, tensor_t **c)
 {
@@ -288,6 +303,9 @@ int main(void)
         {"transpose", {tensor_param(fixed, image(2, 3, 4, 2))}, {image(2, 4, 3, 2)}, fn_transpose},
         {"swap ends", {tensor_param(fixed, image(2, 3, 4, 5))}, {image(5, 3, 4, 2)}, fn_transpose_ends},
         {"layernorm", {param(3, 4)}, {constant(3, 4)}, fn_layernorm},
+        {"rmsnorm", {param(3, 4)}, {constant(3, 4)}, fn_rmsnorm},
+        {"rotate", {tensor_param(fixed, tensor_randn(fixed, rng, (uint32_t[]){2, 3, 4, 0}, 1))}, {tensor_randn(fixed, rng, (uint32_t[]){2, 3, 4, 0}, 1)}, fn_rotate},
+        {"silu", {param(3, 2)}, {constant(3, 2)}, fn_silu},
         {"attention", {tensor_param(fixed, tensor_randn(fixed, rng, (uint32_t[]){2, 3, 4, 0}, 1)), param(4, 4)}, {tensor_randn(fixed, rng, (uint32_t[]){2, 3, 4, 0}, 1)}, fn_attention},
         {"tanh", {param(3, 2)}, {constant(3, 2)}, fn_tanh},
         {"sigmoid", {param(3, 2)}, {constant(3, 2)}, fn_sigmoid},

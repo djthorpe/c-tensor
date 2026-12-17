@@ -389,6 +389,14 @@ void cpu_gelu(uint32_t n, const float *a, float *out)
     }
 }
 
+void cpu_silu(uint32_t n, const float *a, float *out)
+{
+    for (uint32_t i = 0; i < n; i++)
+    {
+        out[i] = a[i] / (1 + expf(-a[i]));
+    }
+}
+
 // d/dx tanh(x) = 1 - tanh(x)^2 = 1 - y^2
 void cpu_tanh_backward_acc(uint32_t n, const float *y, const float *g, float *out)
 {
@@ -430,6 +438,17 @@ void cpu_gelu_backward_acc(uint32_t n, const float *x, const float *g, float *ou
         float y = tanhf(GELU_SCALE * x[i] * (1 + GELU_CUBE * square));
         float slope = 0.5f * (1 + y + x[i] * (1 - y * y) * GELU_SCALE * (1 + 3 * GELU_CUBE * square));
         out[i] += g[i] * (fabsf(x[i]) < 6 ? slope : x[i] > 0 ? 1 : 0);
+    }
+}
+
+// silu(x) = x * s, where s = sigmoid(x) and ds/dx = s * (1 - s). Both x and s change,
+// so d/dx = s + x * s * (1 - s)
+void cpu_silu_backward_acc(uint32_t n, const float *x, const float *g, float *out)
+{
+    for (uint32_t i = 0; i < n; i++)
+    {
+        float s = 1 / (1 + expf(-x[i]));
+        out[i] += g[i] * s * (1 + x[i] * (1 - s));
     }
 }
 
@@ -583,6 +602,63 @@ void cpu_layernorm_backward_acc(uint32_t rows, uint32_t cols, const float *x, co
         {
             out[(size_t)i * cols + j] += (float)((gr[j] - gmean - yr[j] * dot / cols) / stddev);
         }
+    }
+}
+
+// sqrt(mean(x^2) + epsilon)
+static double cpu_row_rms(uint32_t cols, float epsilon, const float *row)
+{
+    return sqrt(cpu_sum_squares(cols, row) / cols + epsilon);
+}
+
+void cpu_rmsnorm(uint32_t rows, uint32_t cols, float epsilon, const float *x, float *out)
+{
+    for (uint32_t i = 0; i < rows; i++)
+    {
+        const float *row = x + (size_t)i * cols;
+        const double rms = cpu_row_rms(cols, epsilon, row);
+        for (uint32_t j = 0; j < cols; j++)
+        {
+            out[(size_t)i * cols + j] = (float)(row[j] / rms);
+        }
+    }
+}
+
+void cpu_rmsnorm_backward_acc(uint32_t rows, uint32_t cols, float epsilon, const float *x, const float *y, const float *g, float *out)
+{
+    for (uint32_t i = 0; i < rows; i++)
+    {
+        const float *yr = y + (size_t)i * cols, *gr = g + (size_t)i * cols;
+        const double rms = cpu_row_rms(cols, epsilon, x + (size_t)i * cols);
+        double dot = 0;
+        for (uint32_t j = 0; j < cols; j++)
+        {
+            dot += (double)gr[j] * yr[j];
+        }
+        for (uint32_t j = 0; j < cols; j++)
+        {
+            out[(size_t)i * cols + j] += (float)((gr[j] - yr[j] * dot / cols) / rms);
+        }
+    }
+}
+
+void cpu_rotate(uint32_t n, const float *a, uint32_t nt, const float *turns, float *out)
+{
+    for (uint32_t i = 0; i < n; i += 2)
+    {
+        const float c = turns[i % nt], s = turns[i % nt + 1], x = a[i], y = a[i + 1];
+        out[i] = x * c - y * s;
+        out[i + 1] = x * s + y * c;
+    }
+}
+
+void cpu_rotate_backward_acc(uint32_t n, const float *g, uint32_t nt, const float *turns, float *out)
+{
+    for (uint32_t i = 0; i < n; i += 2)
+    {
+        const float c = turns[i % nt], s = turns[i % nt + 1];
+        out[i] += g[i] * c + g[i + 1] * s;
+        out[i + 1] += g[i + 1] * c - g[i] * s;
     }
 }
 

@@ -304,6 +304,60 @@ kernel void layernorm_backward(
     }
 }
 
+///////////////////////////////////////////////////////////////////////////////
+// ROOT MEAN SQUARE NORMALISATION
+//
+// The same without the mean. scale is epsilon.
+
+// One over the square root of the mean of a row's squares
+static float row_rms_scale(device const float *row, constant rows_args &args, uint me)
+{
+    float sum = 0;
+    for (uint j = me; j < args.cols; j += TEAM)
+    {
+        sum += row[j] * row[j];
+    }
+    return 1 / sqrt(simd_sum(sum) / args.cols + args.scale);
+}
+
+kernel void rmsnorm(
+    device const float *x [[buffer(0)]],
+    device float *out [[buffer(1)]],
+    constant rows_args &args [[buffer(2)]],
+    uint i [[threadgroup_position_in_grid]],
+    uint me [[thread_index_in_threadgroup]])
+{
+    const ulong at = (ulong)i * args.cols;
+    const float scale = row_rms_scale(x + at, args, me);
+    for (uint j = me; j < args.cols; j += TEAM)
+    {
+        out[at + j] = x[at + j] * scale;
+    }
+}
+
+kernel void rmsnorm_backward(
+    device const float *x [[buffer(0)]],
+    device const float *y [[buffer(1)]],
+    device const float *g [[buffer(2)]],
+    device float *out [[buffer(3)]],
+    constant rows_args &args [[buffer(4)]],
+    uint i [[threadgroup_position_in_grid]],
+    uint me [[thread_index_in_threadgroup]])
+{
+    const ulong at = (ulong)i * args.cols;
+    const float scale = row_rms_scale(x + at, args, me);
+    float dot = 0;
+    for (uint j = me; j < args.cols; j += TEAM)
+    {
+        dot += g[at + j] * y[at + j];
+    }
+    dot = simd_sum(dot) / args.cols;
+    for (uint j = me; j < args.cols; j += TEAM)
+    {
+        out[at + j] += (g[at + j] - y[at + j] * dot) * scale;
+    }
+}
+
 // The mean of the losses for each row, where scale is one over how many count.
 // One team adds them up.
 kernel void mean_loss(
@@ -460,6 +514,58 @@ kernel void gelu_backward(
     const float y = gelu_tanh(x[i]);
     const float slope = 0.5f * (1 + y + x[i] * (1 - y * y) * 0.7978845608f * (1 + 3 * 0.044715f * x[i] * x[i]));
     out[i] += g[i] * (fabs(x[i]) < 6 ? slope : x[i] > 0 ? 1 : 0);
+}
+
+// Beyond 80 either way, e^-x is too large or too small for a float to matter
+static float silu_sigmoid(float x)
+{
+    return 1 / (1 + exp(-clamp(x, -80.0f, 80.0f)));
+}
+
+kernel void silu(
+    device const float *a [[buffer(0)]],
+    device float *out [[buffer(1)]],
+    constant rows_args &args [[buffer(2)]],
+    uint i [[thread_position_in_grid]])
+{
+    out[i] = a[i] * silu_sigmoid(a[i]);
+}
+
+kernel void silu_backward(
+    device const float *x [[buffer(0)]],
+    device const float *g [[buffer(1)]],
+    device float *out [[buffer(2)]],
+    constant rows_args &args [[buffer(3)]],
+    uint i [[thread_position_in_grid]])
+{
+    const float s = silu_sigmoid(x[i]);
+    out[i] += g[i] * s * (1 + x[i] * (1 - s));
+}
+
+// As for cpu_rotate. Each thread works out one number of a pair. cols is how many
+// numbers there are in turns.
+kernel void rotate_pairs(
+    device const float *a [[buffer(0)]],
+    device const float *turns [[buffer(1)]],
+    device float *out [[buffer(2)]],
+    constant rows_args &args [[buffer(3)]],
+    uint i [[thread_position_in_grid]])
+{
+    const uint pair = i & ~1u, at = pair % args.cols;
+    const float c = turns[at], s = turns[at + 1], x = a[pair], y = a[pair + 1];
+    out[i] = i == pair ? x * c - y * s : x * s + y * c;
+}
+
+kernel void rotate_pairs_backward(
+    device const float *g [[buffer(0)]],
+    device const float *turns [[buffer(1)]],
+    device float *out [[buffer(2)]],
+    constant rows_args &args [[buffer(3)]],
+    uint i [[thread_position_in_grid]])
+{
+    const uint pair = i & ~1u, at = pair % args.cols;
+    const float c = turns[at], s = turns[at + 1], x = g[pair], y = g[pair + 1];
+    out[i] += i == pair ? x * c + y * s : y * c - x * s;
 }
 
 // As for cpu_transpose. Must match metal.m.

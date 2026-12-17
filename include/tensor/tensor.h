@@ -222,11 +222,35 @@ tensor_t *tensor_relu(tensor_pool_t *pool, tensor_t *a);
 //     0.5 * x * (1 + tanh(sqrt(2 / pi) * (x + 0.044715 * x^3)))
 tensor_t *tensor_gelu(tensor_pool_t *pool, tensor_t *a);
 
+// Sigmoid linear unit: x * sigmoid(x). It has nearly the same shape as gelu, and is
+// what most networks since GPT-2 use.
+tensor_t *tensor_silu(tensor_pool_t *pool, tensor_t *a);
+
 // Layer normalisation: shift and scale each row (the last dimension) to have
 // mean 0 and variance 1. It keeps values at a sensible size in a network with
 // many layers. Usually followed by mul and add, with a trainable scale and
 // shift for each column.
 tensor_t *tensor_layernorm(tensor_pool_t *pool, tensor_t *a);
+
+// Root mean square normalisation: as tensor_layernorm, but each row is only scaled,
+// not shifted, so that the mean of its squares is 1. It's less work, and about as
+// good. epsilon is a small number, such as 1e-5, which is added to the mean of the
+// squares so that a row of zeros doesn't divide by zero.
+tensor_t *tensor_rmsnorm(tensor_pool_t *pool, tensor_t *a, float epsilon);
+
+// Rotary positions: turn each row by an angle which depends on its position, so that
+// multiplying two rows together depends on how far apart they are. Used for the
+// queries and keys in attention, in place of adding something to the tokens.
+//
+// Each row is taken as pairs of numbers, and each pair as a point, which is turned
+// around zero. The first pair turns by 1 radian for each position, and the others
+// ever more slowly, down to nearly 1 / base.
+//
+// tensor_turns works out the angles, for n positions after the first before ones. It
+// returns [n, size], with the cosine and sine for each pair. size must be even.
+// tensor_rotate turns a, which is [..., n, size]. The angles can't be trained.
+tensor_t *tensor_turns(tensor_pool_t *pool, uint32_t before, uint32_t n, uint32_t size, float base);
+tensor_t *tensor_rotate(tensor_pool_t *pool, tensor_t *a, tensor_t *turns);
 
 // Dropout, used only while training: set each element to zero with probability
 // p (from 0 up to, but not including, 1), and multiply the rest by 1 / (1 - p)
