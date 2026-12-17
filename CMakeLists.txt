@@ -215,6 +215,9 @@ target_link_libraries(tools_train tensor)
 add_executable(tools examples/tools/main.c examples/tools/tools.c examples/instruct/instruct.c examples/instruct/dolly.c examples/finetune/facts.c examples/finetune/finetune.c)
 target_link_libraries(tools tensor)
 
+add_executable(modern examples/modern/main.c examples/modern/test.c examples/modern/chat.c examples/modern/llama.c examples/tools/tools.c examples/search/squad.c examples/instruct/instruct.c examples/instruct/dolly.c examples/finetune/facts.c examples/finetune/finetune.c)
+target_link_libraries(modern tensor)
+
 add_executable(grammar examples/grammar/main.c examples/instruct/instruct.c examples/finetune/facts.c examples/finetune/finetune.c)
 target_link_libraries(grammar tensor)
 

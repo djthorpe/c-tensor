@@ -321,3 +321,31 @@ bool tools_answer(const tools_t *tools, const char *question, reply_t *reply)
     }
     return true;
 }
+
+bool tools_last_number(const char *text, const char *want)
+{
+    char number[RESULT] = "";
+    for (const char *at = text; *at != 0;)
+    {
+        if (!isdigit((unsigned char)*at))
+        {
+            at++;
+            continue;
+        }
+        size_t n = 0;
+        if (at > text && at[-1] == '-' && (at - 1 == text || !isalnum((unsigned char)at[-2])))
+        {
+            number[n++] = '-';
+        }
+        // A point or a comma is part of it when there's a digit after it
+        for (; isdigit((unsigned char)*at) || ((*at == '.' || *at == ',') && isdigit((unsigned char)at[1])); at++)
+        {
+            if (*at != ',' && n + 1 < sizeof(number))
+            {
+                number[n++] = *at;
+            }
+        }
+        number[n] = 0;
+    }
+    return strcmp(number, want) == 0;
+}

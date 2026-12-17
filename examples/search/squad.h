@@ -35,4 +35,7 @@ typedef struct
 // printing the reason, on error.
 bool squad_load(tensor_pool_t *pool, const char *path, squad_t *squad);
 
+// Whether one of the right answers is in what a network said, as whole words
+bool squad_right(const char *said, const question_t *question);
+
 #endif

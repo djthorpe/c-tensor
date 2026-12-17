@@ -1,6 +1,8 @@
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include "squad.h"
 
 #define LONGEST 650 // Bytes in the longest paragraph, so that it's less than 192 tokens
@@ -188,4 +190,20 @@ bool squad_load(tensor_pool_t *pool, const char *path, squad_t *squad)
         return false;
     }
     return true;
+}
+
+bool squad_right(const char *said, const question_t *q)
+{
+    for (uint32_t i = 0; i < q->nanswers; i++)
+    {
+        const size_t size = strlen(q->answers[i]);
+        for (const char *at = said; size > 0 && (at = strcasestr(at, q->answers[i])) != NULL; at++)
+        {
+            if ((at == said || !isalnum((unsigned char)at[-1])) && !isalnum((unsigned char)at[size]))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
 }
