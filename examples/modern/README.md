@@ -254,4 +254,6 @@ Not much was needed to get from one to the other. Both are made of matrices, mul
 
 Everything after that is about getting something useful out of a network which only guesses the next token: good answers to learn from, a choice between two of them, something to read, rules for the form, and a tool for what it can't do.
 
+The one big topic which remains is **reinforcement learning**. All of the training here uses answers which somebody, or a program, has already written or compared. With reinforcement learning, the network tries a problem many times, and a program checks each result. The attempts which worked become more likely. It's how many newer networks learned to work through a problem in steps before they answer, and it suits anything which is easy to check, such as a sum.
+
 The largest networks have thousands of times as many weights, and cost far more to train. But they're mostly made of the same pieces, and that's enough about training language models for now.
