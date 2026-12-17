@@ -1,0 +1,7 @@
+{{ define "main" }}
+<p><a href="{{ .Parent.RelPermalink }}">{{ .Parent.Title }}</a></p>
+<h1><code>{{ .Title }}</code></h1>
+<p><a href="{{ site.Params.source }}{{ .Params.file }}">On GitHub</a></p>
+{{- $language := index (dict ".c" "c" ".h" "c" ".sh" "bash") (path.Ext .Title) | default "text" }}
+{{ highlight (resources.Get .Params.file).Content $language "linenos=inline, anchorlinenos=true, lineanchors=L" }}
+{{ end }}

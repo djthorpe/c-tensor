@@ -1,0 +1,7 @@
+{{ define "main" }}
+<h1>{{ .Title }}</h1>
+{{ .Content }}
+<ol>
+{{ range .Pages.ByWeight }}<li><a href="{{ .RelPermalink }}">{{ .Params.name | default .Title }}</a>{{ with .Params.summary_line }}: {{ . | markdownify }}{{ end }}</li>
+{{ end }}</ol>
+{{ end }}

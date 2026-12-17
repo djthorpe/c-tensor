@@ -1,0 +1,31 @@
+{{- /* Every example, in groups. The one being read also shows its headings and its code. */ -}}
+{{- $page := . -}}
+{{- $example := cond (eq .Type "code") .Parent . -}}
+<details class="contents" open>
+<summary>Contents</summary>
+<nav aria-label="Contents">
+{{ with site.GetPage "/start" }}<p><a href="{{ .RelPermalink }}"{{ if eq . $page }} aria-current="page"{{ end }}>{{ .Title }}</a></p>{{ end }}
+<ul>
+{{- range (site.GetPage "/examples").Sections.ByWeight }}
+{{- $name := .Params.name }}
+{{- range where site.Params.groups "from" $name }}
+</ul><h2>{{ .name }}</h2><ul>
+{{- end }}
+<li><a href="{{ .RelPermalink }}"{{ if eq . $page }} aria-current="page"{{ end }}>{{ $name }}</a>
+{{- if eq . $example }}
+<ul class="inside">
+{{- $url := .RelPermalink }}
+{{- range .Fragments.Headings }}{{ range .Headings }}
+<li><a href="{{ $url }}#{{ .ID }}">{{ .Title | safeHTML }}</a></li>
+{{- end }}{{ end }}
+</ul>
+<ul class="inside code">
+{{- range .RegularPages.ByWeight }}
+<li><a href="{{ .RelPermalink }}"{{ if eq . $page }} aria-current="page"{{ end }}>{{ .Title }}</a></li>
+{{- end }}
+</ul>
+{{- end }}</li>
+{{- end }}
+</ul>
+</nav>
+</details>
