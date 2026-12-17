@@ -466,6 +466,11 @@ tensor_t *tensor_gelu(tensor_pool_t *pool, tensor_t *a)
     return tensor_unary(pool, OP_GELU, a);
 }
 
+tensor_t *tensor_silu(tensor_pool_t *pool, tensor_t *a)
+{
+    return tensor_unary(pool, OP_SILU, a);
+}
+
 // There's no OP_DROPOUT: it's a multiplication by a mask of random values, so
 // backprop already knows what to do. Dropped elements get no gradient.
 tensor_t *tensor_dropout(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, tensor_t *a, float p)
@@ -540,6 +545,61 @@ tensor_t *tensor_layernorm(tensor_pool_t *pool, tensor_t *a)
         return NULL;
     }
     return tensor_start(tensor_result(pool, OP_LAYERNORM, a, NULL, a->ndims, a->dims));
+}
+
+tensor_t *tensor_rmsnorm(tensor_pool_t *pool, tensor_t *a, float epsilon)
+{
+    if (a == NULL)
+    {
+        return NULL;
+    }
+    if (!(epsilon > 0))
+    {
+        debug("tensor_rmsnorm: epsilon must be more than 0\n");
+        return NULL;
+    }
+    tensor_t *t = tensor_result(pool, OP_RMSNORM, a, NULL, a->ndims, a->dims);
+    if (t != NULL)
+    {
+        t->epsilon = epsilon;
+    }
+    return tensor_start(t);
+}
+
+tensor_t *tensor_turns(tensor_pool_t *pool, uint32_t before, uint32_t n, uint32_t size, float base)
+{
+    if (n == 0 || size == 0 || size % 2 != 0 || !(base > 0))
+    {
+        debug("tensor_turns: need at least one position, an even size, and a base more than 0\n");
+        return NULL;
+    }
+    tensor_t *t = tensor_alloc(pool, TENSOR_FLOAT32, 2, (uint32_t[]){n, size});
+    for (uint32_t j = 0; t != NULL && j < size; j += 2)
+    {
+        // How far this pair turns for each position. The angles get large, so they're
+        // worked out as doubles.
+        const double speed = pow(base, -(double)j / size);
+        for (uint32_t i = 0; i < n; i++)
+        {
+            t->data[(size_t)i * size + j] = (float)cos(((double)before + i) * speed);
+            t->data[(size_t)i * size + j + 1] = (float)sin(((double)before + i) * speed);
+        }
+    }
+    return t;
+}
+
+tensor_t *tensor_rotate(tensor_pool_t *pool, tensor_t *a, tensor_t *turns)
+{
+    if (a == NULL || turns == NULL)
+    {
+        return NULL;
+    }
+    if (turns->ndims != 2 || turns->dims[1] % 2 != 0 || turns->needs_grad || !tensor_broadcastable(a, turns))
+    {
+        debug("tensor_rotate: need [..., n, size], and [n, size] from tensor_turns\n");
+        return NULL;
+    }
+    return tensor_start(tensor_result(pool, OP_ROTATE, a, turns, a->ndims, a->dims));
 }
 
 tensor_t *tensor_cross_entropy(tensor_pool_t *pool, tensor_t *logits, tensor_t *labels)
@@ -935,6 +995,12 @@ void tensor_op_forward(tensor_t *t)
             ON_CPU(cpu_gelu(n, a->data, t->data));
         }
         break;
+    case OP_SILU:
+        if (!tensor_gpu_worth_rows(n, TENSOR_GPU_MIN_EXP) || !metal_silu(n, a->data, t->data))
+        {
+            ON_CPU(cpu_silu(n, a->data, t->data));
+        }
+        break;
     case OP_SUM:
         ON_CPU(t->data[0] = cpu_sum(a->nelems, a->data));
         break;
@@ -962,6 +1028,21 @@ void tensor_op_forward(tensor_t *t)
         }
         break;
     }
+    case OP_RMSNORM:
+    {
+        uint32_t cols = tensor_cols(t);
+        if (!tensor_gpu_worth_rows(n, TENSOR_GPU_MIN_ROWS) || !metal_rmsnorm(n / cols, cols, t->epsilon, a->data, t->data))
+        {
+            ON_CPU(cpu_rmsnorm(n / cols, cols, t->epsilon, a->data, t->data));
+        }
+        break;
+    }
+    case OP_ROTATE:
+        if (!metal_batching() || !metal_rotate(n, a->data, b->nelems, b->data, t->data))
+        {
+            ON_CPU(cpu_rotate(n, a->data, b->nelems, b->data, t->data));
+        }
+        break;
     case OP_CROSS_ENTROPY:
     {
         uint32_t rows = a->dims[0], cols = a->dims[1];
@@ -1041,10 +1122,13 @@ bool tensor_op_has_kernel(const tensor_t *t)
     case OP_MATMUL_T:
     case OP_RELU:
     case OP_GELU:
+    case OP_SILU:
     case OP_SOFTMAX:
     case OP_CROSS_ENTROPY:
     case OP_TRANSPOSE:
     case OP_LAYERNORM:
+    case OP_RMSNORM:
+    case OP_ROTATE:
     case OP_VIEW: // There's nothing to do
         return true;
     default:
@@ -1151,6 +1235,13 @@ void tensor_op_backward(tensor_t *t)
         }
         break;
 
+    case OP_SILU:
+        if (!tensor_gpu_worth_rows(n, TENSOR_GPU_MIN_EXP) || !metal_silu_backward_acc(n, a->data, g, a->grad))
+        {
+            ON_CPU(cpu_silu_backward_acc(n, a->data, g, a->grad));
+        }
+        break;
+
     case OP_SUM:
         // t = a[0] + a[1] + ..., so dt/da[i] = 1 for every i
         ON_CPU(cpu_fill_acc(a->nelems, g[0], a->grad));
@@ -1215,6 +1306,27 @@ void tensor_op_backward(tensor_t *t)
         break;
     }
 
+    case OP_RMSNORM:
+    {
+        // y = x / s, where s depends on every x in the row. It's the same as for
+        // OP_LAYERNORM, without the mean:
+        //   d(loss)/dx[i] = (g[i] - y[i] * mean(g * y)) / s
+        uint32_t cols = tensor_cols(t);
+        if (!tensor_gpu_worth_rows(n, TENSOR_GPU_MIN_ROWS) || !metal_rmsnorm_backward_acc(n / cols, cols, t->epsilon, a->data, t->data, g, a->grad))
+        {
+            ON_CPU(cpu_rmsnorm_backward_acc(n / cols, cols, t->epsilon, a->data, t->data, g, a->grad));
+        }
+        break;
+    }
+
+    case OP_ROTATE:
+        // Turn the gradients back again, by the same angles
+        if (!metal_batching() || !metal_rotate_backward_acc(n, g, b->nelems, b->data, a->grad))
+        {
+            ON_CPU(cpu_rotate_backward_acc(n, g, b->nelems, b->data, a->grad));
+        }
+        break;
+
     case OP_TRANSPOSE:
         // Each value of t is a copy of one of a's, so its gradient goes back
         // to where it came from: the same swap again
@@ -1269,10 +1381,12 @@ void tensor_op_backward_reads(const tensor_t *t, bool *self, bool *a, bool *b)
         *self = true;
         break;
     case OP_LAYERNORM:
+    case OP_RMSNORM:
         *self = *a = true;
         break;
     case OP_RELU:
     case OP_GELU:
+    case OP_SILU:
     case OP_MAXPOOL2D:
         *a = true;
         break;
@@ -1281,6 +1395,7 @@ void tensor_op_backward_reads(const tensor_t *t, bool *self, bool *a, bool *b)
         *a = *b = true;
         break;
     case OP_GATHER:
+    case OP_ROTATE:
         *b = true;
         break;
     case OP_ADD:

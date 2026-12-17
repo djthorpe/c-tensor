@@ -123,6 +123,43 @@ static tensor_bpe_t *gpt2_small(tensor_pool_t *pool, const char *words, const ch
     return tensor_gguf_write(file, PATH) ? tensor_bpe_load(pool, PATH) : NULL;
 }
 
+// A small tokenizer in the form of SmolLM2's: special tokens, some of the bytes, then pairs
+static tensor_gguf_t *digits_file(tensor_pool_t *pool, uint32_t end, const char *instead)
+{
+    const char *tokens[] = {"<|endoftext|>", "<|im_start|>", "<|im_end|>", "!", "1", "2", "e", "h", "t", "\xc4\xa0", "he", "\xc4\xa0t", "\xc4\xa0the", "\xc4\xa0\xc4\xa0"};
+    const char *pairs[] = {"h e", "\xc4\xa0 t", "\xc4\xa0t he", "\xc4\xa0 \xc4\xa0"};
+    tokens[1] = instead ? instead : tokens[1];
+    tensor_gguf_t *file = tensor_gguf_create(pool);
+    tensor_gguf_set_string(file, "tokenizer.ggml.model", "gpt2");
+    tensor_gguf_set_string(file, "tokenizer.ggml.pre", "smollm");
+    tensor_gguf_set_uint32(file, "tokenizer.ggml.eos_token_id", end);
+    tensor_gguf_set_strings(file, "tokenizer.ggml.tokens", tokens, 14);
+    tensor_gguf_set_strings(file, "tokenizer.ggml.merges", pairs, 4);
+    return file;
+}
+
+static void test_digits(tensor_pool_t *pool)
+{
+    tensor_bpe_t *bpe = tensor_bpe_from_gguf(pool, digits_file(pool, 2, NULL));
+    for (int i = 0; i < 2; i++)
+    {
+        int32_t a = 0, b = 0;
+        check(i == 0 ? "SmolLM2: loads" : "SmolLM2: save and load", tensor_bpe_count(bpe) == 14 && tensor_bpe_end(bpe) == 2);
+        check("SmolLM2: special tokens", tensor_bpe_special(bpe, "<|im_start|>") == 1 && tensor_bpe_special(bpe, "<|im_end|>") == 2 && tensor_bpe_special(bpe, "he") == -1 && tensor_bpe_special(bpe, "nope") == -1);
+        check("SmolLM2: which are special", tensor_bpe_is_special(bpe, 0) && tensor_bpe_is_special(bpe, 2) && !tensor_bpe_is_special(bpe, 3) && !tensor_bpe_is_special(bpe, 10) && !tensor_bpe_is_special(bpe, 14));
+        check("SmolLM2: pairs", is(bpe, 10, "he") && tensor_bpe_pair(bpe, 12, &a, &b) && a == 11 && b == 10 && !tensor_bpe_pair(bpe, 9, &a, &b));
+        check("SmolLM2: each digit by itself", pieces(pool, bpe, "he12 the", "he|1|2| the"));
+        check("SmolLM2: spaces before a digit", pieces(pool, bpe, "he 1  2", "he| |1|  |2") && pieces(pool, bpe, "he  the", "he| | the"));
+        check("SmolLM2: bytes without a token are left out", pieces(pool, bpe, "hxe\xff!", "h|e|!"));
+        check("SmolLM2: nothing but those", tensor_bpe_encode(pool, bpe, "xyz", 3) == NULL);
+        bpe = tensor_bpe_save(bpe, PATH) ? tensor_bpe_load(pool, PATH) : NULL;
+    }
+    check("GPT-2: its only special token", tensor_bpe_special(gpt2_small(pool, "gpt-2", NULL, NULL), "<|endoftext|>") == GPT2_COUNT - 1);
+    check("SmolLM2: the end isn't special", tensor_bpe_from_gguf(pool, digits_file(pool, 4, NULL)) == NULL && tensor_bpe_from_gguf(pool, digits_file(pool, 12, NULL)) == NULL);
+    check("SmolLM2: a byte twice", tensor_bpe_from_gguf(pool, digits_file(pool, 2, "e")) == NULL);
+    check("SmolLM2: a token with no name", tensor_bpe_from_gguf(pool, digits_file(pool, 2, "")) == NULL);
+}
+
 static void test_gpt2(tensor_pool_t *pool)
 {
     tensor_bpe_t *bpe = gpt2_small(pool, "gpt-2", NULL, NULL);
@@ -270,6 +307,7 @@ int main(void)
         }
     }
     test_gpt2(pool);
+    test_digits(pool);
     remove(PATH);
     tensor_pool_destroy(pool);
     return failures ? 1 : 0;

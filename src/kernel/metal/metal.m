@@ -54,6 +54,8 @@ typedef enum
     KERNEL_CROSS_ENTROPY_BACKWARD,
     KERNEL_LAYERNORM,
     KERNEL_LAYERNORM_BACKWARD,
+    KERNEL_RMSNORM,
+    KERNEL_RMSNORM_BACKWARD,
     KERNEL_MEAN_LOSS,
     KERNEL_REDUCE_ACC,
     KERNEL_MULTIPLY_REDUCE_ACC,
@@ -65,6 +67,10 @@ typedef enum
     KERNEL_RELU_BACKWARD,
     KERNEL_GELU,
     KERNEL_GELU_BACKWARD,
+    KERNEL_SILU,
+    KERNEL_SILU_BACKWARD,
+    KERNEL_ROTATE,
+    KERNEL_ROTATE_BACKWARD,
     KERNEL_FILL,
     KERNEL_TRANSPOSE,
     KERNELS,
@@ -86,6 +92,8 @@ static const struct
     [KERNEL_CROSS_ENTROPY_BACKWARD] = {"cross_entropy_backward", TENSOR_GPU_CROSS_ENTROPY},
     [KERNEL_LAYERNORM] = {"layernorm", TENSOR_GPU_LAYERNORM},
     [KERNEL_LAYERNORM_BACKWARD] = {"layernorm_backward", TENSOR_GPU_LAYERNORM},
+    [KERNEL_RMSNORM] = {"rmsnorm", TENSOR_GPU_LAYERNORM},
+    [KERNEL_RMSNORM_BACKWARD] = {"rmsnorm_backward", TENSOR_GPU_LAYERNORM},
     [KERNEL_MEAN_LOSS] = {"mean_loss", TENSOR_GPU_CROSS_ENTROPY},
     [KERNEL_REDUCE_ACC] = {"reduce_acc", TENSOR_GPU_ELEMENTWISE},
     [KERNEL_MULTIPLY_REDUCE_ACC] = {"multiply_reduce_acc", TENSOR_GPU_ELEMENTWISE},
@@ -97,6 +105,10 @@ static const struct
     [KERNEL_RELU_BACKWARD] = {"relu_backward", TENSOR_GPU_ELEMENTWISE},
     [KERNEL_GELU] = {"gelu", TENSOR_GPU_ELEMENTWISE},
     [KERNEL_GELU_BACKWARD] = {"gelu_backward", TENSOR_GPU_ELEMENTWISE},
+    [KERNEL_SILU] = {"silu", TENSOR_GPU_ELEMENTWISE},
+    [KERNEL_SILU_BACKWARD] = {"silu_backward", TENSOR_GPU_ELEMENTWISE},
+    [KERNEL_ROTATE] = {"rotate_pairs", TENSOR_GPU_ELEMENTWISE},
+    [KERNEL_ROTATE_BACKWARD] = {"rotate_pairs_backward", TENSOR_GPU_ELEMENTWISE},
     [KERNEL_FILL] = {"fill", TENSOR_GPU_ELEMENTWISE},
     [KERNEL_TRANSPOSE] = {"transpose", TENSOR_GPU_TRANSPOSE},
 };
@@ -490,6 +502,18 @@ bool metal_layernorm_backward_acc(uint32_t rows, uint32_t cols, const float *x, 
     return metal_run_rows(KERNEL_LAYERNORM_BACKWARD, rows, (rows_args_t){cols, 0}, 4, (metal_memory_t[]){{x, size}, {y, size}, {g, size}, {out, size}});
 }
 
+bool metal_rmsnorm(uint32_t rows, uint32_t cols, float epsilon, const float *x, float *out)
+{
+    size_t size = (size_t)rows * cols * sizeof(float);
+    return metal_run_rows(KERNEL_RMSNORM, rows, (rows_args_t){cols, epsilon}, 2, (metal_memory_t[]){{x, size}, {out, size}});
+}
+
+bool metal_rmsnorm_backward_acc(uint32_t rows, uint32_t cols, float epsilon, const float *x, const float *y, const float *g, float *out)
+{
+    size_t size = (size_t)rows * cols * sizeof(float);
+    return metal_run_rows(KERNEL_RMSNORM_BACKWARD, rows, (rows_args_t){cols, epsilon}, 4, (metal_memory_t[]){{x, size}, {y, size}, {g, size}, {out, size}});
+}
+
 bool metal_add(uint32_t n, const float *a, float scale, uint32_t nb, const float *b, float *out)
 {
     size_t size = n * sizeof(float);
@@ -550,6 +574,30 @@ bool metal_gelu_backward_acc(uint32_t n, const float *x, const float *g, float *
 {
     size_t size = n * sizeof(float);
     return metal_run_values(KERNEL_GELU_BACKWARD, n, &(rows_args_t){n, 0}, sizeof(rows_args_t), 3, (metal_memory_t[]){{x, size}, {g, size}, {out, size}});
+}
+
+bool metal_silu(uint32_t n, const float *a, float *out)
+{
+    size_t size = n * sizeof(float);
+    return metal_run_values(KERNEL_SILU, n, &(rows_args_t){n, 0}, sizeof(rows_args_t), 2, (metal_memory_t[]){{a, size}, {out, size}});
+}
+
+bool metal_silu_backward_acc(uint32_t n, const float *x, const float *g, float *out)
+{
+    size_t size = n * sizeof(float);
+    return metal_run_values(KERNEL_SILU_BACKWARD, n, &(rows_args_t){n, 0}, sizeof(rows_args_t), 3, (metal_memory_t[]){{x, size}, {g, size}, {out, size}});
+}
+
+bool metal_rotate(uint32_t n, const float *a, uint32_t nt, const float *turns, float *out)
+{
+    size_t size = n * sizeof(float);
+    return metal_run_values(KERNEL_ROTATE, n, &(rows_args_t){nt, 0}, sizeof(rows_args_t), 3, (metal_memory_t[]){{a, size}, {turns, nt * sizeof(float)}, {out, size}});
+}
+
+bool metal_rotate_backward_acc(uint32_t n, const float *g, uint32_t nt, const float *turns, float *out)
+{
+    size_t size = n * sizeof(float);
+    return metal_run_values(KERNEL_ROTATE_BACKWARD, n, &(rows_args_t){nt, 0}, sizeof(rows_args_t), 3, (metal_memory_t[]){{g, size}, {turns, nt * sizeof(float)}, {out, size}});
 }
 
 bool metal_transpose(uint32_t outer, uint32_t a, uint32_t middle, uint32_t b, uint32_t inner, const void *x, void *out, bool acc)

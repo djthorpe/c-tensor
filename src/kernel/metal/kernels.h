@@ -44,6 +44,8 @@ bool metal_softmax(uint32_t rows, uint32_t cols, const float *a, float *out);
 bool metal_softmax_backward_acc(uint32_t rows, uint32_t cols, const float *y, const float *g, float *out);
 bool metal_layernorm(uint32_t rows, uint32_t cols, const float *x, float *out);
 bool metal_layernorm_backward_acc(uint32_t rows, uint32_t cols, const float *x, const float *y, const float *g, float *out);
+bool metal_rmsnorm(uint32_t rows, uint32_t cols, float epsilon, const float *x, float *out);
+bool metal_rmsnorm_backward_acc(uint32_t rows, uint32_t cols, float epsilon, const float *x, const float *y, const float *g, float *out);
 bool metal_cross_entropy(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels, float *loss);
 bool metal_cross_entropy_backward_acc(uint32_t rows, uint32_t cols, const float *logits, const int32_t *labels, const float *g, float *out);
 
@@ -59,6 +61,10 @@ bool metal_relu(uint32_t n, const float *a, float *out);
 bool metal_relu_backward_acc(uint32_t n, const float *x, const float *g, float *out);
 bool metal_gelu(uint32_t n, const float *a, float *out);
 bool metal_gelu_backward_acc(uint32_t n, const float *x, const float *g, float *out);
+bool metal_silu(uint32_t n, const float *a, float *out);
+bool metal_silu_backward_acc(uint32_t n, const float *x, const float *g, float *out);
+bool metal_rotate(uint32_t n, const float *a, uint32_t nt, const float *turns, float *out);
+bool metal_rotate_backward_acc(uint32_t n, const float *g, uint32_t nt, const float *turns, float *out);
 bool metal_transpose(uint32_t outer, uint32_t a, uint32_t middle, uint32_t b, uint32_t inner, const void *x, void *out, bool acc);
 bool metal_fill(uint32_t n, float value, float *out);
 
@@ -114,6 +120,8 @@ static inline bool metal_has(const void *mem, size_t size)
 #define metal_softmax_backward_acc(...) false
 #define metal_layernorm(...) false
 #define metal_layernorm_backward_acc(...) false
+#define metal_rmsnorm(...) false
+#define metal_rmsnorm_backward_acc(...) false
 #define metal_cross_entropy(...) false
 #define metal_cross_entropy_backward_acc(...) false
 #define metal_add(...) false
@@ -126,6 +134,10 @@ static inline bool metal_has(const void *mem, size_t size)
 #define metal_relu_backward_acc(...) false
 #define metal_gelu(...) false
 #define metal_gelu_backward_acc(...) false
+#define metal_silu(...) false
+#define metal_silu_backward_acc(...) false
+#define metal_rotate(...) false
+#define metal_rotate_backward_acc(...) false
 #define metal_transpose(...) false
 #define metal_fill(...) false
 

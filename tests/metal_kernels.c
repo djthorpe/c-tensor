@@ -183,6 +183,19 @@ static void test_rows(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
         cpu_layernorm_backward_acc(rows, cols, a, y, g, want);
         ok = ok && metal_layernorm_backward_acc(rows, cols, a, y, g, got) && difference(n + 1, got, want) < 1e-4f;
 
+        // y is used again, as any values will do
+        for (uint32_t i = 0; i < n; i++)
+        {
+            a[i] -= 1000;
+        }
+        memcpy(want, y, n * sizeof(float));
+        memcpy(got, y, n * sizeof(float));
+        cpu_rmsnorm(rows, cols, 1e-5f, a, want);
+        ok = ok && metal_rmsnorm(rows, cols, 1e-5f, a, got) && difference(n + 1, got, want) < 1e-4f;
+        memcpy(y, want, n * sizeof(float));
+        cpu_rmsnorm_backward_acc(rows, cols, 1e-5f, a, y, g, want);
+        ok = ok && metal_rmsnorm_backward_acc(rows, cols, 1e-5f, a, y, g, got) && difference(n + 1, got, want) < 1e-4f;
+
         // With some labels to ignore, unless there's only one
         int32_t *labels = tensor_data_int32(tensor_create_int32(pool, (uint32_t[]){rows, 0}, NULL));
         for (uint32_t i = 0; i < rows; i++)
@@ -197,7 +210,7 @@ static void test_rows(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
         cpu_cross_entropy_backward_acc(rows, cols, a, labels, 3, want);
         ok = ok && metal_cross_entropy_backward_acc(rows, cols, a, labels, three, got) && difference(n + 1, got, want) < 1e-5f;
         char name[64];
-        snprintf(name, sizeof(name), "softmax, layernorm and cross-entropy [%u,%u]", rows, cols);
+        snprintf(name, sizeof(name), "softmax, normalisation and cross-entropy [%u,%u]", rows, cols);
         check(name, ok);
     }
 }
@@ -277,6 +290,46 @@ static void test_gelu(tensor_pool_t *pool)
     }
     cpu_gelu_backward_acc(n, a, g, want);
     check("gelu of large numbers, backwards", metal_gelu_backward_acc(n, a, g, got) && difference(n, got, want) < 1e-5f && got[9] == 1 && got[10] == 0);
+}
+
+// The same for silu, where e^-x can be too large for a float
+static void test_silu(tensor_pool_t *pool)
+{
+    tensor_pool_zero(pool);
+    const float values[] = {0, -0.0f, 1e-20f, 3, -3, 20, -20, 100, -100, 1000, -1000, 1e20f, -1e20f, -1e38f};
+    uint32_t n = sizeof(values) / sizeof(values[0]);
+    float *a = tensor_data(tensor_vec(pool, n, values)), *g = tensor_data(tensor_vec(pool, n, NULL));
+    float *got = tensor_data(tensor_vec(pool, n, NULL)), *want = tensor_data(tensor_vec(pool, n, NULL));
+    cpu_silu(n, a, want);
+    check("silu", metal_silu(n, a, got) && difference(n, got, want) < 1e-5f && want[9] == 1000 && got[9] == 1000 && want[12] == 0 && want[13] == 0 && got[13] == 0);
+    for (uint32_t i = 0; i < n; i++)
+    {
+        g[i] = 1;
+        got[i] = want[i] = 0;
+    }
+    cpu_silu_backward_acc(n, a, g, want);
+    check("silu, backwards", metal_silu_backward_acc(n, a, g, got) && difference(n, got, want) < 1e-5f && want[11] == 1 && got[11] == 1 && want[12] == 0 && want[13] == 0 && got[13] == 0);
+}
+
+// Rotary positions, forwards and then backwards, where they're added
+static void test_rotate(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
+{
+    // Batch, positions and size
+    const uint32_t sizes[][3] = {{1, 1, 2}, {1, 7, 64}, {18, 33, 64}};
+    for (size_t s = 0; s < sizeof(sizes) / sizeof(sizes[0]); s++)
+    {
+        tensor_pool_zero(pool);
+        const uint32_t nt = sizes[s][1] * sizes[s][2], n = sizes[s][0] * nt;
+        float *a = tensor_data(tensor_randn(pool, rng, (uint32_t[]){n, 0}, 1)), *turns = tensor_data(tensor_turns(pool, 1000, sizes[s][1], sizes[s][2], 10000));
+        float *got = tensor_data(tensor_randn(pool, rng, (uint32_t[]){n + 1, 0}, 1)), *want = tensor_data(tensor_vec(pool, n + 1, got));
+        cpu_rotate(n, a, nt, turns, want);
+        bool ok = metal_rotate(n, a, nt, turns, got) && difference(n + 1, got, want) < 1e-5f;
+        cpu_rotate_backward_acc(n, a, nt, turns, want);
+        ok = ok && metal_rotate_backward_acc(n, a, nt, turns, got) && difference(n + 1, got, want) < 1e-5f;
+        char name[64];
+        snprintf(name, sizeof(name), "rotate [%u,%u,%u]", sizes[s][0], sizes[s][1], sizes[s][2]);
+        check(name, ok);
+    }
 }
 
 static void test_transpose(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
@@ -493,6 +546,8 @@ int main(void)
     test_rows(pool, rng);
     test_simple(pool, rng);
     test_gelu(pool);
+    test_silu(pool);
+    test_rotate(pool, rng);
     test_transpose(pool, rng);
     test_library(pool);
 

@@ -432,6 +432,262 @@ static void test_mistakes(tensor_pool_t *pool, tensor_math_rand_generator_t *rng
     check("rows which aren't a sequence", nn_forward(pool, flat, tensor_mat(pool, 1, 2, NULL)) == NULL);
 }
 
+///////////////////////////////////////////////////////////////////////////////
+// NEWER NETWORKS: shared heads, turned positions, rmsnorm and a gate
+
+#define NEW_WIDTH 16
+#define NEW_HEADS 4
+#define NEW_SHARED 2
+#define NEW_SIZE (NEW_WIDTH / NEW_HEADS)
+#define NEW_THINK 10
+#define NEW_BASE 50.0f
+
+static float worst_difference(tensor_t *a, tensor_t *b);
+
+static nn_t *build_new(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
+{
+    nn_t *net = nn_create(pool, rng);
+    nn_tokens_only(net, TOKENS, NEW_WIDTH, LENGTH);
+    for (int i = 0; i < 2; i++)
+    {
+        nn_transformer_as(net, &(nn_transformer_t){.width = NEW_WIDTH, .heads = NEW_HEADS, .shared = NEW_SHARED, .think = NEW_THINK, .turns = NEW_BASE, .rms = 1e-5f, .options = NN_THINK_GATE});
+    }
+    nn_rmsnorm(net, NEW_WIDTH, 1e-5f);
+    nn_scores(net);
+    return net;
+}
+
+static const float *weight(nn_t *net, uint32_t layer, const char *name)
+{
+    return tensor_data(nn_find(net, layer, name));
+}
+
+static void rms(const float x[NEW_WIDTH], const float *scale, float y[NEW_WIDTH])
+{
+    float squares = 0;
+    for (int i = 0; i < NEW_WIDTH; i++)
+    {
+        squares += x[i] * x[i] / NEW_WIDTH;
+    }
+    for (int i = 0; i < NEW_WIDTH; i++)
+    {
+        y[i] = x[i] / sqrtf(squares + 1e-5f) * scale[i];
+    }
+}
+
+// Turn each pair of one head by its angle at a position
+static void turn(float x[NEW_SIZE], int position)
+{
+    for (int i = 0; i < NEW_SIZE; i += 2)
+    {
+        float angle = position / powf(NEW_BASE, (float)i / NEW_SIZE), a = x[i], b = x[i + 1];
+        x[i] = a * cosf(angle) - b * sinf(angle);
+        x[i + 1] = a * sinf(angle) + b * cosf(angle);
+    }
+}
+
+static void expected_new(nn_t *net, const int32_t *tokens, float logits[LENGTH][TOKENS])
+{
+    enum { NARROW = NEW_SHARED * NEW_SIZE };
+    float x[LENGTH][NEW_WIDTH], normal[NEW_WIDTH], q[LENGTH][NEW_WIDTH], k[LENGTH][NARROW], v[LENGTH][NARROW];
+    const float *table = weight(net, 0, "weight");
+    for (int t = 0; t < LENGTH; t++)
+    {
+        memcpy(x[t], table + tokens[t] * NEW_WIDTH, sizeof(x[t]));
+    }
+    for (uint32_t layer = 1; layer <= 2; layer++)
+    {
+        for (int t = 0; t < LENGTH; t++)
+        {
+            rms(x[t], weight(net, layer, "norm1.scale"), normal);
+            sum(NEW_WIDTH, NEW_WIDTH, normal, weight(net, layer, "query"), NULL, q[t]);
+            sum(NEW_WIDTH, NARROW, normal, weight(net, layer, "key"), NULL, k[t]);
+            sum(NEW_WIDTH, NARROW, normal, weight(net, layer, "value"), NULL, v[t]);
+            for (int head = 0; head < NEW_HEADS; head++)
+            {
+                turn(q[t] + head * NEW_SIZE, t);
+            }
+            for (int head = 0; head < NEW_SHARED; head++)
+            {
+                turn(k[t] + head * NEW_SIZE, t);
+            }
+        }
+        for (int t = 0; t < LENGTH; t++)
+        {
+            float mixed[NEW_WIDTH] = {0}, found[NEW_WIDTH], h[NEW_THINK], gate[NEW_THINK], thought[NEW_WIDTH];
+            for (int head = 0; head < NEW_HEADS; head++)
+            {
+                // Heads 0 and 1 share the first keys and values, and 2 and 3 the second
+                const int from = head / (NEW_HEADS / NEW_SHARED) * NEW_SIZE, to = head * NEW_SIZE;
+                float shares[LENGTH], total = 0;
+                for (int s = 0; s <= t; s++)
+                {
+                    float score = 0;
+                    for (int i = 0; i < NEW_SIZE; i++)
+                    {
+                        score += q[t][to + i] * k[s][from + i];
+                    }
+                    total += shares[s] = expf(score / sqrtf(NEW_SIZE));
+                }
+                for (int s = 0; s <= t; s++)
+                {
+                    for (int i = 0; i < NEW_SIZE; i++)
+                    {
+                        mixed[to + i] += shares[s] / total * v[s][from + i];
+                    }
+                }
+            }
+            sum(NEW_WIDTH, NEW_WIDTH, mixed, weight(net, layer, "mix"), NULL, found);
+            for (int i = 0; i < NEW_WIDTH; i++)
+            {
+                x[t][i] += found[i];
+            }
+            rms(x[t], weight(net, layer, "norm2.scale"), normal);
+            sum(NEW_WIDTH, NEW_THINK, normal, weight(net, layer, "think1.weight"), NULL, h);
+            sum(NEW_WIDTH, NEW_THINK, normal, weight(net, layer, "gate"), NULL, gate);
+            for (int i = 0; i < NEW_THINK; i++)
+            {
+                h[i] *= gate[i] / (1 + expf(-gate[i]));
+            }
+            sum(NEW_THINK, NEW_WIDTH, h, weight(net, layer, "think2.weight"), NULL, thought);
+            for (int i = 0; i < NEW_WIDTH; i++)
+            {
+                x[t][i] += thought[i];
+            }
+        }
+    }
+    for (int t = 0; t < LENGTH; t++)
+    {
+        rms(x[t], weight(net, 3, "scale"), normal);
+        for (int token = 0; token < TOKENS; token++)
+        {
+            logits[t][token] = 0;
+            for (int i = 0; i < NEW_WIDTH; i++)
+            {
+                logits[t][token] += normal[i] * table[token * NEW_WIDTH + i];
+            }
+        }
+    }
+}
+
+static void test_new(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
+{
+    printf("Newer\n");
+    int32_t tokens[2][LENGTH] = {{0, 3, 1, 4, 1, 2, 3}, {2, 2, 0, 1, 3, 4, 0}};
+    int32_t next[2 * LENGTH] = {3, 1, 4, 1, 2, 3, 0, 2, 0, 1, 3, 4, 0, 2};
+    tensor_t *x = tensor_create_int32(pool, (uint32_t[]){2, LENGTH, 0}, tokens[0]);
+    tensor_t *y = tensor_create_int32(pool, (uint32_t[]){2 * LENGTH, 0}, next);
+    nn_t *net = build_new(pool, rng);
+
+    // Every weight has a gradient, and training learns the text
+    float first = 0, last = 0;
+    bool ok = true, every = true;
+    static const char *const names[] = {"norm1.scale", "query", "key", "value", "mix", "norm2.scale", "think1.weight", "gate", "think2.weight"};
+    tensor_pool_t *step = tensor_pool_create(8 << 20);
+    for (int i = 0; ok && i < 300; i++)
+    {
+        tensor_pool_zero(step);
+        tensor_t *error = loss(step, net, x, y);
+        ok = tensor_backward(error);
+        last = ok ? tensor_item(error) : 0;
+        first = i == 0 ? last : first;
+        for (uint32_t layer = 1; ok && i == 0 && layer <= 2; layer++)
+        {
+            for (size_t j = 0; j < sizeof(names) / sizeof(names[0]); j++)
+            {
+                tensor_t *t = nn_find(net, layer, names[j]);
+                uint32_t moved = 0;
+                for (uint32_t n = 0; t != NULL && n < tensor_nelems(t); n++)
+                {
+                    moved += tensor_grad(t)[n] != 0;
+                }
+                every = every && t != NULL && moved == tensor_nelems(t);
+            }
+        }
+        ok = ok && nn_adam(net, 0.01f);
+    }
+    check("every weight has a gradient", every);
+    check("trains", ok && first > 1 && last < 0.1f);
+
+    tensor_t *logits = nn_forward(pool, net, x);
+    ok = logits != NULL;
+    for (int b = 0; ok && b < 2; b++)
+    {
+        float want[LENGTH][TOKENS];
+        expected_new(net, tokens[b], want);
+        for (int i = 0; ok && i < LENGTH * TOKENS; i++)
+        {
+            ok = fabsf(tensor_data(logits)[b * LENGTH * TOKENS + i] - want[i / TOKENS][i % TOKENS]) < 1e-3f;
+        }
+    }
+    check("same as the formula", ok);
+
+    ok = nn_save(net, PATH);
+    nn_t *readers[2] = {nn_load(pool, tensor_math_rand_generator_create(pool, 9), PATH), nn_load(pool, tensor_math_rand_generator_create(pool, 9), PATH)};
+    remove(PATH);
+    tensor_t *same = nn_forward(pool, readers[0], x);
+    check("save and load", ok && same && logits && memcmp(tensor_data(same), tensor_data(logits), tensor_nelems(logits) * sizeof(float)) == 0);
+
+    // With a memory, the first token it reads isn't at position 0
+    nn_memory_t *memory = nn_memory_create(pool, readers[1]);
+    ok = memory != NULL;
+    for (int i = 0; ok && i < 50; i++)
+    {
+        int32_t a[LENGTH + 1] = {0, i / 2 % TOKENS, i % TOKENS}, b[LENGTH + 1];
+        memcpy(b, a, sizeof(a));
+        const uint32_t from = 1 + (uint32_t)i % 3;
+        tensor_pool_zero(step);
+        const tensor_pick_t pick = {.temperature = 3};
+        ok = nn_generate(step, readers[0], NULL, a, from, LENGTH + 1, -1, &pick) == LENGTH + 1 && nn_generate(step, readers[1], memory, b, from, LENGTH + 1, -1, &pick) == LENGTH + 1 && memcmp(a, b, sizeof(a)) == 0;
+    }
+    check("generate: the same with a memory", ok);
+
+    // The value is narrower than the query, so what LoRA adds is too
+    tensor_pool_t *frozen = tensor_pool_create(8 << 20);
+    tensor_pool_use_grad(frozen, false);
+    ok = nn_save(net, PATH);
+    nn_t *lora = nn_load(frozen, rng, PATH), *other = nn_load(frozen, rng, PATH);
+    remove(PATH);
+    tensor_pool_zero(step);
+    tensor_t *plain = nn_forward(step, lora, x);
+    ok = ok && nn_lora(lora, 2) && tensor_dim(nn_find(lora, 1, "value.up"), 1) == NEW_SHARED * NEW_SIZE;
+    tensor_t *added = nn_forward(step, lora, x);
+    check("lora", ok && plain && added && memcmp(tensor_data(plain), tensor_data(added), tensor_nelems(plain) * sizeof(float)) == 0);
+    ok = ok && tensor_backward(loss(step, lora, x, y)) && nn_adam(lora, 0.01f);
+    tensor_t *trained = nn_forward(step, lora, x);
+    check("lora: saved and loaded, with shared heads", ok && nn_lora_save(lora, PATH) && nn_lora_load(other, PATH) && worst_difference(trained, nn_forward(step, other, x)) == 0);
+    remove(PATH);
+    ok = ok && nn_lora_merge(lora);
+    check("lora: merged", ok && worst_difference(trained, nn_forward(step, lora, x)) < 1e-4f && worst_difference(trained, plain) > 1e-4f);
+    tensor_pool_destroy(frozen);
+    tensor_pool_destroy(step);
+
+    const struct
+    {
+        const char *name;
+        nn_transformer_t about;
+    } mistakes[] = {
+        {"heads which can't be shared out", {.width = 16, .heads = 4, .shared = 3}},
+        {"more keys than queries", {.width = 16, .heads = 4, .shared = 8}},
+        {"turning heads of an odd size", {.width = 12, .heads = 4, .turns = 100}},
+        {"negative turns", {.width = 16, .heads = 4, .turns = -1}},
+        {"a negative epsilon", {.width = 16, .heads = 4, .rms = -1}},
+        {"gelu and a gate", {.width = 16, .heads = 4, .options = NN_THINK_GATE | NN_THINK_GELU}},
+        {"an option which doesn't exist", {.width = 16, .heads = 4, .options = 1u << 20}},
+    };
+    for (size_t i = 0; i < sizeof(mistakes) / sizeof(mistakes[0]); i++)
+    {
+        nn_t *wrong = nn_create(pool, rng);
+        nn_tokens_only(wrong, TOKENS, mistakes[i].about.width, LENGTH);
+        nn_transformer_as(wrong, &mistakes[i].about);
+        check(mistakes[i].name, nn_forward(pool, wrong, x) == NULL);
+    }
+    nn_t *wrong = nn_create(pool, rng);
+    nn_tokens_only(wrong, TOKENS, NEW_WIDTH, LENGTH);
+    nn_rmsnorm(wrong, NEW_WIDTH, 0);
+    check("rmsnorm without an epsilon", nn_forward(pool, wrong, x) == NULL);
+}
+
 // Networks which are only used: the weights are filled in by name, with no room
 // for gradients
 static void test_fill(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
@@ -488,7 +744,7 @@ static void test_scores(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
     check("scores: another width", nn_forward(pool, wide, x) == NULL);
     nn_t *option = nn_create(pool, rng);
     nn_tokens(option, TOKENS, WIDTH, LENGTH);
-    nn_transformer_with(option, WIDTH, HEADS, 4);
+    nn_transformer_with(option, WIDTH, HEADS, 1u << 20);
     check("an option which doesn't exist", nn_forward(pool, option, x) == NULL);
 
     // The table is packed too, and used for both
@@ -606,6 +862,7 @@ int main(void)
     }
     test_scores(pool, rng);
     test_mistakes(pool, rng);
+    test_new(pool, rng);
     tensor_pool_destroy(pool);
     return failures ? 1 : 0;
 }

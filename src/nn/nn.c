@@ -24,6 +24,7 @@ typedef enum
     NN_TOKENS,
     NN_TRANSFORMER,
     NN_LAYERNORM,
+    NN_RMSNORM,
     NN_SCORES,
     NN_LAYER_TYPES,
 } nn_layer_type_t;
@@ -46,6 +47,7 @@ static const char *nn_layer_names[NN_LAYER_TYPES] = {
     [NN_TOKENS] = "tokens",
     [NN_TRANSFORMER] = "transformer",
     [NN_LAYERNORM] = "layernorm",
+    [NN_RMSNORM] = "rmsnorm",
     [NN_SCORES] = "scores",
 };
 
@@ -59,35 +61,36 @@ typedef struct
     tensor_t *down, *up; // Only the query and value of NN_TRANSFORMER
 } nn_weights_t;
 
-// For after tensor_layernorm: x * scale + shift
+// tensor_layernorm, then x * scale + shift. Or if epsilon isn't zero, tensor_rmsnorm
+// with that, then x * scale.
 typedef struct
 {
     tensor_t *scale, *shift;
+    float epsilon;
 } nn_norm_t;
 
 // NN_TRANSFORMER: look at the other positions, then think about what was found
 typedef struct
 {
     nn_norm_t norm1;
-    nn_weights_t query, key, value, mix; // [width, width]. The biases are optional.
+    nn_weights_t query, key, value, mix; // From and to width. The biases are optional.
     nn_norm_t norm2;
-    nn_weights_t think1, think2;         // [width, 4 * width] and back again
-    uint32_t heads;
-    uint32_t options;
+    nn_weights_t think1, gate, think2;   // To about.think, and back again
+    nn_transformer_t about;              // With every size filled in
 } nn_block_t;
 
 typedef struct
 {
     nn_layer_type_t type;
     nn_weights_t weights;
-    tensor_t *positions; // NN_TOKENS only: [length, width]
+    tensor_t *positions; // NN_TOKENS only: [length, width], or NULL
     nn_block_t block;    // NN_TRANSFORMER only
-    nn_norm_t norm;      // NN_LAYERNORM only
+    nn_norm_t norm;      // NN_LAYERNORM and NN_RMSNORM
     nn_weights_t keep, reset; // NN_GRU only: its gates
     float p;          // NN_DROPOUT only
     uint32_t size;    // NN_MAXPOOL2D only
     uint32_t dims[3]; // NN_IMAGE only: rows, cols, channels
-    uint32_t length;  // NN_EMBEDDING only
+    uint32_t length;  // NN_EMBEDDING and NN_TOKENS
 } nn_layer_t;
 
 struct nn_instance
@@ -121,7 +124,7 @@ struct nn_instance
 };
 
 // The keys and values of one NN_TRANSFORMER, for every position read so far. Both
-// are [heads, length, width / heads], of which the first few positions are used.
+// are [shared, length, width / heads], of which the first few positions are used.
 typedef struct
 {
     float *keys, *values;
@@ -249,7 +252,7 @@ typedef struct
 } nn_param_t;
 
 // List the weights and biases of a layer, and return how many there are
-#define NN_LAYER_PARAMS 32
+#define NN_LAYER_PARAMS 33
 static size_t nn_layer_params(const nn_layer_t *layer, nn_param_t params[NN_LAYER_PARAMS])
 {
     const nn_block_t *block = &layer->block;
@@ -278,6 +281,7 @@ static size_t nn_layer_params(const nn_layer_t *layer, nn_param_t params[NN_LAYE
         {"norm2.shift", block->norm2.shift, NN_BIAS},
         {"think1.weight", block->think1.w, NN_WEIGHT},
         {"think1.bias", block->think1.b, NN_BIAS},
+        {"gate", block->gate.w, NN_WEIGHT},
         {"think2.weight", block->think2.w, NN_WEIGHT},
         {"think2.bias", block->think2.b, NN_BIAS},
         {"scale", layer->norm.scale, NN_BIAS},
@@ -469,7 +473,7 @@ void nn_gru(nn_t *nn, uint32_t in, uint32_t hidden)
     nn_recurrent(nn, NN_GRU, in, hidden);
 }
 
-void nn_tokens(nn_t *nn, uint32_t count, uint32_t width, uint32_t length)
+static void nn_tokens_create(nn_t *nn, uint32_t count, uint32_t width, uint32_t length, bool positions)
 {
     if (nn != NULL && (nn->nlayers != 0 || count == 0 || width == 0 || length == 0))
     {
@@ -483,8 +487,9 @@ void nn_tokens(nn_t *nn, uint32_t count, uint32_t width, uint32_t length)
     }
     // Small, so that what the blocks add to them counts from the start
     layer->weights.w = nn_param(nn, "weight", (uint32_t[]){count, width, 0}, 0.2f);
-    layer->positions = nn_param(nn, "positions", (uint32_t[]){length, width, 0}, 0.2f);
-    if (layer->weights.w == NULL || layer->positions == NULL)
+    layer->positions = positions ? nn_param(nn, "positions", (uint32_t[]){length, width, 0}, 0.2f) : NULL;
+    layer->length = length;
+    if (layer->weights.w == NULL || (positions && layer->positions == NULL))
     {
         nn->failed = true;
         return;
@@ -492,17 +497,28 @@ void nn_tokens(nn_t *nn, uint32_t count, uint32_t width, uint32_t length)
     nn->width = width;
 }
 
-// Make the scale and shift to go after a layernorm. The scale starts at one,
-// and the shift at zero, so at first they change nothing.
-static bool nn_norm_create(nn_t *nn, nn_norm_t *norm, const char *scale, const char *shift, uint32_t width)
+void nn_tokens(nn_t *nn, uint32_t count, uint32_t width, uint32_t length)
 {
+    nn_tokens_create(nn, count, width, length, true);
+}
+
+void nn_tokens_only(nn_t *nn, uint32_t count, uint32_t width, uint32_t length)
+{
+    nn_tokens_create(nn, count, width, length, false);
+}
+
+// Make the scale and shift to go after a layernorm, or only the scale if epsilon isn't
+// zero. The scale starts at one, and the shift at zero, so at first they change nothing.
+static bool nn_norm_create(nn_t *nn, nn_norm_t *norm, const char *scale, const char *shift, uint32_t width, float epsilon)
+{
+    norm->epsilon = epsilon;
     norm->scale = nn_param(nn, scale, (uint32_t[]){width, 0}, 0);
-    norm->shift = nn_param(nn, shift, (uint32_t[]){width, 0}, 0);
+    norm->shift = epsilon == 0 ? nn_param(nn, shift, (uint32_t[]){width, 0}, 0) : NULL;
     for (uint32_t i = 0; nn->file == NULL && norm->scale != NULL && i < width; i++)
     {
         tensor_data(norm->scale)[i] = 1;
     }
-    return norm->scale != NULL && norm->shift != NULL;
+    return norm->scale != NULL && (epsilon != 0 || norm->shift != NULL);
 }
 
 void nn_transformer(nn_t *nn, uint32_t width, uint32_t heads)
@@ -510,29 +526,46 @@ void nn_transformer(nn_t *nn, uint32_t width, uint32_t heads)
     nn_transformer_with(nn, width, heads, 0);
 }
 
-// Make one of the matrices in the attention, with a bias if it has one
-static bool nn_attention_weights(nn_t *nn, nn_weights_t *weights, const char *name, uint32_t width, bool bias)
+// Make a matrix of a block, with a bias if it has one
+static bool nn_block_weights(nn_t *nn, nn_weights_t *weights, const char *name, const char *bias, uint32_t in, uint32_t out, float stddev)
 {
-    char with[NN_NAME_SIZE];
-    snprintf(with, sizeof(with), "%s.bias", name);
-    weights->w = nn_param(nn, name, (uint32_t[]){width, width, 0}, 1.0f / sqrtf((float)width));
-    weights->b = bias ? nn_param(nn, with, (uint32_t[]){width, 0}, 0) : NULL;
-    return weights->w != NULL && (!bias || weights->b != NULL);
+    weights->w = nn_param(nn, name, (uint32_t[]){in, out, 0}, stddev);
+    weights->b = bias ? nn_param(nn, bias, (uint32_t[]){out, 0}, 0) : NULL;
+    return weights->w != NULL && (bias == NULL || weights->b != NULL);
 }
 
 void nn_transformer_with(nn_t *nn, uint32_t width, uint32_t heads, uint32_t options)
 {
-    if (options & ~(NN_ATTENTION_BIAS | NN_THINK_GELU))
+    nn_transformer_as(nn, &(nn_transformer_t){.width = width, .heads = heads, .options = options});
+}
+
+void nn_transformer_as(nn_t *nn, const nn_transformer_t *from)
+{
+    nn_transformer_t about = *from;
+    if (about.options & ~(NN_ATTENTION_BIAS | NN_THINK_GELU | NN_THINK_GATE) || (about.options & NN_THINK_GELU && about.options & NN_THINK_GATE))
     {
-        nn_fail(nn, "a transformer has an option which doesn't exist");
+        nn_fail(nn, "a transformer has an option which doesn't exist, or both gelu and a gate");
         return;
     }
-    if (width == 0 || heads == 0 || width % heads != 0 || width > UINT32_MAX / 4)
+    if (about.width == 0 || about.heads == 0 || about.width % about.heads != 0 || about.width > UINT32_MAX / 4)
     {
         nn_fail(nn, "a transformer needs at least one head, and a width which divides by the number of heads");
         return;
     }
-    if (nn != NULL && (nn->rows != 0 || (nn->width != 0 && nn->width != width)))
+    about.shared = about.shared ? about.shared : about.heads;
+    about.think = about.think ? about.think : 4 * about.width;
+    if (about.heads % about.shared != 0)
+    {
+        nn_fail(nn, "the heads of a transformer must divide by how many heads of keys and values there are");
+        return;
+    }
+    const uint32_t size = about.width / about.heads;
+    if (!(about.turns >= 0) || !(about.rms >= 0) || (about.turns > 0 && size % 2 != 0))
+    {
+        nn_fail(nn, "a transformer can't have negative turns or rms, and with turns the size of each head must be even");
+        return;
+    }
+    if (nn != NULL && (nn->rows != 0 || (nn->width != 0 && nn->width != about.width)))
     {
         nn_fail(nn, "a transformer must have the same width as the previous layer, and can't follow an image");
         return;
@@ -543,21 +576,40 @@ void nn_transformer_with(nn_t *nn, uint32_t width, uint32_t heads, uint32_t opti
         return;
     }
     nn_block_t *block = &layer->block;
-    float stddev = 1.0f / sqrtf((float)width);
-    const bool bias = options & NN_ATTENTION_BIAS;
-    block->heads = heads;
-    block->options = options;
-    bool ok = nn_norm_create(nn, &block->norm1, "norm1.scale", "norm1.shift", width);
-    ok = nn_attention_weights(nn, &block->query, "query", width, bias) && ok;
-    ok = nn_attention_weights(nn, &block->key, "key", width, bias) && ok;
-    ok = nn_attention_weights(nn, &block->value, "value", width, bias) && ok;
-    ok = nn_attention_weights(nn, &block->mix, "mix", width, bias) && ok;
-    ok = nn_norm_create(nn, &block->norm2, "norm2.scale", "norm2.shift", width) && ok;
-    block->think1.w = nn_param(nn, "think1.weight", (uint32_t[]){width, 4 * width, 0}, stddev);
-    block->think1.b = nn_param(nn, "think1.bias", (uint32_t[]){4 * width, 0}, 0);
-    block->think2.w = nn_param(nn, "think2.weight", (uint32_t[]){4 * width, width, 0}, stddev / 2);
-    block->think2.b = nn_param(nn, "think2.bias", (uint32_t[]){width, 0}, 0);
-    if (!ok || block->think1.w == NULL || block->think1.b == NULL || block->think2.w == NULL || block->think2.b == NULL)
+    block->about = about;
+    const uint32_t width = about.width;
+    const float stddev = 1.0f / sqrtf((float)width);
+    const bool bias = about.options & NN_ATTENTION_BIAS, gate = about.options & NN_THINK_GATE;
+    bool ok = nn_norm_create(nn, &block->norm1, "norm1.scale", "norm1.shift", width, about.rms);
+    ok = nn_block_weights(nn, &block->query, "query", bias ? "query.bias" : NULL, width, width, stddev) && ok;
+    ok = nn_block_weights(nn, &block->key, "key", bias ? "key.bias" : NULL, width, about.shared * size, stddev) && ok;
+    ok = nn_block_weights(nn, &block->value, "value", bias ? "value.bias" : NULL, width, about.shared * size, stddev) && ok;
+    ok = nn_block_weights(nn, &block->mix, "mix", bias ? "mix.bias" : NULL, width, width, stddev) && ok;
+    ok = nn_norm_create(nn, &block->norm2, "norm2.scale", "norm2.shift", width, about.rms) && ok;
+    ok = nn_block_weights(nn, &block->think1, "think1.weight", gate ? NULL : "think1.bias", width, about.think, stddev) && ok;
+    ok = (!gate || nn_block_weights(nn, &block->gate, "gate", NULL, width, about.think, stddev)) && ok;
+    ok = nn_block_weights(nn, &block->think2, "think2.weight", gate ? NULL : "think2.bias", about.think, width, 1.0f / sqrtf((float)about.think)) && ok;
+    if (!ok)
+    {
+        nn->failed = true;
+        return;
+    }
+    nn->width = width;
+}
+
+static void nn_norm_layer(nn_t *nn, nn_layer_type_t type, uint32_t width, float epsilon)
+{
+    if (nn != NULL && (width == 0 || nn->rows != 0 || (nn->width != 0 && nn->width != width)))
+    {
+        nn_fail(nn, "a layernorm or rmsnorm must have the same width as the previous layer, and can't follow an image");
+        return;
+    }
+    nn_layer_t *layer = nn_add(nn, type);
+    if (layer == NULL)
+    {
+        return;
+    }
+    if (!nn_norm_create(nn, &layer->norm, "scale", "shift", width, epsilon))
     {
         nn->failed = true;
         return;
@@ -567,22 +619,17 @@ void nn_transformer_with(nn_t *nn, uint32_t width, uint32_t heads, uint32_t opti
 
 void nn_layernorm(nn_t *nn, uint32_t width)
 {
-    if (nn != NULL && (width == 0 || nn->rows != 0 || (nn->width != 0 && nn->width != width)))
+    nn_norm_layer(nn, NN_LAYERNORM, width, 0);
+}
+
+void nn_rmsnorm(nn_t *nn, uint32_t width, float epsilon)
+{
+    if (!(epsilon > 0))
     {
-        nn_fail(nn, "a layernorm must have the same width as the previous layer, and can't follow an image");
+        nn_fail(nn, "the epsilon of an rmsnorm must be more than 0");
         return;
     }
-    nn_layer_t *layer = nn_add(nn, NN_LAYERNORM);
-    if (layer == NULL)
-    {
-        return;
-    }
-    if (!nn_norm_create(nn, &layer->norm, "scale", "shift", width))
-    {
-        nn->failed = true;
-        return;
-    }
-    nn->width = width;
+    nn_norm_layer(nn, NN_RMSNORM, width, epsilon);
 }
 
 void nn_scores(nn_t *nn)
@@ -742,6 +789,10 @@ static tensor_t *nn_recurrent_step(tensor_pool_t *pool, const nn_layer_t *layer,
 
 static tensor_t *nn_norm(tensor_pool_t *pool, const nn_norm_t *norm, tensor_t *x)
 {
+    if (norm->epsilon != 0)
+    {
+        return tensor_mul(pool, tensor_rmsnorm(pool, x, norm->epsilon), norm->scale);
+    }
     return tensor_add(pool, tensor_mul(pool, tensor_layernorm(pool, x), norm->scale), norm->shift);
 }
 
@@ -757,10 +808,10 @@ static tensor_t *nn_sum(tensor_pool_t *pool, const nn_weights_t *weights, tensor
 }
 
 // Multiply by some weights, and split the result between the heads:
-// [batch, n, width] -> [batch, heads, n, width / heads]
+// [batch, n, width] -> [batch, heads, n, size]
 static tensor_t *nn_heads(tensor_pool_t *pool, tensor_t *x, const nn_weights_t *weights, uint32_t heads)
 {
-    uint32_t dims[] = {tensor_dim(x, 0), tensor_dim(x, 1), heads, tensor_dim(x, 2) / heads, 0};
+    uint32_t dims[] = {tensor_dim(x, 0), tensor_dim(x, 1), heads, tensor_dim(weights->w, 1) / heads, 0};
     return tensor_transpose(pool, tensor_reshape(pool, nn_sum(pool, weights, x), dims), 1, 2);
 }
 
@@ -788,22 +839,34 @@ static tensor_t *nn_remember(tensor_pool_t *pool, float *remembered, uint32_t le
 // new positions, and they look at the remembered ones too.
 static tensor_t *nn_attention(tensor_pool_t *pool, const nn_block_t *block, tensor_t *x, const nn_remembered_t *remembered, uint32_t length, uint32_t before)
 {
-    uint32_t batch = tensor_dim(x, 0), n = tensor_dim(x, 1), width = tensor_dim(x, 2);
-    tensor_t *q = nn_heads(pool, x, &block->query, block->heads);
-    tensor_t *k = nn_heads(pool, x, &block->key, block->heads);
-    tensor_t *v = nn_heads(pool, x, &block->value, block->heads);
+    const nn_transformer_t *about = &block->about;
+    uint32_t batch = tensor_dim(x, 0), n = tensor_dim(x, 1), heads = about->heads, shared = about->shared, size = about->width / heads;
+    tensor_t *q = nn_heads(pool, x, &block->query, heads);
+    tensor_t *k = nn_heads(pool, x, &block->key, shared);
+    tensor_t *v = nn_heads(pool, x, &block->value, shared);
+    if (about->turns > 0)
+    {
+        tensor_t *turns = tensor_turns(pool, before, n, size, about->turns);
+        q = tensor_rotate(pool, q, turns);
+        k = tensor_rotate(pool, k, turns);
+    }
     if (remembered != NULL)
     {
         k = nn_remember(pool, remembered->keys, length, before, k);
         v = nn_remember(pool, remembered->values, length, before, v);
     }
 
+    // Heads of queries which share their keys are next to each other, so to multiply
+    // them, they're one long head: [batch, shared, heads / shared * n, size]
+    uint32_t each = heads / shared * n, all = before + n;
+    q = shared < heads ? tensor_reshape(pool, q, (uint32_t[]){batch, shared, each, size, 0}) : q;
+
     // How well each query matches each key: [batch, heads, n, before + n]
     tensor_t *scores = tensor_matmul(pool, q, tensor_transpose(pool, k, 2, 3));
-    scores = tensor_mul(pool, scores, tensor_scalar(pool, 1 / sqrtf((float)(width / block->heads))));
+    scores = shared < heads ? tensor_reshape(pool, scores, (uint32_t[]){batch, heads, n, all, 0}) : scores;
+    scores = tensor_mul(pool, scores, tensor_scalar(pool, 1 / sqrtf((float)size)));
 
     // Hide what comes later
-    uint32_t all = before + n;
     tensor_t *mask = tensor_mat(pool, n, all, NULL);
     for (uint32_t i = 0; mask != NULL && i < n; i++)
     {
@@ -815,15 +878,24 @@ static tensor_t *nn_attention(tensor_pool_t *pool, const nn_block_t *block, tens
 
     // Turn the scores into shares, mix the values, and join the heads
     tensor_t *shares = tensor_softmax(pool, tensor_add(pool, scores, mask));
-    tensor_t *mixed = tensor_transpose(pool, tensor_matmul(pool, shares, v), 1, 2);
-    return nn_sum(pool, &block->mix, tensor_reshape(pool, mixed, (uint32_t[]){batch, n, width, 0}));
+    shares = shared < heads ? tensor_reshape(pool, shares, (uint32_t[]){batch, shared, each, all, 0}) : shares;
+    tensor_t *mixed = tensor_matmul(pool, shares, v);
+    mixed = shared < heads ? tensor_reshape(pool, mixed, (uint32_t[]){batch, heads, n, size, 0}) : mixed;
+    return nn_sum(pool, &block->mix, tensor_reshape(pool, tensor_transpose(pool, mixed, 1, 2), (uint32_t[]){batch, n, about->width, 0}));
 }
 
-// Each position by itself, through two linear layers
+// Each position by itself, through two linear layers, or three with a gate
 static tensor_t *nn_think(tensor_pool_t *pool, const nn_block_t *block, tensor_t *x)
 {
     tensor_t *h = nn_sum(pool, &block->think1, x);
-    h = block->options & NN_THINK_GELU ? tensor_gelu(pool, h) : tensor_relu(pool, h);
+    if (block->gate.w != NULL)
+    {
+        h = tensor_mul(pool, tensor_silu(pool, nn_sum(pool, &block->gate, x)), h);
+    }
+    else
+    {
+        h = block->about.options & NN_THINK_GELU ? tensor_gelu(pool, h) : tensor_relu(pool, h);
+    }
     return nn_sum(pool, &block->think2, h);
 }
 
@@ -840,17 +912,18 @@ static tensor_t *nn_transformer_run(tensor_pool_t *pool, const nn_block_t *block
     return tensor_add(pool, x, nn_think(pool, block, nn_norm(pool, &block->norm2, x)));
 }
 
-// Add each token's row to the row for its position. There can be some positions
-// before the first.
+// Add each token's row to the row for its position, if there's a table of those. There
+// can be some positions before the first.
 static tensor_t *nn_tokens_run(tensor_pool_t *pool, const nn_layer_t *layer, tensor_t *x, uint32_t before)
 {
-    uint32_t length = tensor_dim(layer->positions, 0);
+    uint32_t length = layer->length;
     if (tensor_ndims(x) != 2 || tensor_dtype(x) != TENSOR_INT32 || tensor_dim(x, 1) > length - before)
     {
         fprintf(stderr, "nn: tokens must be int32 [batch, n], with n at most %u\n", length);
         return NULL;
     }
-    return tensor_add(pool, tensor_gather(pool, layer->weights.w, x), tensor_slice(pool, layer->positions, before, tensor_dim(x, 1)));
+    tensor_t *rows = tensor_gather(pool, layer->weights.w, x);
+    return layer->positions ? tensor_add(pool, rows, tensor_slice(pool, layer->positions, before, tensor_dim(x, 1))) : rows;
 }
 
 // Run every layer. The state is for recurrent layers, and the memory is for
@@ -863,7 +936,7 @@ static tensor_t *nn_layers_run(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_st
     }
     // The state only changes if every layer works
     nn_state_t next = state ? *state : (nn_state_t){0};
-    uint32_t before = memory ? memory->n : 0, length = memory ? tensor_dim(nn->layers[0].positions, 0) : 0;
+    uint32_t before = memory ? memory->n : 0, length = memory ? nn->layers[0].length : 0;
     for (uint32_t i = 0; i < nn->nlayers && x != NULL; i++)
     {
         nn_layer_t *layer = &nn->layers[i];
@@ -951,6 +1024,7 @@ static tensor_t *nn_layers_run(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_st
             }
             break;
         case NN_LAYERNORM:
+        case NN_RMSNORM:
             x = nn_norm(pool, &layer->norm, x);
             break;
         case NN_SCORES:
@@ -1046,7 +1120,7 @@ nn_memory_t *nn_memory_create(tensor_pool_t *pool, nn_t *nn)
         fprintf(stderr, "nn: a memory needs a network which starts with nn_tokens\n");
         return NULL;
     }
-    uint32_t length = tensor_dim(nn->layers[0].positions, 0);
+    uint32_t length = nn->layers[0].length;
     nn_memory_t *memory = tensor_pool_alloc(pool, sizeof(nn_memory_t), NULL);
     if (memory == NULL || (memory->tokens = tensor_pool_alloc(pool, length * sizeof(int32_t), NULL)) == NULL)
     {
@@ -1058,7 +1132,7 @@ nn_memory_t *nn_memory_create(tensor_pool_t *pool, nn_t *nn)
     {
         if (nn->layers[i].type == NN_TRANSFORMER)
         {
-            size_t size = (size_t)length * tensor_dim(nn->layers[i].block.query.w, 0) * sizeof(float);
+            size_t size = (size_t)length * tensor_dim(nn->layers[i].block.key.w, 1) * sizeof(float);
             nn_remembered_t *layer = &memory->layers[i];
             layer->keys = tensor_pool_alloc(pool, size, NULL);
             layer->values = tensor_pool_alloc(pool, size, NULL);
@@ -1092,7 +1166,7 @@ uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, nn_memory_t *memory, int32_t
         fprintf(stderr, "nn: the network has more layers than when the memory was created\n");
         return 0;
     }
-    uint32_t length = tensor_dim(nn->layers[0].positions, 0);
+    uint32_t length = nn->layers[0].length;
     if (n == 0 || n > max || max - 1 > length)
     {
         fprintf(stderr, "nn: generating needs at least one token to start from, and at most %u in the end\n", length + 1);
@@ -1271,29 +1345,38 @@ void nn_print(nn_t *nn)
             printf("  %-8s %u -> %u\n", nn_layer_names[layer->type], tensor_dim(layer->weights.w, 0), tensor_dim(layer->weights.w, 1));
             break;
         case NN_TOKENS:
-            if (layer->weights.w == NULL || layer->positions == NULL)
+            if (layer->weights.w == NULL)
             {
                 printf("  tokens   (out of memory)\n");
                 break;
             }
-            printf("  tokens   %u of %u, up to %u at once\n", tensor_dim(layer->weights.w, 0), tensor_dim(layer->weights.w, 1), tensor_dim(layer->positions, 0));
+            printf("  tokens   %u of %u, up to %u at once\n", tensor_dim(layer->weights.w, 0), tensor_dim(layer->weights.w, 1), layer->length);
             break;
         case NN_TRANSFORMER:
+        {
             if (layer->block.query.w == NULL)
             {
                 printf("  transformer (out of memory)\n");
                 break;
             }
-            printf("  transformer %u, %u head%s%s%s%s\n", tensor_dim(layer->block.query.w, 0), layer->block.heads, layer->block.heads == 1 ? "" : "s",
-                   layer->block.options & NN_ATTENTION_BIAS ? ", with biases" : "", layer->block.options & NN_THINK_GELU ? ", gelu" : "", layer->block.query.down ? ", lora" : "");
+            const nn_transformer_t *about = &layer->block.about;
+            printf("  transformer %u, %u head%s", about->width, about->heads, about->heads == 1 ? "" : "s");
+            if (about->shared != about->heads)
+            {
+                printf(" sharing %u", about->shared);
+            }
+            printf("%s%s%s%s%s%s\n", about->options & NN_ATTENTION_BIAS ? ", with biases" : "", about->options & NN_THINK_GELU ? ", gelu" : "", about->options & NN_THINK_GATE ? ", gate" : "",
+                   about->turns > 0 ? ", turns" : "", about->rms > 0 ? ", rmsnorm" : "", layer->block.query.down ? ", lora" : "");
             break;
+        }
         case NN_LAYERNORM:
+        case NN_RMSNORM:
             if (layer->norm.scale == NULL)
             {
-                printf("  layernorm (out of memory)\n");
+                printf("  %s (out of memory)\n", nn_layer_names[layer->type]);
                 break;
             }
-            printf("  layernorm %u\n", tensor_dim(layer->norm.scale, 0));
+            printf("  %s %u\n", nn_layer_names[layer->type], tensor_dim(layer->norm.scale, 0));
             break;
         case NN_MAXPOOL2D:
             printf("  maxpool  %ux%u\n", layer->size, layer->size);
@@ -1387,14 +1470,24 @@ static bool nn_write(nn_t *nn, const char *path, tensor_dtype_t dtype)
         {
             ok = ok && tensor_gguf_add(file, nn_name(name, "", i, params[j].name), nn_pack(pool, params[j].t, nn_pack_type(nn, layer, &params[j], dtype), &blocks));
         }
-        if (layer->type == NN_EMBEDDING)
+        if (layer->type == NN_EMBEDDING || (layer->type == NN_TOKENS && layer->positions == NULL))
         {
             ok = ok && tensor_gguf_set_uint32(file, nn_name(name, NN_PREFIX, i, "length"), layer->length);
         }
         if (layer->type == NN_TRANSFORMER)
         {
-            ok = ok && tensor_gguf_set_uint32(file, nn_name(name, NN_PREFIX, i, "heads"), layer->block.heads);
-            ok = ok && (layer->block.options == 0 || tensor_gguf_set_uint32(file, nn_name(name, NN_PREFIX, i, "options"), layer->block.options));
+            // Those which are as in nn_transformer are left out
+            const nn_transformer_t *about = &layer->block.about;
+            ok = ok && tensor_gguf_set_uint32(file, nn_name(name, NN_PREFIX, i, "heads"), about->heads);
+            ok = ok && (about->options == 0 || tensor_gguf_set_uint32(file, nn_name(name, NN_PREFIX, i, "options"), about->options));
+            ok = ok && (about->shared == about->heads || tensor_gguf_set_uint32(file, nn_name(name, NN_PREFIX, i, "shared"), about->shared));
+            ok = ok && (about->think == 4 * about->width || tensor_gguf_set_uint32(file, nn_name(name, NN_PREFIX, i, "think"), about->think));
+            ok = ok && (about->turns == 0 || tensor_gguf_set_float32(file, nn_name(name, NN_PREFIX, i, "turns"), about->turns));
+            ok = ok && (about->rms == 0 || tensor_gguf_set_float32(file, nn_name(name, NN_PREFIX, i, "rms"), about->rms));
+        }
+        if (layer->type == NN_RMSNORM)
+        {
+            ok = ok && tensor_gguf_set_float32(file, nn_name(name, NN_PREFIX, i, "rms"), layer->norm.epsilon);
         }
         if (layer->type == NN_DROPOUT)
         {
@@ -1470,14 +1563,15 @@ static void nn_load_layer(nn_t *nn)
     }
 
     // The weight which gives the layer its sizes, and how many dimensions it has
-    const char *what = found == NN_TRANSFORMER ? "query" : found == NN_LAYERNORM ? "scale" : "weight";
+    const char *what = found == NN_TRANSFORMER ? "query" : found == NN_LAYERNORM || found == NN_RMSNORM ? "scale" : "weight";
     const uint8_t ndims[NN_LAYER_TYPES] = {
-        [NN_LINEAR] = 2, [NN_EMBEDDING] = 2, [NN_RNN] = 2, [NN_GRU] = 2, [NN_TOKENS] = 2, [NN_TRANSFORMER] = 2, [NN_CONV2D] = 4, [NN_LAYERNORM] = 1,
+        [NN_LINEAR] = 2, [NN_EMBEDDING] = 2, [NN_RNN] = 2, [NN_GRU] = 2, [NN_TOKENS] = 2, [NN_TRANSFORMER] = 2, [NN_CONV2D] = 4, [NN_LAYERNORM] = 1, [NN_RMSNORM] = 1,
     };
     tensor_t *w = tensor_gguf_get(nn->file, nn_name(name, "", nn->nlayers, what));
     bool ok = ndims[found] == 0 || (w != NULL && tensor_ndims(w) == ndims[found]);
     tensor_t *positions = NULL;
-    if (ok && found == NN_TOKENS)
+    uint32_t length = 0; // Only there without a table of positions
+    if (ok && found == NN_TOKENS && !tensor_gguf_get_uint32(nn->file, nn_name(name, NN_PREFIX, nn->nlayers, "length"), &length))
     {
         positions = tensor_gguf_get(nn->file, nn_name(name, "", nn->nlayers, "positions"));
         ok = positions != NULL && tensor_ndims(positions) == 2;
@@ -1546,13 +1640,25 @@ static void nn_load_layer(nn_t *nn)
         nn_gru(nn, tensor_dim(w, 0), tensor_dim(w, 1));
         break;
     case NN_TOKENS:
-        nn_tokens(nn, tensor_dim(w, 0), tensor_dim(w, 1), tensor_dim(positions, 0));
+        nn_tokens_create(nn, tensor_dim(w, 0), tensor_dim(w, 1), positions ? tensor_dim(positions, 0) : length, positions != NULL);
         break;
     case NN_TRANSFORMER:
     {
-        uint32_t options = 0; // It's only there if there are some
-        tensor_gguf_get_uint32(nn->file, nn_name(name, NN_PREFIX, nn->nlayers, "options"), &options);
-        nn_transformer_with(nn, tensor_dim(w, 0), nn_get_uint32(nn, "heads"), options);
+        // Only heads is always there
+        nn_transformer_t about = {.width = tensor_dim(w, 0), .heads = nn_get_uint32(nn, "heads")};
+        tensor_gguf_get_uint32(nn->file, nn_name(name, NN_PREFIX, nn->nlayers, "options"), &about.options);
+        tensor_gguf_get_uint32(nn->file, nn_name(name, NN_PREFIX, nn->nlayers, "shared"), &about.shared);
+        tensor_gguf_get_uint32(nn->file, nn_name(name, NN_PREFIX, nn->nlayers, "think"), &about.think);
+        tensor_gguf_get_float32(nn->file, nn_name(name, NN_PREFIX, nn->nlayers, "turns"), &about.turns);
+        tensor_gguf_get_float32(nn->file, nn_name(name, NN_PREFIX, nn->nlayers, "rms"), &about.rms);
+        nn_transformer_as(nn, &about);
+        break;
+    }
+    case NN_RMSNORM:
+    {
+        float epsilon = 0; // nn_rmsnorm says if it's missing
+        tensor_gguf_get_float32(nn->file, nn_name(name, NN_PREFIX, nn->nlayers, "rms"), &epsilon);
+        nn_rmsnorm(nn, tensor_dim(w, 0), epsilon);
         break;
     }
     case NN_LAYERNORM:
@@ -1655,7 +1761,7 @@ static bool nn_lora_add(nn_t *nn, uint32_t rank, tensor_math_rand_generator_t *r
             // One starts at zero, so at first nothing changes. They can't both be, as
             // then neither would have a gradient.
             added[i][j][0] = tensor_param(nn->pool, rng ? tensor_randn(nn->pool, rng, (uint32_t[]){width, rank, 0}, 1 / sqrtf((float)width)) : tensor_mat(nn->pool, width, rank, NULL));
-            added[i][j][1] = tensor_param(nn->pool, tensor_mat(nn->pool, rank, width, NULL));
+            added[i][j][1] = tensor_param(nn->pool, tensor_mat(nn->pool, rank, tensor_dim(j == 0 ? nn->layers[i].block.query.w : nn->layers[i].block.value.w, 1), NULL));
             ok = added[i][j][0] != NULL && added[i][j][1] != NULL;
             any = true;
         }
@@ -1779,12 +1885,15 @@ bool nn_lora_load(nn_t *nn, const char *path)
     for (uint32_t i = 0; ok && i < nn->nlayers; i++)
     {
         static const char *names[] = {"query.down", "query.up", "value.down", "value.up"};
-        uint32_t in = nn->layers[i].type == NN_TRANSFORMER ? tensor_dim(nn->layers[i].block.query.w, 0) : 0;
-        for (int j = 0; ok && in > 0 && j < 4; j++)
+        nn_weights_t *weights[NN_LORA_WEIGHTS];
+        nn_lora_weights(&nn->layers[i], weights);
+        for (int j = 0; ok && nn->layers[i].type == NN_TRANSFORMER && j < 4; j++)
         {
+            // The values are narrower than the queries when heads share them
+            const uint32_t in = tensor_dim(weights[j / 2]->w, 0), out = tensor_dim(weights[j / 2]->w, 1);
             char name[NN_NAME_SIZE];
             tensor_t *t = tensor_gguf_get(file, nn_name(name, "", i, names[j]));
-            ok = t != NULL && tensor_dtype(t) == TENSOR_FLOAT32 && tensor_ndims(t) == 2 && tensor_dim(t, 0) == (j % 2 ? rank : in) && tensor_dim(t, 1) == (j % 2 ? in : rank);
+            ok = t != NULL && tensor_dtype(t) == TENSOR_FLOAT32 && tensor_ndims(t) == 2 && tensor_dim(t, 0) == (j % 2 ? rank : in) && tensor_dim(t, 1) == (j % 2 ? out : rank);
             if (!ok)
             {
                 fprintf(stderr, "nn: %s is missing, or has the wrong shape or type\n", name);

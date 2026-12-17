@@ -45,6 +45,7 @@ static const char *names[] = {
     [OP_SIGMOID] = "sigmoid",
     [OP_RELU] = "relu",
     [OP_GELU] = "gelu",
+    [OP_SILU] = "silu",
     [OP_SUM] = "sum",
     [OP_MEAN] = "mean",
     [OP_MSE] = "mse",
@@ -54,6 +55,8 @@ static const char *names[] = {
     [OP_MAXPOOL2D] = "maxpool2d",
     [OP_TRANSPOSE] = "transpose",
     [OP_LAYERNORM] = "layernorm",
+    [OP_RMSNORM] = "rmsnorm",
+    [OP_ROTATE] = "rotate",
     [OP_GATHER] = "gather",
 };
 

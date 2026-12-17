@@ -86,6 +86,29 @@ int main(void)
     }
     check("layernorm: far from zero", equals(tensor_layernorm(pool, wide), (uint32_t[]){1, 4096, 0}, ones));
 
+    // The mean of the squares is 4, then a row of zeros
+    tensor_t *squares = tensor_mat(pool, 2, 4, (float[]){2, -2, 2, -2, 0, 0, 0, 0});
+    check("rmsnorm", equals(tensor_rmsnorm(pool, squares, 1e-12f), (uint32_t[]){2, 4, 0}, (float[]){1, -1, 1, -1, 0, 0, 0, 0}));
+    check("rmsnorm: epsilon", equals(tensor_rmsnorm(pool, squares, 12), (uint32_t[]){2, 4, 0}, (float[]){0.5f, -0.5f, 0.5f, -0.5f, 0, 0, 0, 0}));
+    check("rmsnorm: no epsilon", tensor_rmsnorm(pool, squares, 0) == NULL);
+
+    // Position 2 turns the first pair by 2 radians, and the second by 2 / sqrt(100)
+    tensor_t *points = tensor_mat(pool, 1, 4, (float[]){1, 0, 0, 1});
+    check("rotate", equals(tensor_rotate(pool, points, tensor_turns(pool, 2, 1, 4, 100)), (uint32_t[]){1, 4, 0}, (float[]){cosf(2), sinf(2), -sinf(0.2f), cosf(0.2f)}));
+    check("rotate: position 0 stays", equals(tensor_rotate(pool, points, tensor_turns(pool, 0, 1, 4, 100)), (uint32_t[]){1, 4, 0}, (float[]){1, 0, 0, 1}));
+    check("rotate: the wrong number of positions", tensor_rotate(pool, points, tensor_turns(pool, 0, 2, 4, 100)) == NULL);
+    check("rotate: an odd size", tensor_turns(pool, 0, 1, 3, 100) == NULL);
+
+    // What it's for: two rows multiplied together only depend on how far apart they are
+    tensor_t *one = tensor_mat(pool, 1, 4, (float[]){0.5f, -1, 2, 0.25f}), *two = tensor_mat(pool, 1, 4, (float[]){1, 3, -0.5f, 1});
+    float alike[2];
+    for (uint32_t i = 0; i < 2; i++)
+    {
+        const uint32_t at = i * 1000;
+        alike[i] = tensor_item(tensor_sum(pool, tensor_mul(pool, tensor_rotate(pool, one, tensor_turns(pool, at + 7, 1, 4, 100)), tensor_rotate(pool, two, tensor_turns(pool, at, 1, 4, 100)))));
+    }
+    check("rotate: only the distance counts", fabsf(alike[0] - alike[1]) < 1e-5f);
+
     tensor_pool_destroy(pool);
     return failures ? 1 : 0;
 }

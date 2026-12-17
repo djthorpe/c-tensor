@@ -15,6 +15,7 @@ typedef enum
     OP_SIGMOID,
     OP_RELU,
     OP_GELU,
+    OP_SILU,
     OP_SUM,
     OP_MEAN,
     OP_MSE,
@@ -24,6 +25,8 @@ typedef enum
     OP_MAXPOOL2D,
     OP_TRANSPOSE,
     OP_LAYERNORM,
+    OP_RMSNORM,
+    OP_ROTATE, // By the angles in b
     OP_GATHER,
 } tensor_op_t;
 
@@ -70,6 +73,7 @@ struct tensor_instance
     tensor_t *a;
     tensor_t *b;
     uint32_t size; // OP_UNFOLD, OP_MAXPOOL2D
+    float epsilon; // OP_RMSNORM
     uint8_t swap[2]; // OP_TRANSPOSE: the two dimensions, smallest first
     size_t offset; // OP_VIEW: where it starts in a
 

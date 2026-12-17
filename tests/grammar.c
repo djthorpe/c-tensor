@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <tensor/bpe.h>
+#include <tensor/gguf.h>
 #include <tensor/grammar.h>
 #include <tensor/math.h>
 #include <tensor/nn.h>
@@ -226,6 +227,33 @@ static void test_errors(tensor_pool_t *pool, tensor_bpe_t *bpe)
     check("errors", ok);
 }
 
+// Special tokens are never text, even when their names fit the rules
+static void test_special(tensor_pool_t *pool)
+{
+    const char *tokens[] = {"<|start|>", "<|end|>", "a", "b", "ab"}, *pairs[] = {"a b"};
+    tensor_gguf_t *file = tensor_gguf_create(pool);
+    tensor_gguf_set_string(file, "tokenizer.ggml.model", "gpt2");
+    tensor_gguf_set_string(file, "tokenizer.ggml.pre", "smollm");
+    tensor_gguf_set_uint32(file, "tokenizer.ggml.eos_token_id", 1);
+    tensor_gguf_set_strings(file, "tokenizer.ggml.tokens", tokens, 5);
+    tensor_gguf_set_strings(file, "tokenizer.ggml.merges", pairs, 1);
+    tensor_bpe_t *bpe = tensor_bpe_from_gguf(pool, file);
+    for (int end = 1; end >= -1; end -= 2)
+    {
+        tensor_grammar_t *g = bpe ? tensor_grammar_create(pool, bpe, end, "root ::= .+") : NULL;
+        bool ok = g != NULL;
+        // Accept, and then the same once allows has looked at every token
+        for (int i = 0; ok && i < 2; i++)
+        {
+            tensor_grammar_start(g);
+            ok = (i == 0 || !tensor_grammar_allows(g, 0)) && !tensor_grammar_accept(g, 0) && !tensor_grammar_accept(g, 1);
+            ok = ok && tensor_grammar_accept(g, 4);
+            ok = ok && (i == 0 || (!tensor_grammar_allows(g, 0) && tensor_grammar_allows(g, 1) == (end == 1))) && !tensor_grammar_accept(g, 0) && tensor_grammar_accept(g, 1) == (end == 1);
+        }
+        check(end == 1 ? "special tokens: only the end, once the text is complete" : "special tokens: with no end", ok);
+    }
+}
+
 int main(void)
 {
     tensor_pool_t *pool = tensor_pool_create((size_t)512 << 20);
@@ -239,6 +267,7 @@ int main(void)
     }
     tensor_bpe_t *bpe = tensor_bpe_train(pool, text, strlen(text), 330);
     test_rules(pool, bpe);
+    test_special(pool);
     test_errors(pool, bpe);
     test_limits(pool);
     const size_t used = tensor_pool_used(pool);

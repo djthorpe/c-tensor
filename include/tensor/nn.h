@@ -18,7 +18,7 @@
 // once: nn_forward returns NULL for a network that failed to build.
 
 // Maximum number of layers in a network
-#define NN_MAX_LAYERS 16
+#define NN_MAX_LAYERS 40
 
 // Opaque network
 typedef struct nn_instance nn_t;
@@ -136,6 +136,13 @@ void nn_gru(nn_t *nn, uint32_t in, uint32_t hidden);
 void nn_tokens(nn_t *nn, uint32_t count, uint32_t width, uint32_t length);
 
 /**
+ * The same without the table of positions, for transformers which turn their queries
+ * and keys instead: see nn_transformer_t. length is still the most tokens it can read
+ * at once.
+ */
+void nn_tokens_only(nn_t *nn, uint32_t count, uint32_t width, uint32_t length);
+
+/**
  * Add a transformer block, which takes and returns [batch, n, width]:
  *
  *     x = x + attention(layernorm(x))
@@ -156,7 +163,46 @@ void nn_transformer(nn_t *nn, uint32_t width, uint32_t heads);
  */
 #define NN_ATTENTION_BIAS 1u // Add a bias after each matrix in the attention
 #define NN_THINK_GELU 2u     // Use gelu in place of relu: see tensor_gelu
+#define NN_THINK_GATE 4u     // Think with a gate, as below
 void nn_transformer_with(nn_t *nn, uint32_t width, uint32_t heads, uint32_t options);
+
+/**
+ * Everything about a transformer block which can differ. Only width and heads are
+ * needed, and anything which is zero is as in nn_transformer.
+ *
+ * Networks since GPT-2 have most of these. This is a block of SmolLM2-135M:
+ *
+ *     nn_transformer_as(net, &(nn_transformer_t){.width = 576, .heads = 9, .shared = 3,
+ *         .think = 1536, .turns = 100000, .rms = 1e-5f, .options = NN_THINK_GATE});
+ */
+typedef struct
+{
+    uint32_t width, heads;
+
+    // How many heads of keys and values there are. With fewer of them than queries,
+    // several heads of queries share each one. It has to divide heads.
+    uint32_t shared;
+
+    // How many values there are between the two linear layers which think
+    uint32_t think;
+
+    // Turn the queries and keys by an angle which depends on their position, with this
+    // as the base: see tensor_turns. The network then needs no table of positions, so
+    // start it with nn_tokens_only.
+    float turns;
+
+    // Use tensor_rmsnorm in place of tensor_layernorm, with this as epsilon. It has a
+    // scale, and no shift.
+    float rms;
+
+    // With NN_THINK_GATE, there's a third matrix, whose output is multiplied in:
+    //
+    //     think2(silu(gate(x)) * think1(x))
+    //
+    // Then none of the three has a bias.
+    uint32_t options;
+} nn_transformer_t;
+void nn_transformer_as(nn_t *nn, const nn_transformer_t *about);
 
 /**
  * Bring each row to a mean of 0 and a variance of 1, then multiply by a scale
@@ -164,6 +210,12 @@ void nn_transformer_with(nn_t *nn, uint32_t width, uint32_t heads, uint32_t opti
  * tensor_layernorm.
  */
 void nn_layernorm(nn_t *nn, uint32_t width);
+
+/**
+ * Bring the mean of the squares of each row to 1, then multiply by a scale, which is
+ * trained. See tensor_rmsnorm.
+ */
+void nn_rmsnorm(nn_t *nn, uint32_t width, float epsilon);
 
 /**
  * Score every token, by how alike the input is to its row in the table from
@@ -325,7 +377,7 @@ void nn_zero_grad(nn_t *nn);
 
 /**
  * Return the weights of a layer, counting from zero in the order they were
- * added, or NULL if it has none, or is nn_transformer or nn_layernorm. For
+ * added, or NULL if it has none, or is nn_transformer, nn_layernorm or nn_rmsnorm. For
  * nn_tokens, it's the table of tokens.
  */
 tensor_t *nn_weight(nn_t *nn, uint32_t layer);

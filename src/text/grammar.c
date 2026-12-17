@@ -946,7 +946,7 @@ static void check_tokens(tensor_grammar_t *g)
             }
             g->place[fits + 2] = to + left;
         }
-        g->allowed[token] = size > 0 && fits == size;
+        g->allowed[token] = size > 0 && fits == size && !tensor_bpe_is_special(g->bpe, token);
     }
     if (g->end >= 0 && (uint32_t)g->end < g->ntokens)
     {
@@ -1060,6 +1060,10 @@ bool tensor_grammar_accept(tensor_grammar_t *g, int32_t token)
     if (token == g->end)
     {
         return tensor_grammar_can_end(g);
+    }
+    if (tensor_bpe_is_special(g->bpe, token))
+    {
+        return false; // Even if its name fits the rules
     }
     if (g->nnodes > MAX_NODES / 2)
     {
