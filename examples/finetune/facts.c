@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -100,6 +101,12 @@ static bool answer(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_b
     return true;
 }
 
+bool country_starts(const char *text, const country_t *country)
+{
+    const size_t size = strlen(country->capital);
+    return strncmp(text, country->capital, size) == 0 && !isalpha((unsigned char)text[size]) && (unsigned char)text[size] < 128;
+}
+
 bool country_ask(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_bpe_t *bpe, const country_t *country, ask_t how, int *mark)
 {
     char prompt[512], said[64];
@@ -114,7 +121,7 @@ bool country_ask(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_bpe
         fprintf(stderr, "can't ask about %s\n", country->name);
         return false;
     }
-    *mark = strncmp(said, UNSURE, strlen(UNSURE)) == 0 ? -1 : strncmp(said, country->capital, strlen(country->capital)) == 0;
+    *mark = strncmp(said, UNSURE, strlen(UNSURE)) == 0 ? -1 : country_starts(said, country);
     return true;
 }
 

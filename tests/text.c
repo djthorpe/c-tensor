@@ -112,6 +112,12 @@ static void test_pick(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
 
     tensor_t *logits = tensor_mat(pool, 1, 4, NULL);
     check("pick: none allowed", tensor_pick(pool, rng, logits, &(tensor_pick_t){.allowed = is_none}, NULL, 0) == -1);
+    tensor_t *certain = tensor_mat(pool, 1, 4, (float[]){0, -INFINITY, 0, -INFINITY});
+    check("pick: those allowed have no chance", tensor_pick(pool, rng, certain, &(tensor_pick_t){.allowed = is_odd, .data = &asked}, NULL, 0) == -1 &&
+                                                    tensor_pick(pool, rng, certain, &(tensor_pick_t){.temperature = 1, .allowed = is_odd, .data = &asked}, NULL, 0) == -1);
+    check("pick: infinite temperature", tensor_pick(pool, rng, logits, &(tensor_pick_t){.temperature = INFINITY}, NULL, 0) == -1);
+    check("pick: scores which aren't numbers", tensor_pick(pool, rng, tensor_mat(pool, 1, 2, (float[]){0, NAN}), NULL, NULL, 0) == -1 &&
+                                                   tensor_pick(pool, rng, tensor_mat(pool, 1, 2, (float[]){0, INFINITY}), NULL, NULL, 0) == -1);
     check("pick: out of range", tensor_pick(pool, rng, logits, &(tensor_pick_t){.temperature = -1}, NULL, 0) == -1 && tensor_pick(pool, rng, logits, &(tensor_pick_t){.top_p = 1.1f}, NULL, 0) == -1 &&
                                     tensor_pick(pool, rng, logits, &(tensor_pick_t){.repeat = -1}, NULL, 0) == -1 && tensor_pick(pool, rng, logits, &(tensor_pick_t){.top_p = NAN}, NULL, 0) == -1);
     check("pick: more than one row", tensor_pick(pool, rng, tensor_mat(pool, 2, 2, NULL), NULL, NULL, 0) == -1 && tensor_pick(pool, rng, NULL, NULL, NULL, 0) == -1);

@@ -43,6 +43,10 @@ typedef struct
 // Returns false, after printing the reason, on error.
 bool countries_load(const char *path, countries_t *countries);
 
+// Whether a text starts with the capital of a country, as a whole word: "Romeo" doesn't
+// start with Rome
+bool country_starts(const char *text, const country_t *country);
+
 // Ask for the capital of one country, taking the likeliest token each time. Sets mark to
 // 1 if it's right, 0 if it's wrong, or -1 if it says that it doesn't know. Returns false,
 // after printing the reason, if the network couldn't be asked.

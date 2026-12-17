@@ -800,9 +800,9 @@ int32_t tensor_pick(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, tens
         debug("tensor_pick: need float32 [1, classes] logits, with values\n");
         return -1;
     }
-    if (!(pick->temperature >= 0) || !(pick->repeat >= 0) || !isfinite(pick->repeat) || !(pick->top_p >= 0 && pick->top_p <= 1))
+    if (!(pick->temperature >= 0) || !isfinite(pick->temperature) || !(pick->repeat >= 0) || !isfinite(pick->repeat) || !(pick->top_p >= 0 && pick->top_p <= 1))
     {
-        debug("tensor_pick: temperature and repeat can't be negative, and top_p is from 0 to 1\n");
+        debug("tensor_pick: temperature and repeat can't be negative or infinite, and top_p is from 0 to 1\n");
         return -1;
     }
     const uint32_t cols = logits->dims[1];
@@ -814,20 +814,12 @@ int32_t tensor_pick(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, tens
     float *scores = copy->data;
     if (pick->allowed != NULL)
     {
-        bool any = false;
         for (uint32_t i = 0; i < cols; i++)
         {
-            if (pick->allowed(pick->data, (int32_t)i))
+            if (!pick->allowed(pick->data, (int32_t)i))
             {
-                any = true;
-                continue;
+                scores[i] = -INFINITY;
             }
-            scores[i] = -INFINITY;
-        }
-        if (!any)
-        {
-            debug("tensor_pick: no token is allowed\n");
-            return -1;
         }
     }
     if (pick->repeat > 0)
@@ -848,6 +840,23 @@ int32_t tensor_pick(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, tens
                 scores[tokens[i]] -= less;
             }
         }
+    }
+
+    // A score of -INFINITY has no chance, whether it was there before or it's from allowed
+    bool any = false;
+    for (uint32_t i = 0; i < cols; i++)
+    {
+        if (isnan(scores[i]) || scores[i] == INFINITY)
+        {
+            debug("tensor_pick: token %u has a score which isn't a number, or is infinite\n", i);
+            return -1;
+        }
+        any = any || scores[i] > -INFINITY;
+    }
+    if (!any)
+    {
+        debug("tensor_pick: no token can be picked\n");
+        return -1;
     }
 
     // At zero it's the likeliest, which these would keep anyway

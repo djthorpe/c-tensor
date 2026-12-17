@@ -189,8 +189,7 @@ static bool measure_capitals(const writer_t *w, const countries_t *countries, co
         {
             return false;
         }
-        const char *capital = countries->all[i].capital;
-        result->capitals += strncmp(said + (said[0] == ' '), capital, strlen(capital)) == 0;
+        result->capitals += country_starts(said + (said[0] == ' '), &countries->all[i]);
     }
     return true;
 }
