@@ -44,7 +44,9 @@ typedef struct tensor_grammar_instance tensor_grammar_t;
  *                    tokens.
  * @param bpe         The tokenizer, which must last as long as the grammar
  * @param end         The token which ends a text, as for nn_generate. It's only
- *                    allowed where the text fits the rules. -1 if there isn't one.
+ *                    allowed where the text fits the rules. nn_generate needs one,
+ *                    or it fails once the text is complete and nothing else fits.
+ *                    -1 is for reading tokens with tensor_grammar_accept.
  * @param rules       The rules. They aren't needed afterwards.
  * @return            The grammar, or NULL, after printing the reason, on error. One
  *                    is a rule which can start with itself, as "a ::= a | b" does, or
@@ -83,6 +85,9 @@ bool tensor_grammar_can_end(tensor_grammar_t *grammar);
  *
  * The rules are only for the new tokens, and not for those it starts from. A text
  * which is cut off at max may not be complete: see tensor_grammar_can_end.
+ *
+ * It replaces allowed, picked and data in pick, and keeps the rest. To rule out other
+ * tokens too, write an allowed which also calls tensor_grammar_allows.
  */
 tensor_pick_t tensor_grammar_pick(tensor_grammar_t *grammar, tensor_pick_t pick);
 

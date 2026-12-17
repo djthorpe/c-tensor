@@ -140,6 +140,7 @@ static void test_rules(tensor_pool_t *pool, tensor_bpe_t *bpe)
 
     const char *good[] = {"{}", "{ }", "{\"a\":1}", "{\"a\": [1, -2.5e+3, {\"b\": null}, []], \"c\\n\\u00e9\": \"\xC3\xA9 \\\"x\\\"\"}"};
     const char *bad[] = {"", "{", "[]", "{a: 1}", "{\"a\": 01}", "{\"a\": 1,}", "{\"a\": \"\\x\"}", "{\"a\": \"b\nc\"}", "{\"a\": 1}}", "{\"a\": tru}"};
+    ok = true;
     for (size_t i = 0; i < sizeof(good) / sizeof(good[0]); i++)
     {
         ok = ok && fits(pool, bpe, JSON, good[i]);
