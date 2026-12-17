@@ -96,3 +96,7 @@ Less. With 1,000 correctly labelled digits, the same network gives:
 The decay and dropout values were chosen by trying several and testing on 10,000 *training* images which this example doesn't use. Choosing them with the test set would be a quiet way of overfitting to it, and the test accuracy would look better than it should. Data set aside for making choices is called a **validation set**.
 
 The program exits with a failure unless all three beat the plain network by at least 3 points.
+
+## What limits it
+
+Both methods hold back a network which isn't well suited to pictures. Each pixel has weights of its own, so what it learns about a shape in one place is no use anywhere else. A network which looks for the same shapes everywhere needs far fewer weights, and does better: see [conv](../conv/README.md).

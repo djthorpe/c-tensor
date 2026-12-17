@@ -89,3 +89,7 @@ A relu's slope is 1 for positive inputs, so it doesn't shrink gradients as a sig
 What Adam does offer is a learning rate which rarely needs much tuning: 0.001 to 0.003 works well on both networks, where SGD's best went from 0.5 to 2.
 
 The program exits with a failure if any of the three ends below 90%.
+
+## What limits it
+
+A better optimiser gets the loss down faster, but only on the images it's trained on. That's fine with 60,000 of them. With only a few, a network can learn them by heart, mistakes included, and then a lower loss is no help. [overfitting](../overfitting/README.md) shows this happening, and two ways to hold it back.

@@ -34,7 +34,7 @@ static bool write_text(tensor_pool_t *pool, const writer_t *writer, const char *
     }
     int32_t tokens[MAX_TOKENS];
     memcpy(tokens, tensor_data_int32(t), n * sizeof(int32_t));
-    n = nn_generate(pool, writer->net, writer->memory, tokens, n, n + WRITE, tensor_bpe_end(writer->bpe), TEMPERATURE);
+    n = nn_generate(pool, writer->net, writer->memory, tokens, n, n + WRITE, tensor_bpe_end(writer->bpe), &(tensor_pick_t){.temperature = TEMPERATURE});
     char *text = n > 0 ? tensor_bpe_decode(pool, writer->bpe, tokens, n) : NULL;
     if (text != NULL)
     {

@@ -87,7 +87,7 @@ static bool write_text(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tens
     int32_t tokens[MAX_TOKENS];
     memcpy(tokens, tensor_data_int32(t), n * sizeof(int32_t));
     double start = now();
-    uint32_t total = nn_generate(pool, net, memory, tokens, n, n + WRITE, tensor_bpe_end(bpe), TEMPERATURE);
+    uint32_t total = nn_generate(pool, net, memory, tokens, n, n + WRITE, tensor_bpe_end(bpe), &(tensor_pick_t){.temperature = TEMPERATURE});
     *time += now() - start;
     *count += total - n;
     char *text = total > 0 ? tensor_bpe_decode(pool, bpe, tokens, total) : NULL;

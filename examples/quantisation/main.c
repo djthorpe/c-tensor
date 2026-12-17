@@ -94,7 +94,7 @@ static double write_texts(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, t
         int32_t text[LENGTH + 1];
         memcpy(text, tensor_data_int32(prompt), n * sizeof(int32_t));
         tensor_pool_zero(pool);
-        if (nn_generate(pool, net, memory, text, n, LENGTH + 1, -1, TEMPERATURE) == 0)
+        if (nn_generate(pool, net, memory, text, n, LENGTH + 1, -1, &(tensor_pick_t){.temperature = TEMPERATURE}) == 0)
         {
             return 0;
         }

@@ -121,7 +121,7 @@ static bool write_text(tensor_pool_t *pool, nn_t *net, tensor_bpe_t *bpe, const 
     }
     uint32_t n = tensor_nelems(t);
     memcpy(tokens, tensor_data_int32(t), n * sizeof(int32_t));
-    n = nn_generate(pool, net, NULL, tokens, n, n + size, -1, 0.8f);
+    n = nn_generate(pool, net, NULL, tokens, n, n + size, -1, &(tensor_pick_t){.temperature = 0.8f});
     char *text = n > 0 ? tensor_bpe_decode(pool, bpe, tokens, n) : NULL;
     if (text == NULL)
     {

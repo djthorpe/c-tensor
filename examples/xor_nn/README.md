@@ -33,3 +33,7 @@ make xor_nn
 - `tensor_mse` is one op, with one backward step, `2(y − target)/N`, rather than `sub`, `mul` and `mean`.
 - Weights start with standard deviation `1/√in` rather than 1, so the network's starting loss differs slightly.
 - The program exits with a failure if any answer is wrong.
+
+## What limits it
+
+XOR only has four possible inputs, and the network is trained on all of them. So this says nothing about how well it copes with something it hasn't seen, which is the reason for training most networks. [iris](../iris/README.md) keeps some real flowers apart to find out.

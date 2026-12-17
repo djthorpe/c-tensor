@@ -1004,7 +1004,7 @@ tensor_t *nn_forward_step_train(tensor_pool_t *pool, nn_t *nn, tensor_t *x, nn_s
 
 // Read the tokens, and pick the next one. With a memory, it only reads those
 // which are new. Returns -1 on error.
-static int32_t nn_next_token(tensor_pool_t *pool, nn_t *nn, nn_memory_t *memory, const int32_t *tokens, uint32_t n, float temperature)
+static int32_t nn_next_token(tensor_pool_t *pool, nn_t *nn, nn_memory_t *memory, const int32_t *tokens, uint32_t n, const tensor_pick_t *pick)
 {
     if (memory != NULL)
     {
@@ -1036,8 +1036,7 @@ static int32_t nn_next_token(tensor_pool_t *pool, nn_t *nn, nn_memory_t *memory,
     // Only the prediction at the last position is new
     uint32_t nrows = tensor_dim(logits, 1);
     tensor_t *rows = tensor_reshape(pool, logits, (uint32_t[]){nrows, count, 0});
-    tensor_t *next = tensor_sample(pool, nn->rng, tensor_slice(pool, rows, nrows - 1, 1), temperature);
-    return next ? tensor_data_int32(next)[0] : -1;
+    return tensor_pick(pool, nn->rng, tensor_slice(pool, rows, nrows - 1, 1), pick, tokens, n);
 }
 
 nn_memory_t *nn_memory_create(tensor_pool_t *pool, nn_t *nn)
@@ -1072,7 +1071,7 @@ nn_memory_t *nn_memory_create(tensor_pool_t *pool, nn_t *nn)
     return memory;
 }
 
-uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, nn_memory_t *memory, int32_t *tokens, uint32_t n, uint32_t max, int32_t end, float temperature)
+uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, nn_memory_t *memory, int32_t *tokens, uint32_t n, uint32_t max, int32_t end, const tensor_pick_t *pick)
 {
     if (nn == NULL || nn->failed)
     {
@@ -1105,7 +1104,7 @@ uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, nn_memory_t *memory, int32_t
     {
         // Only the token is needed afterwards, so free everything else
         size_t used = tensor_pool_used(pool);
-        int32_t token = nn_next_token(pool, nn, memory, tokens, n, temperature);
+        int32_t token = nn_next_token(pool, nn, memory, tokens, n, pick);
         tensor_pool_rewind(pool, used);
         if (token < 0)
         {

@@ -127,5 +127,6 @@ The results can differ in the last digit or so, because the numbers are added up
 
 - **Waiting.** The CPU sends one operation and waits for it before going on. While it waits it does nothing, and while it works the GPU does nothing. A program which knows everything that's coming can send it all at once, and train more than twice as fast: see [lazy](../lazy/README.md#sending-it-all-at-once).
 - **Memory.** One step with the largest network here uses almost 2 GB, as every result is kept until the end of the step. Most of them aren't needed for that long: see [lazy](../lazy/README.md).
+- **Letters.** A faster computer makes it possible to learn from whole books. But reading them a letter at a time is a lot of steps for very little meaning. [tokens](../tokens/README.md) cuts them into larger pieces.
 
 The program exits with a failure if there's no GPU to use, or if the losses differ.

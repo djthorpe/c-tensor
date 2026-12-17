@@ -102,3 +102,7 @@ Test accuracy: 93.3%
 - **Overfitting.** Test accuracy peaks around step 400 then drops a little, while training accuracy keeps rising. The network starts fitting quirks of its 120 training flowers that don't carry over to new ones. Stopping early, or a smaller network, avoids that.
 
 The program exits with a failure if test accuracy is below 90%.
+
+## What limits it
+
+Somebody had to decide which four measurements matter, and then take them for every flower. For many things, such as a picture, nobody can say what to measure. In [mnist](../mnist/README.md), the network is given all the pixels, and works out for itself what to look for.

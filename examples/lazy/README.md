@@ -173,5 +173,6 @@ This library does it like ggml, but only if you ask. Running straight away is ea
 - **Some of the work is still on the CPU.** It picks which numbers to [drop](../overfitting/README.md#dropout), and changes the weights at the end. The GPU waits while it does.
 - **Writing text doesn't use it.** `nn_generate` always runs straight away, because it copies what it [remembers](../faster_writing/README.md) while the network runs. It only needs a few megabytes.
 - **The list is planned again for every step,** though it's the same each time. For this network that takes no time worth measuring.
+- **The trained network is as large as before.** This saves memory for the results in between, not for the weights, which still take 32 bits each. [quantisation](../quantisation/README.md) stores them in fewer.
 
 The program exits with a failure unless the first three losses are exactly the same, and the last is within 0.001 of them.

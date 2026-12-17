@@ -148,3 +148,7 @@ Some of these are hard for a person too. But the network also has a real weaknes
 - `mnist.c` reads the IDX files: a short header with the shape, then one byte per pixel.
 - `download.sh` checks each file's SHA-256, and tries a second mirror if the first fails.
 - MNIST is by Yann LeCun, Corinna Cortes and Christopher Burges, made from NIST's original images. [Keras lists its licence](https://keras.io/api/datasets/mnist/) as Creative Commons Attribution-Share Alike 3.0.
+
+## What limits it
+
+The weights are adjusted in the simplest way there is: a small step against the gradient, with the same learning rate for all of them. With more layers that can be very slow to get going. [optimisers](../optimisers/README.md) tries two better ways on a deeper network.

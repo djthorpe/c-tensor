@@ -335,7 +335,7 @@ The 38 countries were tried this way too, with a sentence like "Madrid is the ca
 
 ## What limits it
 
-- **It only answers one kind of question.** It was trained on "What is the capital of ...?", so that's the only kind it has practised. A chatbot is fine-tuned on thousands of different questions and requests, each with a good answer, until it follows instructions which it has never seen. That's called **instruction tuning**, and it's the next step from here.
+- **It only answers one kind of question.** It was trained on "What is the capital of ...?", so that's the only kind it has practised. A chatbot is fine-tuned on thousands of different questions and requests, each with a good answer, until it follows instructions which it has never seen. That's called **instruction tuning**, as in [instruct](../instruct/README.md).
 - **It refuses too much.** Each example has one right answer, so there's no way to say that a wrong capital is worse than "I don't know", or that refusing what it knows is bad too. Training on pairs of answers, where one is better than the other, can do that. It's called **preference tuning**, and usually comes after instruction tuning.
 - **It can't look anything up.** New facts have to be put in front of the question by somebody else. Larger networks are trained to ask for a search themselves, and then read the result. That's called **tool calling**.
 - **It needs a lot of memory.** Even with LoRA, each step takes 5.9 GB, as it keeps the results of every layer until the gradients have been worked out.

@@ -2,29 +2,25 @@
 
 A small tensor library in C, written to learn how neural networks train.
 
-- float32 tensors, up to 4 dimensions, allocated from memory pools; int32 tensors for labels.
-- Views, which share values without copying them: `slice` and `reshape`.
-- Operations: `add`, `sub`, `mul` (with broadcasting), `matmul`, `transpose`, `tanh`,
-  `sigmoid`, `relu`, `softmax`, `layernorm`, `sum`, `mean`, `argmax`, `sample`, `gather`, `conv2d`, `maxpool2d`, and `mse` and
-  `cross_entropy` losses.
-- Reverse-mode autograd: each operation records its inputs; `tensor_backward`
-  runs them in reverse with the chain rule.
-- Running straight away, or [later from a list](examples/lazy/README.md), which needs much less memory, and less than half of the time with a GPU.
-- Optimisers: gradient descent with `tensor_sgd`, `tensor_momentum` and `tensor_adam`.
-- Against overfitting: `tensor_weight_decay` and `tensor_dropout`.
-- Against steps which go too far: gradient clipping, with `tensor_clip_grad`.
-- A small layer API (`tensor/nn.h`) for building networks from linear, convolution, embedding, recurrent (RNN and GRU), transformer and activation layers.
-- Writing text with a small GPT, using `nn_generate`, which can [remember what it has read](examples/faster_writing/README.md).
-- Running [GPT-2](examples/gpt2/README.md), with the weights OpenAI published, and [training it some more](examples/finetune/README.md), with or without LoRA.
-- Teaching it to [answer questions](examples/instruct/README.md), and to [say when it doesn't know](examples/preference/README.md).
-- Turning text into tokens and back, with byte-pair encoding (`tensor/bpe.h`). It can learn its own tokens, or load GPT-2's.
-- The slowest operations on the [GPU of a Mac](examples/metal/README.md), with Metal.
-- Saving and loading networks as [GGUF](examples/digits/README.md) files, the format llama.cpp uses (`tensor/gguf.h`).
-- Storing a trained network in [16, 8 or 4 bits for each weight](examples/quantisation/README.md), with `nn_save_as`.
+- **Tensors:** float32, up to 4 dimensions, allocated from memory pools. int32 for labels and tokens.
+- **Operations:** arithmetic with broadcasting, matrix multiplication, convolution, activations, normalisation, and views which share values without copying them.
+- **Autograd:** gradients, worked out from the result back to the weights with the chain rule.
+- **Lazy running:** operations can be planned first and run later, in much less memory.
+- **Losses:** mean squared error, cross-entropy, and direct preference optimisation (DPO).
+- **Optimisers:** gradient descent, momentum and Adam, with weight decay, dropout and gradient clipping.
+- **Layers:** linear, convolution, embedding, RNN, GRU and transformer, to build networks from (`tensor/nn.h`).
+- **LoRA:** fine-tuning a network by training a few extra numbers.
+- **Text generation:** with a KV cache, temperature, top-k, top-p and a repeat penalty.
+- **Tokenizer:** byte-pair encoding, which learns its own tokens or loads GPT-2's (`tensor/bpe.h`).
+- **Files:** saving and loading GGUF, the format llama.cpp uses (`tensor/gguf.h`).
+- **Quantisation:** weights in 16, 8 or 4 bits.
+- **GPU:** the slowest operations on a Mac, with Metal.
+
+The [examples](examples/README.md) show each of these, from a network which learns XOR to fine-tuning GPT-2.
 
 ## Setup
 
-You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). The `mnist`, `tokens`, `books_gpt`, `gpt2`, `finetune`, `instruct` and `preference` examples also use curl, to download their data.
+You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). The `mnist`, `tokens`, `books_gpt`, `gpt2`, `sampling`, `finetune`, `instruct` and `preference` examples also use curl, to download their data.
 
 On macOS, Apple's command line tools include git, make and clang. CMake comes from [Homebrew](https://brew.sh):
 
@@ -94,6 +90,7 @@ make CTENSOR_METAL=ON faster_writing # write the same text with and without reme
 make CTENSOR_METAL=ON lazy # train a GPT in less than a third of the memory, and half of the time, by planning ahead
 make CTENSOR_METAL=ON quantisation # store the network trained on books in fewer bits
 make CTENSOR_METAL=ON gpt2     # write with GPT-2, using the weights OpenAI published (downloads 330 MB the first time)
+make CTENSOR_METAL=ON sampling # write with GPT-2 again, picking the next token in several ways
 make CTENSOR_METAL=ON finetune # train GPT-2 some more on the books, then write with it (about half an hour the first time)
 make CTENSOR_METAL=ON instruct # teach GPT-2 to answer questions, then ask it some (downloads another 13 MB the first time)
 make CTENSOR_METAL=ON preference # show it which of two answers is better, so that it says when it doesn't know

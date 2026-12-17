@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -85,7 +86,7 @@ static bool answer(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_b
         return false;
     }
     memcpy(tokens, tensor_data_int32(t), n * sizeof(int32_t));
-    uint32_t total = nn_generate(pool, net, memory, tokens, n, n + ANSWER, tensor_bpe_end(bpe), 0);
+    uint32_t total = nn_generate(pool, net, memory, tokens, n, n + ANSWER, tensor_bpe_end(bpe), NULL);
     if (total == 0)
     {
         return false;
@@ -100,7 +101,13 @@ static bool answer(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_b
     return true;
 }
 
-int country_ask(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_bpe_t *bpe, const country_t *country, ask_t how, char text[64])
+bool country_starts(const char *text, const country_t *country)
+{
+    const size_t size = strlen(country->capital);
+    return strncmp(text, country->capital, size) == 0 && !isalpha((unsigned char)text[size]) && (unsigned char)text[size] < 128;
+}
+
+bool country_ask(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_bpe_t *bpe, const country_t *country, ask_t how, int *mark)
 {
     char prompt[512], said[64];
     int used = 0;
@@ -111,29 +118,32 @@ int country_ask(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_bpe_
     snprintf(prompt + used, sizeof(prompt) - (size_t)used, how == ASK_QUESTION ? QUESTION : "The capital of %s is the city of", country->name);
     if (!answer(pool, net, memory, bpe, prompt, said))
     {
-        said[0] = 0;
+        fprintf(stderr, "can't ask about %s\n", country->name);
+        return false;
     }
-    if (text != NULL)
-    {
-        memcpy(text, said, sizeof(said));
-    }
-    return strncmp(said, UNSURE, strlen(UNSURE)) == 0 ? -1 : strncmp(said, country->capital, strlen(country->capital)) == 0;
+    *mark = strncmp(said, UNSURE, strlen(UNSURE)) == 0 ? -1 : country_starts(said, country);
+    return true;
 }
 
-answers_t countries_ask(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_bpe_t *bpe, const countries_t *countries, ask_t how, bool taught)
+bool countries_ask(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_bpe_t *bpe, const countries_t *countries, ask_t how, bool taught, answers_t *answers)
 {
-    answers_t answers = {0};
+    *answers = (answers_t){0};
     for (int i = 0; i < countries->n; i++)
     {
-        if (countries->all[i].taught == taught)
+        int mark;
+        if (countries->all[i].taught != taught)
         {
-            int right = country_ask(pool, net, memory, bpe, &countries->all[i], how, NULL);
-            answers.right += right == 1;
-            answers.wrong += right == 0;
-            answers.unsure += right == -1;
+            continue;
         }
+        if (!country_ask(pool, net, memory, bpe, &countries->all[i], how, &mark))
+        {
+            return false;
+        }
+        answers->right += mark == 1;
+        answers->wrong += mark == 0;
+        answers->unsure += mark == -1;
     }
-    return answers;
+    return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -295,7 +305,12 @@ int articles_ask(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_bpe
     for (int i = 0; i < ARTICLE_QUESTIONS; i++)
     {
         char said[64] = "";
-        bool ok = answer(pool, net, memory, bpe, questions[i].prompt, said) && strncmp(said, questions[i].answer, strlen(questions[i].answer)) == 0;
+        if (!answer(pool, net, memory, bpe, questions[i].prompt, said))
+        {
+            fprintf(stderr, "can't ask: %s\n", questions[i].prompt);
+            return -1;
+        }
+        bool ok = strncmp(said, questions[i].answer, strlen(questions[i].answer)) == 0;
         printf("    %s %s [%s]\n", ok ? "right" : "wrong", questions[i].prompt, said);
         right += ok;
     }

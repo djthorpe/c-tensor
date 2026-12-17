@@ -40,6 +40,107 @@ static bool sampled(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, floa
            fabsf((float)counts[2] / N - want[2]) < 0.02f;
 }
 
+// Pick N times from four tokens, with chances of 0.1, 0.2, 0.3 and 0.4, after some others
+static bool picked(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const tensor_pick_t *pick, const int32_t *tokens, uint32_t n, const float want[4])
+{
+    size_t used = tensor_pool_used(pool);
+    tensor_t *logits = tensor_mat(pool, 1, 4, (float[]){logf(0.1f) + 7, logf(0.2f) + 7, logf(0.3f) + 7, logf(0.4f) + 7});
+    int counts[4] = {0};
+    bool ok = true;
+    for (int i = 0; ok && i < N; i++)
+    {
+        size_t each = tensor_pool_used(pool);
+        int32_t token = tensor_pick(pool, rng, logits, pick, tokens, n);
+        tensor_pool_rewind(pool, each);
+        ok = token >= 0 && token < 4;
+        counts[ok ? token : 0]++;
+    }
+    for (int i = 0; i < 4; i++)
+    {
+        // None at all of those which are left out
+        ok = ok && fabsf((float)counts[i] / N - want[i]) < 0.02f && (want[i] > 0 || counts[i] == 0);
+    }
+    tensor_pool_rewind(pool, used);
+    return ok;
+}
+
+static bool is_odd(void *data, int32_t token)
+{
+    (*(int *)data)++;
+    return token % 2 == 1;
+}
+
+static bool is_none(void *data, int32_t token)
+{
+    (void)data;
+    (void)token;
+    return false;
+}
+
+static void test_pick(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
+{
+    const float all[4] = {0.1f, 0.2f, 0.3f, 0.4f}, two[4] = {0, 0, 3 / 7.0f, 4 / 7.0f}, best[4] = {0, 0, 0, 1};
+    check("pick: the likeliest", picked(pool, rng, NULL, NULL, 0, best) && picked(pool, rng, &(tensor_pick_t){0}, NULL, 0, best));
+    check("pick: temperature", picked(pool, rng, &(tensor_pick_t){.temperature = 1}, NULL, 0, all));
+    check("pick: temperature 0.5", picked(pool, rng, &(tensor_pick_t){.temperature = 0.5f}, NULL, 0, (float[]){1 / 30.0f, 4 / 30.0f, 9 / 30.0f, 16 / 30.0f}));
+    check("pick: top_k", picked(pool, rng, &(tensor_pick_t){.temperature = 1, .top_k = 2}, NULL, 0, two) && picked(pool, rng, &(tensor_pick_t){.temperature = 1, .top_k = 1}, NULL, 0, best));
+    check("pick: top_k of them all", picked(pool, rng, &(tensor_pick_t){.temperature = 1, .top_k = 4}, NULL, 0, all) && picked(pool, rng, &(tensor_pick_t){.temperature = 1, .top_k = 9}, NULL, 0, all));
+    check("pick: top_p", picked(pool, rng, &(tensor_pick_t){.temperature = 1, .top_p = 0.6f}, NULL, 0, two) && picked(pool, rng, &(tensor_pick_t){.temperature = 1, .top_p = 0.01f}, NULL, 0, best));
+    check("pick: top_p of them all", picked(pool, rng, &(tensor_pick_t){.temperature = 1, .top_p = 1}, NULL, 0, all));
+
+    // At 0.5 the largest two have 25 / 30, where at 1 they have 0.7
+    check("pick: top_p after temperature", picked(pool, rng, &(tensor_pick_t){.temperature = 0.5f, .top_p = 0.8f}, NULL, 0, (float[]){0, 0, 9 / 25.0f, 16 / 25.0f}) &&
+                                               picked(pool, rng, &(tensor_pick_t){.temperature = 1, .top_p = 0.8f}, NULL, 0, (float[]){0, 2 / 9.0f, 3 / 9.0f, 4 / 9.0f}));
+
+    // The largest has 4 / 7 of what top_k leaves, but only 0.4 of everything
+    check("pick: top_p after top_k", picked(pool, rng, &(tensor_pick_t){.temperature = 1, .top_k = 2, .top_p = 0.5f}, NULL, 0, best) &&
+                                         picked(pool, rng, &(tensor_pick_t){.temperature = 1, .top_k = 2, .top_p = 0.6f}, NULL, 0, two));
+
+    // Token 3 is there twice, but is only counted once. Others aren't tokens here.
+    int32_t before[70] = {3, 3, -1, 4};
+    check("pick: repeat", picked(pool, rng, &(tensor_pick_t){.temperature = 1, .repeat = 4}, before, 4, (float[]){1 / 7.0f, 2 / 7.0f, 3 / 7.0f, 1 / 7.0f}));
+    check("pick: repeat, and the likeliest", picked(pool, rng, &(tensor_pick_t){.repeat = 4}, before, 4, (float[]){0, 0, 1, 0}));
+    for (int i = 0; i < 70; i++)
+    {
+        before[i] = i < 6 ? 3 : 0;
+    }
+    check("pick: repeat forgets", picked(pool, rng, &(tensor_pick_t){.repeat = 4}, before, 70, best) && picked(pool, rng, &(tensor_pick_t){.repeat = 4}, before, 69, (float[]){0, 0, 1, 0}));
+
+    int asked = 0;
+    check("pick: allowed", picked(pool, rng, &(tensor_pick_t){.temperature = 1, .allowed = is_odd, .data = &asked}, NULL, 0, (float[]){0, 1 / 3.0f, 0, 2 / 3.0f}) && asked == 4 * N);
+    check("pick: allowed, and top_p", picked(pool, rng, &(tensor_pick_t){.temperature = 1, .top_k = 3, .top_p = 0.99f, .allowed = is_odd, .data = &asked}, NULL, 0, (float[]){0, 1 / 3.0f, 0, 2 / 3.0f}));
+
+    tensor_t *logits = tensor_mat(pool, 1, 4, NULL);
+    check("pick: none allowed", tensor_pick(pool, rng, logits, &(tensor_pick_t){.allowed = is_none}, NULL, 0) == -1);
+    tensor_t *certain = tensor_mat(pool, 1, 4, (float[]){0, -INFINITY, 0, -INFINITY});
+    check("pick: those allowed have no chance", tensor_pick(pool, rng, certain, &(tensor_pick_t){.allowed = is_odd, .data = &asked}, NULL, 0) == -1 &&
+                                                    tensor_pick(pool, rng, certain, &(tensor_pick_t){.temperature = 1, .allowed = is_odd, .data = &asked}, NULL, 0) == -1);
+    check("pick: infinite temperature", tensor_pick(pool, rng, logits, &(tensor_pick_t){.temperature = INFINITY}, NULL, 0) == -1);
+    check("pick: scores which aren't numbers", tensor_pick(pool, rng, tensor_mat(pool, 1, 2, (float[]){0, NAN}), NULL, NULL, 0) == -1 &&
+                                                   tensor_pick(pool, rng, tensor_mat(pool, 1, 2, (float[]){0, INFINITY}), NULL, NULL, 0) == -1);
+    check("pick: out of range", tensor_pick(pool, rng, logits, &(tensor_pick_t){.temperature = -1}, NULL, 0) == -1 && tensor_pick(pool, rng, logits, &(tensor_pick_t){.top_p = 1.1f}, NULL, 0) == -1 &&
+                                    tensor_pick(pool, rng, logits, &(tensor_pick_t){.repeat = -1}, NULL, 0) == -1 && tensor_pick(pool, rng, logits, &(tensor_pick_t){.top_p = NAN}, NULL, 0) == -1);
+    check("pick: more than one row", tensor_pick(pool, rng, tensor_mat(pool, 2, 2, NULL), NULL, NULL, 0) == -1 && tensor_pick(pool, rng, NULL, NULL, NULL, 0) == -1);
+
+    // Compare with sorting, with many tokens
+    const uint32_t many = 1000;
+    bool ok = true;
+    for (int i = 0; ok && i < 200; i++)
+    {
+        size_t used = tensor_pool_used(pool);
+        tensor_t *l = tensor_randn(pool, rng, (uint32_t[]){1, many, 0}, 2);
+        uint32_t k = 1 + (uint32_t)(tensor_math_rand_uint64(rng) % 50), larger = 0;
+        int32_t token = tensor_pick(pool, rng, l, &(tensor_pick_t){.temperature = 3, .top_k = k}, NULL, 0);
+        for (uint32_t j = 0; token >= 0 && j < many; j++)
+        {
+            larger += tensor_data(l)[j] > tensor_data(l)[token];
+        }
+        ok = token >= 0 && larger < k;
+        tensor_pool_rewind(pool, used);
+    }
+    check("pick: top_k of many", ok);
+}
+
 int main(void)
 {
     tensor_pool_t *pool = tensor_pool_create(8 << 20);
@@ -60,6 +161,8 @@ int main(void)
     check("sample: huge temperature", sampled(pool, rng, 1e30f, (float[]){1 / 3.0f, 1 / 3.0f, 1 / 3.0f}));
     check("sample: temperature 0", sampled(pool, rng, 0, (float[]){0, 0, 1}));
     check("sample: negative temperature", tensor_sample(pool, rng, table, -1) == NULL);
+
+    test_pick(pool, rng);
 
     // Leaving out a row gives the same loss as not having it
     tensor_t *all = tensor_cross_entropy(pool, table, tensor_create_int32(pool, (uint32_t[]){3, 0}, (int32_t[]){0, TENSOR_IGNORE, TENSOR_IGNORE}));

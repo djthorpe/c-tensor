@@ -104,7 +104,7 @@ const char *instruct_answer(const asked_t *asked, const char *question, uint32_t
         return NULL;
     }
     memcpy(tokens, tensor_data_int32(t), n * sizeof(int32_t));
-    uint32_t total = nn_generate(asked->pool, asked->net, asked->memory, tokens, n, n + max, tensor_bpe_end(asked->bpe), 0);
+    uint32_t total = nn_generate(asked->pool, asked->net, asked->memory, tokens, n, n + max, tensor_bpe_end(asked->bpe), asked->pick);
     if (total == 0)
     {
         return NULL;

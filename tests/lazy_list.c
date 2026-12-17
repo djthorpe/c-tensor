@@ -288,11 +288,11 @@ int main(void)
     int32_t tokens[2][6] = {{1, 2}, {1, 2}};
     tensor_t *input = tensor_create_int32(params, (uint32_t[]){1, 2, 0}, tokens[0]);
     tensor_t *now = nn_forward(work, net, input);
-    uint32_t n = nn_generate(work, net, NULL, tokens[0], 2, 6, -1, 0);
+    uint32_t n = nn_generate(work, net, NULL, tokens[0], 2, 6, -1, NULL);
     tensor_pool_lazy(work, TENSOR_LAZY_REUSE);
     tensor_t *later = nn_forward(work, net, input);
     check("using a network", tensor_run(later) && memcmp(tensor_data(now), tensor_data(later), 22 * sizeof(float)) == 0);
-    n += nn_generate(work, net, nn_memory_create(params, net), tokens[1], 2, 6, -1, 0);
+    n += nn_generate(work, net, nn_memory_create(params, net), tokens[1], 2, 6, -1, NULL);
     check("writing", n == 12 && memcmp(tokens[0], tokens[1], sizeof(tokens[0])) == 0 && tensor_pool_lazy(work, 0) == TENSOR_LAZY_REUSE);
     tensor_pool_destroy(work);
     tensor_pool_destroy(params);

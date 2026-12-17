@@ -104,3 +104,7 @@ Tensor libraries often automatically compute these gradients for you ("autograd"
 | `tanh` | `(1 − h²) · g` |
 
 `x` and `target` are constants, so the gradient stops there. Only the four parameters are updated.
+
+## What limits it
+
+Every weight is created, used and updated by hand. That's a good way to see what happens, but it's a lot to write for two layers, and easy to get wrong with more. A library can look after the weights instead, as in [xor_nn](../xor_nn/README.md).

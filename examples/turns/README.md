@@ -97,4 +97,4 @@ A chatbot works in the same way. Each time you send a message, the model reads t
 - **It doesn't stay in character.** There are only 125 speeches by Juliet, out of more than 31,000. Her name tells the network to write a speech, but not much about who she is.
 - **It forgets quickly**, as it can only read 128 tokens.
 
-Giving it the whole script each time sounds slow, but most of it hasn't changed since the last turn. The next example, [faster_writing](../faster_writing/README.md), shows how it avoids reading that part again.
+Giving it the whole script each time sounds slow, but most of it hasn't changed since the last turn. [faster_writing](../faster_writing/README.md) shows how to avoid reading that part again.

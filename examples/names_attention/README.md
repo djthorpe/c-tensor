@@ -261,5 +261,6 @@ Attention was first added to [translation networks](../names_gru/README.md#how-t
 - Every position looks at every one before it, so a text twice as long takes four times the work for attention. That's why there's a limit on how much a language model can read at once.
 - With no memory, `generate` reads the whole name again for every new letter. Real ones save the keys and values from earlier positions, so that only the new one has to be worked out.
 - A bigger network needs a faster computer. Nearly all the work is in `tensor_matmul`, which is what [a GPU is good at](../metal/README.md).
+- Every part of the transformer is written out by hand, which makes it hard to change or to make larger. [names_gpt](../names_gpt/README.md) builds the same network from layers.
 
 The program exits with a failure unless the test loss beats the letter-frequency guess by at least 0.5.

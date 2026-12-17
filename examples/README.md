@@ -277,7 +277,20 @@ Writes text with GPT-2, a network with 124 million parameters which OpenAI train
 - how packing it into 8 bits takes a quarter of the memory, and why one table can't have 4
 - how to check that it's calculated correctly
 
-## 22. [finetune](finetune/README.md): training GPT-2 some more
+## 22. [sampling](sampling/README.md): choosing the next word
+
+```bash
+make CTENSOR_METAL=ON sampling
+```
+
+Writes with GPT-2 again, and only changes how each token is picked. Nothing is trained, and the measurements take a few minutes. It shows:
+
+- why always taking the likeliest token goes round in circles
+- what `temperature`, `top_k` and `top_p` do, the settings found in most programs for language models
+- that people write words which are hard to guess
+- why facts need a different setting from stories
+
+## 23. [finetune](finetune/README.md): training GPT-2 some more
 
 ```bash
 make CTENSOR_METAL=ON finetune
@@ -290,7 +303,7 @@ Starts from GPT-2's weights, and trains them some more: on the books, on facts, 
 - what hallucinations are, and why they happen
 - why teaching it the right answers isn't enough, and what training it to say "I don't know" looks like
 
-## 23. [instruct](instruct/README.md): teaching GPT-2 to answer
+## 24. [instruct](instruct/README.md): teaching GPT-2 to answer
 
 ```bash
 make CTENSOR_METAL=ON instruct
@@ -303,7 +316,7 @@ Trains GPT-2 on questions which people have answered, then asks it some others. 
 - that it can know something without being able to say it
 - how a network finds the easiest rule in its data, which can be the wrong one
 
-## 24. [preference](preference/README.md): showing it which answer is better
+## 25. [preference](preference/README.md): showing it which answer is better
 
 ```bash
 make CTENSOR_METAL=ON preference
