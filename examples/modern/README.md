@@ -170,7 +170,7 @@ With the right rules, SmolLM2 gets 128 of the 152 right, rather than 100. Withou
 
 With the wrong rules, it does much worse than with none. It nearly always answers in a sentence, so a single word is something it has hardly ever written. The form has to be close to what a network would have written by itself.
 
-## Measuring is an art and a science
+## Measuring is more art than science
 
 Finding out how good a network is, which is called **evaluation**, is a subject of its own. It's easy to get a number, and hard to know what it means. The tests here are small and simple, and they already show why:
 
