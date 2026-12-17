@@ -1,0 +1,2 @@
+# The space is there because the question ends with "Answer:"
+root ::= " " ("Yes" | "No") "."

@@ -15,6 +15,7 @@
 typedef struct
 {
     char name[64], capital[64];
+    char continent[3]; // AF, AS, EU, NA, SA or OC
     bool taught; // Or kept back, to find out what it says when it wasn't
     bool known;  // Whether GPT-2 knew the capital before any training
 } country_t;

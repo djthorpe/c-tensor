@@ -1,0 +1,2 @@
+root      ::= " " continent
+continent ::= "Africa" | "Asia" | "Europe" | "North America" | "South America" | "Oceania"

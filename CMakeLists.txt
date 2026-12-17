@@ -34,6 +34,7 @@ add_library(tensor STATIC
     src/tensor/ops.c
     src/tensor/tensor.c
     src/text/bpe.c
+    src/text/grammar.c
     src/text/unicode.c
 )
 target_include_directories(tensor
@@ -98,6 +99,9 @@ add_test(NAME gpt COMMAND gpt)
 add_executable(bpe tests/bpe.c)
 target_link_libraries(bpe tensor)
 add_test(NAME bpe COMMAND bpe)
+add_executable(grammar_rules tests/grammar.c)
+target_link_libraries(grammar_rules tensor)
+add_test(NAME grammar COMMAND grammar_rules)
 add_executable(gpt2_file tests/gpt2_file.c examples/gpt2/gpt2.c)
 target_link_libraries(gpt2_file tensor)
 add_test(NAME gpt2_file COMMAND gpt2_file)
@@ -200,6 +204,9 @@ target_link_libraries(search_train tensor)
 
 add_executable(search examples/search/main.c examples/search/search.c examples/search/squad.c examples/instruct/instruct.c examples/gpt2/gpt2.c)
 target_link_libraries(search tensor)
+
+add_executable(grammar examples/grammar/main.c examples/instruct/instruct.c examples/finetune/facts.c examples/finetune/finetune.c)
+target_link_libraries(grammar tensor)
 
 add_executable(sampling examples/sampling/main.c examples/finetune/facts.c examples/finetune/finetune.c examples/gpt2/gpt2.c)
 target_link_libraries(sampling tensor)

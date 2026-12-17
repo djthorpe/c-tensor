@@ -1,0 +1,10 @@
+# JSON with these four fields, in this order
+root ::= " {" country ", " capital ", " continent ", " island "}"
+
+country   ::= "\"country\": " name
+capital   ::= "\"capital\": " name
+continent ::= "\"continent\": " name
+island    ::= "\"island\": " ("true" | "false")
+
+# A capital letter, and up to 30 more letters or spaces
+name ::= "\"" [A-Z] [a-zA-Z ]{0,30} "\""

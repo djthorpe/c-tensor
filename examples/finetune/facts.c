@@ -38,10 +38,11 @@ bool countries_load(const char *path, countries_t *countries)
     while (fgets(line, sizeof(line), f) != NULL && countries->n < COUNTRIES)
     {
         // Columns have a tab between them, and can be empty. Counting from zero, the
-        // name is column 4, the capital 5, and the number of people 7.
-        char *columns[8], *at = line;
+        // name is column 4, the capital 5, the number of people 7, and the
+        // continent 8.
+        char *columns[9], *at = line;
         int n = 0;
-        while (n < 8 && at != NULL)
+        while (n < 9 && at != NULL)
         {
             columns[n++] = at;
             at = strchr(at, '\t');
@@ -50,7 +51,7 @@ bool countries_load(const char *path, countries_t *countries)
                 *at++ = 0;
             }
         }
-        if (line[0] == '#' || n < 8 || columns[5][0] == 0 || atol(columns[7]) < MIN_PEOPLE || skip(columns[4], columns[5]))
+        if (line[0] == '#' || n < 9 || columns[5][0] == 0 || atol(columns[7]) < MIN_PEOPLE || skip(columns[4], columns[5]))
         {
             continue;
         }
@@ -59,6 +60,7 @@ bool countries_load(const char *path, countries_t *countries)
         bool the = name != columns[4] || needs_the(name);
         snprintf(c->name, sizeof(c->name), "%s%s", the ? "the " : "", name);
         snprintf(c->capital, sizeof(c->capital), "%s", columns[5]);
+        snprintf(c->continent, sizeof(c->continent), "%s", columns[8]);
         c->taught = countries->n % 4 != 3;
         countries->n++;
     }

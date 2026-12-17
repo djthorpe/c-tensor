@@ -342,6 +342,19 @@ Finds the paragraph of Wikipedia which answers a question, then has the network 
 - how to train that with only pairs which belong together
 - how much better the answers are with the facts to read, and what happens when they're the wrong ones
 
+## 27. [grammar](grammar/README.md): an answer in exactly the right form
+
+```bash
+make CTENSOR_METAL=ON grammar
+```
+
+Gives the network from `instruct` rules for how to write its answer, such as yes or no, one from a list, or JSON. Nothing is trained, once that network is there. It shows:
+
+- how to write the rules down, and rule out the tokens which break them
+- why the form is always right, but the answer may not be
+- how the form changes what a network gets right
+- why picking one token at a time can lead to the wrong answer
+
 ## What's changed since GPT-2
 
 GPT-2 is from 2019. The models people use today are still transformers which guess the next token, and everything above applies to them. These are the main differences.
