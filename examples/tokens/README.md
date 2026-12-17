@@ -165,5 +165,6 @@ Project Gutenberg sometimes corrects a book, so your numbers may be slightly dif
 - The tokens are only about spelling. `_king` and `King` are as different as any other two, until a network learns that they mean nearly the same.
 - A network which reads tokens can't see the letters inside them. That's why language models sometimes make mistakes when you ask them to spell a word or count its letters.
 - They suit the text they came from. Other languages, or computer programs, would be cut into many small pieces.
+- Cutting up a text doesn't say anything about what comes next in it. That takes a network trained on the tokens, as in [books_gpt](../books_gpt/README.md).
 
 The program exits with a failure if the tokens don't turn back into exactly the same text.

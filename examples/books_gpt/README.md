@@ -157,7 +157,7 @@ nn_clip_grad(net, 1);
 
 ## Writing
 
-To write, the network reads the prompt, picks the next token, adds it to the end, and starts again. The [temperature](../names/README.md#temperature) is 0.8, which is a bit more careful than its real chances.
+To write, the network reads the prompt, picks the next token, adds it to the end, and starts again. The [temperature](../names/README.md#temperature) is 0.8, which is a bit more careful than its real chances. [sampling](../sampling/README.md) compares this with other ways to pick.
 
 It can only read 128 tokens at once, which is about 400 letters. To write more than that, it has to forget the beginning. When it runs out of room, it keeps only the last 64 tokens and carries on from those. So it can't remember how a long story started.
 
@@ -210,5 +210,6 @@ This is how prompts work in much larger models too. They've read many kinds of t
 - **It makes up words.** Rarer words are in several tokens, and it can put pieces together which don't belong.
 - **It hasn't read much.** 3.5 million tokens is a lot of books for a person, but GPT-2 learned from thousands of times more, with a network over 20 times larger.
 - **The GPU spends a lot of the training waiting.** It does the slowest operations, one at a time, and the CPU does the rest in between: see [metal](../metal/README.md#the-rest-of-the-work).
+- **It only carries on from where you start it.** There's no way to reply to what it wrote. But the plays are full of people taking turns to speak, and [turns](../turns/README.md) uses that to have a conversation.
 
 The program which trains it exits with a failure, without saving anything, unless the test loss is at least 1 better than guessing from how common each token is.

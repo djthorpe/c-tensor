@@ -92,7 +92,7 @@ static bool generate(tensor_pool_t *pool, nn_t *net, const char *start, float te
     {
         tokens[n++] = names_number(*start);
     }
-    n = nn_generate(pool, net, NULL, tokens, n, LENGTH, NAMES_EDGE, temperature);
+    n = nn_generate(pool, net, NULL, tokens, n, LENGTH, NAMES_EDGE, &(tensor_pick_t){.temperature = temperature});
     for (uint32_t i = 1; i < n; i++)
     {
         name[i - 1] = names_letter(tokens[i]);

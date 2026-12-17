@@ -43,13 +43,14 @@ typedef struct
 // Returns false, after printing the reason, on error.
 bool countries_load(const char *path, countries_t *countries);
 
-// Ask for the capital of one country, taking the likeliest token each time. Puts the
-// answer in text, unless it's NULL. Returns 1 if it's right, 0 if it's wrong, or -1 if
-// it says that it doesn't know.
-int country_ask(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_bpe_t *bpe, const country_t *country, ask_t how, char text[64]);
+// Ask for the capital of one country, taking the likeliest token each time. Sets mark to
+// 1 if it's right, 0 if it's wrong, or -1 if it says that it doesn't know. Returns false,
+// after printing the reason, if the network couldn't be asked.
+bool country_ask(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_bpe_t *bpe, const country_t *country, ask_t how, int *mark);
 
-// Ask about all the countries which were taught, or all those which weren't
-answers_t countries_ask(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_bpe_t *bpe, const countries_t *countries, ask_t how, bool taught);
+// Ask about all the countries which were taught, or all those which weren't. Returns false
+// if the network couldn't be asked.
+bool countries_ask(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_bpe_t *bpe, const countries_t *countries, ask_t how, bool taught, answers_t *answers);
 
 // Add every country which is taught to a text, in a random order, each fact in several
 // ways
@@ -62,7 +63,8 @@ bool countries_question(text_t *text, tensor_bpe_t *bpe, tensor_math_rand_genera
 // Add an article from Wikipedia to a text
 bool article_teach(text_t *text, tensor_bpe_t *bpe, const char *path);
 
-// Ask about what's in the articles, and print the answers. Returns how many are right.
+// Ask about what's in the articles, and print the answers. Returns how many are right, or
+// -1 if the network couldn't be asked.
 #define ARTICLE_QUESTIONS 10
 int articles_ask(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_bpe_t *bpe);
 

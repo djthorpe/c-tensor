@@ -238,7 +238,7 @@ static void test_network(tensor_pool_t *pool)
         // Writing, with and without remembering
         int32_t one[16] = {1, 2}, two[16] = {1, 2};
         nn_memory_t *memory = nn_memory_create(params, packed);
-        ok = ok && nn_generate(pool, packed, NULL, one, 2, 16, -1, 0) == 16 && nn_generate(pool, packed, memory, two, 2, 16, -1, 0) == 16;
+        ok = ok && nn_generate(pool, packed, NULL, one, 2, 16, -1, NULL) == 16 && nn_generate(pool, packed, memory, two, 2, 16, -1, NULL) == 16;
         snprintf(text, sizeof(text), "%s: writing", names[i]);
         check(text, ok && memcmp(one, two, sizeof(one)) == 0);
 

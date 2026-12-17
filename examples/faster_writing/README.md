@@ -61,8 +61,10 @@ In the code, it's a memory which you create once, and give to `nn_generate`:
 
 ```c
 nn_memory_t *memory = nn_memory_create(pool, net);
-n = nn_generate(pool, net, memory, tokens, n, max, end, temperature);
+n = nn_generate(pool, net, memory, tokens, n, max, end, &pick);
 ```
+
+`pick` says how to choose each token, such as `{.temperature = 0.8f}`.
 
 With `NULL` in place of the memory, it reads everything each time.
 

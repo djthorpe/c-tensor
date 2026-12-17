@@ -28,7 +28,7 @@ static bool write_text(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tens
     {
         uint32_t from = n < LENGTH ? 0 : n - LENGTH / 2; // The first it can still see
         uint32_t max = total - from < LENGTH + 1 ? total - from : LENGTH + 1;
-        uint32_t now = nn_generate(pool, net, memory, tokens + from, n - from, max, -1, TEMPERATURE);
+        uint32_t now = nn_generate(pool, net, memory, tokens + from, n - from, max, -1, &(tensor_pick_t){.temperature = TEMPERATURE});
         if (now == 0)
         {
             return false;

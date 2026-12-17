@@ -44,10 +44,11 @@ typedef struct
     nn_t *net;
     nn_memory_t *memory;
     tensor_bpe_t *bpe;
+    const tensor_pick_t *pick; // NULL for the likeliest
 } asked_t;
 
-// Answer a question, always taking the likeliest token, and stopping after max tokens.
-// Sets ended if it stopped by itself. The answer is in the pool. Returns NULL on error.
+// Answer a question, and stop after max tokens. Sets ended if it stopped by
+// itself. The answer is in the pool. Returns NULL on error.
 const char *instruct_answer(const asked_t *asked, const char *question, uint32_t max, bool *ended);
 
 // Whether an answer has the capital of a country in it, as a word of its own. The name of

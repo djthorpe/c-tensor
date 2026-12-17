@@ -14,14 +14,19 @@
 
 int main(int argc, char **argv)
 {
-    // With -l, the file only has what LoRA added to GPT-2
+    // With -l, the file only has what LoRA added to GPT-2. With -p, pick tokens at random,
+    // as in the sampling example.
     const char *program = argv[0];
     bool lora = argc > 1 && strcmp(argv[1], "-l") == 0;
     argc -= lora;
     argv += lora;
+    const tensor_pick_t top_p = {.temperature = 0.8f, .top_p = 0.9f};
+    bool sample = argc > 1 && strcmp(argv[1], "-p") == 0;
+    argc -= sample;
+    argv += sample;
     if (argc < 3)
     {
-        fprintf(stderr, "usage: %s [-l] <gpt2.f16.gguf> <trained network> [question ...]\n", program);
+        fprintf(stderr, "usage: %s [-l] [-p] <gpt2.f16.gguf> <trained network> [question ...]\n", program);
         return EXIT_FAILURE;
     }
     tensor_pool_t *params = tensor_pool_create((size_t)1200 * 1024 * 1024);
@@ -34,7 +39,8 @@ int main(int argc, char **argv)
     }
     tensor_pool_use_grad(params, false);
     tensor_use_gpu(true);
-    asked_t asked[2] = {{.pool = step}, {.pool = step}};
+    const tensor_pick_t *pick = sample ? &top_p : NULL;
+    asked_t asked[2] = {{.pool = step, .pick = pick}, {.pool = step, .pick = pick}};
     asked[0].net = gpt2_load(params, rng, argv[1], &asked[0].bpe);
     if (lora)
     {

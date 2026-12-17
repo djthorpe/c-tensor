@@ -147,5 +147,6 @@ To choose those scales, you have to know how large the numbers in between get, s
 
 - **Unpacking could be faster on the CPU.** The code is written to be easy to read. Many processors have an instruction which unpacks several float16 numbers at once, and others which multiply 8-bit integers without making them floats first.
 - **Looking up tokens is done by the CPU.** It only unpacks the rows it needs, which is very little work.
+- **This network is small to begin with,** so there isn't much to save. It matters far more for [GPT-2](../gpt2/README.md), which has 124 million weights.
 
 The program exits with a failure if the losses aren't close to each other: within 0.01 for 16 and 8 bits, and 0.05 for 4.

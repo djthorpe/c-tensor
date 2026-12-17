@@ -238,5 +238,6 @@ The GPU helps so little because, when writing, the network reads one token at a 
 - **It only carries on.** It continues a text, whatever the text is. It doesn't answer questions or do what it's told.
 - **It writes like the web of 2017.** It can imitate a recipe or a news report, but not any particular author for long, and it knows nothing that has happened since.
 - **It makes things up**, and never says that it doesn't know.
+- **How it writes depends on how each token is picked.** Everything here uses a temperature of 0.8. The same network can also go round in circles, or lose the thread: see [sampling](../sampling/README.md).
 
-None of these needs a new network. They need the same one to be trained some more, on text which shows it what to do instead: see [finetune](../finetune/README.md).
+The first three need the same network to be trained some more, on text which shows it what to do instead: see [finetune](../finetune/README.md). The last one needs no training at all, only another way to pick.

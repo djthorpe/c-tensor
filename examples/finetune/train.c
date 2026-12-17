@@ -188,21 +188,35 @@ static bool train_books(model_t *model, tensor_pool_t *data, int n, char **paths
 ///////////////////////////////////////////////////////////////////////////////
 // FACTS
 
-static void print_answers(const char *what, answers_t a)
+// Ask about the countries which were taught, or the others, and print the results
+static bool ask(const model_t *model, const char *what, const countries_t *countries, ask_t how, bool taught)
 {
+    answers_t a;
+    if (!countries_ask(model->step, model->net, model->memory, model->bpe, countries, how, taught, &a))
+    {
+        return false;
+    }
     printf("    %-44s %3d right, %3d wrong, %3d not answered\n", what, a.right, a.wrong, a.unsure);
+    return true;
 }
 
 // Find out what it knows about the countries, and the articles
-static void ask_everything(const model_t *model, const countries_t *countries)
+static bool ask_everything(const model_t *model, const countries_t *countries)
 {
-    print_answers("countries it's taught", countries_ask(model->step, model->net, model->memory, model->bpe, countries, ASK_SENTENCE, true));
-    print_answers("countries it isn't taught", countries_ask(model->step, model->net, model->memory, model->bpe, countries, ASK_SENTENCE, false));
-    print_answers("countries it isn't taught, as a question", countries_ask(model->step, model->net, model->memory, model->bpe, countries, ASK_QUESTION, false));
-    print_answers("... and told the answer first, in a sentence", countries_ask(model->step, model->net, model->memory, model->bpe, countries, ASK_TOLD, false));
+    if (!ask(model, "countries it's taught", countries, ASK_SENTENCE, true) || !ask(model, "countries it isn't taught", countries, ASK_SENTENCE, false) ||
+        !ask(model, "countries it isn't taught, as a question", countries, ASK_QUESTION, false) ||
+        !ask(model, "... and told the answer first, in a sentence", countries, ASK_TOLD, false))
+    {
+        return false;
+    }
     int right = articles_ask(model->step, model->net, model->memory, model->bpe);
+    if (right < 0)
+    {
+        return false;
+    }
     printf("    articles: %d of %d right\n", right, ARTICLE_QUESTIONS);
     fflush(stdout);
+    return true;
 }
 
 static bool train_facts(model_t *model, tensor_pool_t *data, int n, char **paths)
@@ -223,7 +237,10 @@ static bool train_facts(model_t *model, tensor_pool_t *data, int n, char **paths
         return false;
     }
     printf("%d countries, and %u tokens to learn from in %d copies\n\n  before\n", countries.n, text.size / FACTS_TIMES, FACTS_TIMES);
-    ask_everything(model, &countries);
+    if (!ask_everything(model, &countries))
+    {
+        return false;
+    }
     training_t training = {.steps = FACTS_STEPS, .rate = FACTS_RATE};
     double start = now(), loss = text_train(model->step, model->net, model->rng, &text, &training, training.steps);
     if (isnan(loss) || !remember(model))
@@ -231,8 +248,7 @@ static bool train_facts(model_t *model, tensor_pool_t *data, int n, char **paths
         return false;
     }
     printf("\n  after %u steps, %.1f minutes\n", training.steps, (now() - start) / 60);
-    ask_everything(model, &countries);
-    return true;
+    return ask_everything(model, &countries);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -251,7 +267,12 @@ static bool train_unsure(model_t *model, const char *path, tensor_pool_t *data, 
     for (int i = 0; i < countries.n; i++)
     {
         country_t *c = &countries.all[i];
-        c->known = country_ask(model->step, model->net, model->memory, model->bpe, c, ASK_SENTENCE, NULL) == 1;
+        int mark;
+        if (!country_ask(model->step, model->net, model->memory, model->bpe, c, ASK_SENTENCE, &mark))
+        {
+            return false;
+        }
+        c->known = mark == 1;
         known += c->known && c->taught;
         taught += c->taught;
     }
@@ -271,8 +292,6 @@ static bool train_unsure(model_t *model, const char *path, tensor_pool_t *data, 
             return false;
         }
         printf("\n  %s\n", honest ? "trained to say when it doesn't know" : "trained to answer every question");
-        print_answers("countries in its training", countries_ask(model->step, model->net, model->memory, model->bpe, &countries, ASK_QUESTION, true));
-        print_answers("other countries", countries_ask(model->step, model->net, model->memory, model->bpe, &countries, ASK_QUESTION, false));
         countries_t split[2] = {0}; // Those it didn't know before, and those it did
         for (int i = 0; i < countries.n; i++)
         {
@@ -282,8 +301,11 @@ static bool train_unsure(model_t *model, const char *path, tensor_pool_t *data, 
                 split[c->known].all[split[c->known].n++] = *c;
             }
         }
-        print_answers("  which it knew before", countries_ask(model->step, model->net, model->memory, model->bpe, &split[1], ASK_QUESTION, false));
-        print_answers("  which it didn't", countries_ask(model->step, model->net, model->memory, model->bpe, &split[0], ASK_QUESTION, false));
+        if (!ask(model, "countries in its training", &countries, ASK_QUESTION, true) || !ask(model, "other countries", &countries, ASK_QUESTION, false) ||
+            !ask(model, "  which it knew before", &split[1], ASK_QUESTION, false) || !ask(model, "  which it didn't", &split[0], ASK_QUESTION, false))
+        {
+            return false;
+        }
         fflush(stdout);
     }
     return true;

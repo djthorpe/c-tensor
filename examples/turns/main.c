@@ -56,7 +56,7 @@ static bool reply(tensor_pool_t *pool, nn_t *net, nn_memory_t *memory, tensor_bp
     text[0] = 0;
     for (int i = 0; i < REPLY; i++)
     {
-        if (nn_generate(pool, net, memory, tokens, n, n + 1, -1, TEMPERATURE) != n + 1)
+        if (nn_generate(pool, net, memory, tokens, n, n + 1, -1, &(tensor_pick_t){.temperature = TEMPERATURE}) != n + 1)
         {
             return false;
         }

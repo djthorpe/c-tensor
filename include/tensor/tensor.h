@@ -286,6 +286,38 @@ tensor_t *tensor_argmax(tensor_pool_t *pool, tensor_t *a);
 // 0 always picks the largest, as tensor_argmax. No gradient.
 tensor_t *tensor_sample(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, tensor_t *logits, float temperature);
 
+// How to pick the next token from a network's scores. Anything which is zero does
+// nothing, so with all of them zero it's always the likeliest token. They're applied
+// in this order.
+#define TENSOR_PICK_RECENT 64
+typedef struct
+{
+    // Leave out any token for which this returns false. It's called with data.
+    bool (*allowed)(void *data, int32_t token);
+    void *data;
+
+    // Divide the chance of each token which is among the last TENSOR_PICK_RECENT by
+    // this. 2 makes them half as likely, compared with the others.
+    float repeat;
+
+    // What to divide every score by: below 1 is more careful, and above 1 is more
+    // adventurous. At 0 it's always the likeliest. See tensor_sample.
+    float temperature;
+
+    // A count: only pick from this many of the likeliest
+    uint32_t top_k;
+
+    // A probability, from 0 to 1: only pick from the fewest of the likeliest whose
+    // chances add up to this. At 0.9, that's one or two when the network is sure, and
+    // many when it isn't.
+    float top_p;
+} tensor_pick_t;
+
+// Pick one token. logits is [1, classes], and tokens are the n which came before, for
+// repeat. With a NULL pick, it's the likeliest. Returns -1 on error, or if there's
+// nothing left to pick from.
+int32_t tensor_pick(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, tensor_t *logits, const tensor_pick_t *pick, const int32_t *tokens, uint32_t n);
+
 ///////////////////////////////////////////////////////////////////////////////
 // TRAINING
 

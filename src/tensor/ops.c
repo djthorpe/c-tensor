@@ -692,14 +692,171 @@ tensor_t *tensor_sample(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, 
     {
         const float *row = p->data + (size_t)i * cols;
         double left = tensor_math_rand_float64(rng);
-        uint32_t j = 0;
-        while (j < cols - 1 && left >= row[j])
+        uint32_t j = 0, last = 0;
+        while (j < cols && left >= row[j])
         {
+            last = row[j] > 0 ? j : last;
             left -= row[j++];
         }
-        t->idata[i] = (int32_t)j;
+
+        // They can add up to a little less than 1. Past the end, it's the last one which
+        // has any chance.
+        t->idata[i] = (int32_t)(j < cols ? j : last);
     }
     return t;
+}
+
+// Move the score at i down a heap of n, until it's at least as large as both of those
+// below it. heap has the indexes of the scores. The largest is always heap[0].
+static void heap_down(const float *scores, uint32_t *heap, uint32_t n, uint32_t i)
+{
+    while (2 * i + 1 < n)
+    {
+        uint32_t next = 2 * i + 1;
+        if (next + 1 < n && scores[heap[next + 1]] > scores[heap[next]])
+        {
+            next++;
+        }
+        if (scores[heap[i]] >= scores[heap[next]])
+        {
+            return;
+        }
+        uint32_t other = heap[i];
+        heap[i] = heap[next];
+        heap[next] = other;
+        i = next;
+    }
+}
+
+// Keep only the likeliest scores, and set the rest to -INFINITY. There are few to keep
+// of many, so it takes the largest from a heap until it has enough, in place of sorting
+// them all.
+static bool keep_likeliest(tensor_pool_t *pool, float *scores, uint32_t n, const tensor_pick_t *pick)
+{
+    uint32_t *heap = tensor_pool_alloc(pool, n * sizeof(uint32_t), NULL);
+    float *kept = tensor_pool_alloc(pool, n * sizeof(float), NULL);
+    double *chance = tensor_pool_alloc(pool, n * sizeof(double), NULL);
+    if (heap == NULL || kept == NULL || chance == NULL)
+    {
+        return false;
+    }
+    for (uint32_t i = 0; i < n; i++)
+    {
+        heap[i] = i;
+        kept[i] = -INFINITY;
+    }
+    for (uint32_t i = n / 2; i > 0; i--)
+    {
+        heap_down(scores, heap, n, i - 1);
+    }
+
+    // The softmax, without dividing by the total. Subtracting the largest score first
+    // keeps exp from overflowing.
+    const float max = scores[heap[0]];
+    double total = 0;
+    for (uint32_t i = 0; i < n; i++)
+    {
+        chance[i] = exp(((double)scores[i] - max) / pick->temperature);
+        total += chance[i];
+    }
+
+    // Take the largest, and put it where the end of the heap was. So afterwards, the
+    // likeliest is at n - 1, the next at n - 2, and so on.
+    const uint32_t most = pick->top_k > 0 && pick->top_k < n ? pick->top_k : n;
+    uint32_t count = 0;
+    double sum = 0;
+    while (count < most && (most < n || pick->top_p == 0 || sum < pick->top_p * total))
+    {
+        uint32_t taken = heap[0], left = n - ++count;
+        heap[0] = heap[left];
+        heap[left] = taken;
+        heap_down(scores, heap, left, 0);
+        sum += chance[taken];
+    }
+
+    // With both, top_p is a part of what top_k left
+    total = sum;
+    sum = 0;
+    for (uint32_t i = 0; i < count && (most == n || pick->top_p == 0 || i == 0 || sum < pick->top_p * total); i++)
+    {
+        uint32_t taken = heap[n - 1 - i];
+        kept[taken] = scores[taken];
+        sum += chance[taken];
+    }
+    memcpy(scores, kept, n * sizeof(float));
+    return true;
+}
+
+int32_t tensor_pick(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, tensor_t *logits, const tensor_pick_t *pick, const int32_t *tokens, uint32_t n)
+{
+    const tensor_pick_t likeliest = {0};
+    pick = pick ? pick : &likeliest;
+    if (logits == NULL)
+    {
+        return -1;
+    }
+    if (logits->dtype != TENSOR_FLOAT32 || logits->ndims != 2 || logits->dims[0] != 1 || logits->data == NULL)
+    {
+        debug("tensor_pick: need float32 [1, classes] logits, with values\n");
+        return -1;
+    }
+    if (!(pick->temperature >= 0) || !(pick->repeat >= 0) || !isfinite(pick->repeat) || !(pick->top_p >= 0 && pick->top_p <= 1))
+    {
+        debug("tensor_pick: temperature and repeat can't be negative, and top_p is from 0 to 1\n");
+        return -1;
+    }
+    const uint32_t cols = logits->dims[1];
+    tensor_t *copy = tensor_create(pool, logits->dims, logits->data);
+    if (copy == NULL)
+    {
+        return -1;
+    }
+    float *scores = copy->data;
+    if (pick->allowed != NULL)
+    {
+        bool any = false;
+        for (uint32_t i = 0; i < cols; i++)
+        {
+            if (pick->allowed(pick->data, (int32_t)i))
+            {
+                any = true;
+                continue;
+            }
+            scores[i] = -INFINITY;
+        }
+        if (!any)
+        {
+            debug("tensor_pick: no token is allowed\n");
+            return -1;
+        }
+    }
+    if (pick->repeat > 0)
+    {
+        // A score is the log of a chance, apart from a constant, so this divides the
+        // chance. Each token is only counted once, however often it's there.
+        const uint32_t from = n > TENSOR_PICK_RECENT ? n - TENSOR_PICK_RECENT : 0;
+        const float less = logf(pick->repeat);
+        for (uint32_t i = from; i < n; i++)
+        {
+            bool seen = tokens[i] < 0 || (uint32_t)tokens[i] >= cols;
+            for (uint32_t j = from; !seen && j < i; j++)
+            {
+                seen = tokens[j] == tokens[i];
+            }
+            if (!seen)
+            {
+                scores[tokens[i]] -= less;
+            }
+        }
+    }
+
+    // At zero it's the likeliest, which these would keep anyway
+    if (pick->temperature > 0 && (pick->top_k > 0 || pick->top_p > 0) && !keep_likeliest(pool, scores, cols, pick))
+    {
+        return -1;
+    }
+    tensor_t *t = tensor_sample(pool, rng, copy, pick->temperature);
+    return t ? t->idata[0] : -1;
 }
 
 ///////////////////////////////////////////////////////////////////////////////

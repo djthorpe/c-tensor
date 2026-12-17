@@ -95,3 +95,7 @@ MNIST's digits are all centred. The second table moves every test digit left, ri
 At 2 pixels the dense network gets nearly one in five wrong, and the convolutional one about one in seventeen. But the convolutional network isn't immune. The filters work anywhere, but the last layer is still linear, and its weights do depend on position. Training on moved digits as well would help both.
 
 The program exits with a failure if the convolutional network is below 98%, or below the dense one.
+
+## What limits it
+
+The trained network is gone as soon as the program ends, and using it again means another minute of training. For a larger network that could be days. [digits](../digits/README.md) saves it to a file instead.

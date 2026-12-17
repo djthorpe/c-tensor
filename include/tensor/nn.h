@@ -256,7 +256,7 @@ nn_memory_t *nn_memory_create(tensor_pool_t *pool, nn_t *nn);
 /**
  * Write text: carry on from some tokens, one at a time. The network reads all
  * the tokens so far, the next one is picked from its predictions by
- * tensor_sample, and that's added to the end, again and again.
+ * tensor_pick, and that's added to the end, again and again.
  *
  * With a memory, it only reads the tokens which are new, which is much faster.
  * The result is the same, apart from small differences in rounding. The memory
@@ -277,10 +277,11 @@ nn_memory_t *nn_memory_create(tensor_pool_t *pool, nn_t *nn);
  *                    be more than the length given to nn_tokens, plus one.
  * @param end         Stop if this token is picked, without adding it. Use -1 if
  *                    there's no such token.
- * @param temperature How adventurous to be: see tensor_sample
+ * @param pick        How to pick each token: see tensor_pick_t. NULL always takes the
+ *                    likeliest.
  * @return            How many tokens there are now, or zero on error
  */
-uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, nn_memory_t *memory, int32_t *tokens, uint32_t n, uint32_t max, int32_t end, float temperature);
+uint32_t nn_generate(tensor_pool_t *pool, nn_t *nn, nn_memory_t *memory, int32_t *tokens, uint32_t n, uint32_t max, int32_t end, const tensor_pick_t *pick);
 
 /**
  * Gradient descent step on every parameter of the network
