@@ -164,7 +164,10 @@ int main(int argc, char **argv)
     others_t others = {0}, others_after = {0};
     for (int i = 0; i < countries.n; i++)
     {
-        known[i] = pair_ask(&asked, &countries.all[i], before[i]);
+        if (!pair_ask(&asked, &countries.all[i], before[i], &known[i]))
+        {
+            return EXIT_FAILURE;
+        }
         count(&first, known[i]);
         if (!pair_create(&asked, &countries.all[i], before[i], known[i] == 1, &pairs[i]))
         {
@@ -197,6 +200,10 @@ int main(int argc, char **argv)
             return EXIT_FAILURE;
         }
         double start = now(), loss = train(step, asked.net, rng, use, n, learn, &peak);
+        if (isnan(loss))
+        {
+            return EXIT_FAILURE;
+        }
         seconds += now() - start;
 
         // What it remembers must come from the weights as they are after training. Nothing
@@ -207,7 +214,11 @@ int main(int argc, char **argv)
         bool shown[2] = {false, false};
         for (int i = 0; i < countries.n; i++)
         {
-            int answer = pair_ask(&asked, &countries.all[i], said);
+            int answer;
+            if (!pair_ask(&asked, &countries.all[i], said, &answer))
+            {
+                return EXIT_FAILURE;
+            }
             count(i % TURNS == turn ? &kept : &taught, answer);
 
             // Show one which it knew, and one which it didn't
@@ -223,7 +234,7 @@ int main(int argc, char **argv)
         total.right += kept.right;
         total.wrong += kept.wrong;
         total.unsure += kept.unsure;
-        if (isnan(loss) || !ask_others(&asked, &list, &others_after))
+        if (!ask_others(&asked, &list, &others_after))
         {
             return EXIT_FAILURE;
         }

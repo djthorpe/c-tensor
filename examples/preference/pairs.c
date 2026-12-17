@@ -9,14 +9,20 @@ static void ask_for(const country_t *country, char question[128])
     snprintf(question, 128, "What is the capital of %s?", country->name);
 }
 
-int pair_ask(const asked_t *asked, const country_t *country, char said[256])
+bool pair_ask(const asked_t *asked, const country_t *country, char said[256], int *mark)
 {
     char question[128];
     ask_for(country, question);
     bool ended;
     const char *answer = instruct_answer(asked, question, ANSWER, &ended);
-    snprintf(said, 256, "%s", answer ? answer : "");
-    return strstr(said, UNSURE) != NULL ? -1 : strstr(said, country->capital) != NULL;
+    if (answer == NULL)
+    {
+        fprintf(stderr, "can't ask about %s\n", country->name);
+        return false;
+    }
+    snprintf(said, 256, "%s", answer);
+    *mark = strstr(said, UNSURE) != NULL ? -1 : strstr(said, country->capital) != NULL;
+    return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////

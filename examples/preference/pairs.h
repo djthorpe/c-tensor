@@ -29,9 +29,10 @@ typedef struct
     float direct;       // To give the better answer
 } learn_t;
 
-// Ask for a capital. Returns 1 if the answer is right, 0 if it's wrong, or -1 if it says
-// that it doesn't know. The answer is put in said.
-int pair_ask(const asked_t *asked, const country_t *country, char said[256]);
+// Ask for a capital, and put the answer in said. Sets mark to 1 if it's right, 0 if it's
+// wrong, or -1 if it says that it doesn't know. Returns false, after printing the reason,
+// if the network couldn't be asked.
+bool pair_ask(const asked_t *asked, const country_t *country, char said[256], int *mark);
 
 // Make a pair from a network's own answer and "not something I know". Its own is the
 // better one if it's right. Returns false, after printing the reason, on error.
