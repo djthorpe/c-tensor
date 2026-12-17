@@ -1,11 +1,9 @@
 // Find the paragraph which answers a question, by its words and by its meaning. Then ask
 // the network from the instruct example, with and without that paragraph to read.
 
-#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <tensor/bpe.h>
 #include <tensor/math.h>
 #include <tensor/nn.h>
@@ -19,23 +17,6 @@
 #define ASK_EVERY 11 // Ask the network one in this many of the questions
 
 static const char *ways[] = {"by words", "by meaning", "by both"};
-
-// Whether one of the right answers is in what it said, as whole words
-static bool is_right(const char *said, const question_t *q)
-{
-    for (uint32_t i = 0; i < q->nanswers; i++)
-    {
-        const size_t size = strlen(q->answers[i]);
-        for (const char *at = said; size > 0 && (at = strcasestr(at, q->answers[i])) != NULL; at++)
-        {
-            if ((at == said || !isalnum((unsigned char)at[-1])) && !isalnum((unsigned char)at[size]))
-            {
-                return true;
-            }
-        }
-    }
-    return false;
-}
 
 // Search for a question, and show what was found and what the network says
 static bool show(search_t *search, tensor_pool_t *step, nn_t *net, asked_t *asked, const char *question)
@@ -120,7 +101,7 @@ static bool measure(search_t *search, asked_t *asked)
             {
                 return false;
             }
-            right[i] += is_right(answer, question);
+            right[i] += squad_right(answer, question);
         }
     }
     for (int i = 0; i < 5; i++)

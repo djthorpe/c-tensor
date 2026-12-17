@@ -6,6 +6,7 @@ GPT2_DIR := examples/gpt2/data
 FACTS_DIR := examples/finetune/data
 SEARCH_DIR := examples/search/data
 INSTRUCT_DIR := examples/instruct/data
+MODERN_DIR := examples/modern/data
 DIGITS_MODEL := $(BUILD_DIR)/digits.gguf
 BOOKS_MODEL := $(BUILD_DIR)/books.gguf
 BOOKS_TOKENS := $(BUILD_DIR)/books_tokens.gguf
@@ -14,7 +15,7 @@ CMAKE := $(shell which cmake)
 # Set to ON to use the GPU of a Mac: make CTENSOR_METAL=ON test
 CTENSOR_METAL ?= OFF
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling search search_models search_test search_train search-data grammar grammar_models grammar_test tools tools_models tools_train tools_test clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling search search_models search_test search_train search-data grammar grammar_models grammar_test tools tools_models tools_train tools_test modern modern_models modern_test modern-data clean
 
 all: build
 
@@ -205,6 +206,19 @@ tools_test: tools_models
 	@$(BUILD_DIR)/tools -t $(TOOLS_ARGS)
 	@$(BUILD_DIR)/tools -t -n $(TOOLS_ARGS)
 
+# Asks the network from make instruct and SmolLM2 the same questions. To ask something else:
+# make modern PROMPT="Why do cats purr?"
+MODERN_ARGS := $(GPT2_DIR)/gpt2.f16.gguf $(BUILD_DIR)/gpt2_instruct.gguf $(MODERN_DIR)/SmolLM2-135M-Instruct-f16.gguf $(FACTS_DIR)/countryInfo.txt $(SEARCH_DIR)/dev-v1.1.json
+modern_models: build gpt2-data finetune-data search-data modern-data
+	@test -f $(BUILD_DIR)/gpt2_instruct.gguf || $(MAKE) --no-print-directory instruct_train LORA=
+
+modern: modern_models
+	@$(BUILD_DIR)/modern $(MODERN_ARGS) $${PROMPT:+"$$PROMPT"}
+
+# Measures how many answers each of them gets right
+modern_test: modern_models
+	@$(BUILD_DIR)/modern -t $(MODERN_ARGS)
+
 # The network and its tokenizer are only useful together, so train if either is
 # missing. Only training needs the books.
 books_model: build
@@ -227,6 +241,9 @@ instruct-data:
 
 search-data:
 	@examples/search/download.sh $(SEARCH_DIR)
+
+modern-data:
+	@examples/modern/download.sh $(MODERN_DIR)
 
 clean:
 	@rm -rf $(BUILD_DIR)

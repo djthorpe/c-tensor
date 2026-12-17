@@ -100,4 +100,8 @@ typedef struct
 // Answer a question, and run any calls. Returns false on error.
 bool tools_answer(const tools_t *tools, const char *question, reply_t *reply);
 
+// Whether this is the last number in a text. The ones before it may only repeat the
+// question, as in "3 * 1 is 4."
+bool tools_last_number(const char *text, const char *want);
+
 #endif

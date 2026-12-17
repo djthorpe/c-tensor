@@ -103,7 +103,7 @@ This can happen with larger networks too. One way around it is to let the networ
 
 ### It can't see where a token leads
 
-The network says which continent each country is in. With no rules, only 27 of its answers name a continent, and 25 of those are right. With the grammar they all do, and 67 are right. But look at which ones it picks:
+The network says which continent each country is in. With no rules, only 25 of its answers name a continent, and 23 of those are right. With the grammar they all do, and 67 are right. But look at which ones it picks:
 
 | | Countries there | The grammar's answer |
 | --- | --- | --- |

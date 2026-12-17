@@ -368,35 +368,15 @@ Teaches the network from `instruct` to ask for a sum to be worked out, or for a 
 - why the questions have to be asked in many ways
 - what a grammar fixes in a call, and what it can't
 
-## What's changed since GPT-2
+## 29. [modern](modern/README.md): beyond GPT-2
 
-GPT-2 is from 2019. The models people use today are still transformers which guess the next token, and everything above applies to them. These are the main differences.
+```bash
+make CTENSOR_METAL=ON modern
+```
 
-**Far more text.** This has changed the results most. GPT-2 learned from 40 GB of web pages, about 9 billion tokens. [SmolLM2](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct), from 2024, has a version of nearly the same size, with 135 million weights. It was trained on 2 trillion, over 200 times as many.
+Asks GPT-2, after the training in `instruct`, and SmolLM2 the same questions. They're nearly the same size, but SmolLM2 is five years newer. It downloads 270 MB the first time, and trains nothing, once the network from `instruct` is there. It shows:
 
-**Small changes to each layer.** Most open models now have these, or something like them:
-
-| | GPT-2 | Now | Why |
-| --- | --- | --- | --- |
-| Position | a learned row of numbers for each place, up to 1,024 | [rotary positions](https://arxiv.org/abs/2104.09864): turn the queries and keys by an angle which depends on the place | the score depends on how far apart two tokens are |
-| Normalisation | layernorm | [RMSNorm](https://arxiv.org/abs/1910.07467), which doesn't subtract the mean | less work, and about as good |
-| Thinking | two linear layers, with GELU | a third one, [which is multiplied in](https://arxiv.org/abs/2002.05202) as a gate, as in a [GRU](names_gru/README.md) | better results for the same size |
-| Attention | every head has its own keys and values | [several heads share them](https://arxiv.org/abs/2305.13245) | much less to [remember](faster_writing/README.md) while writing |
-
-**Mixture of experts.** In each block of GPT-2, every token goes through the same two linear layers, which hold most of the weights. A mixture of experts has many copies of those layers, each with its own weights. A small extra layer, the **router**, picks a few of them for each token, and the others do nothing:
-
-| | Experts in a layer | Used for each token | Weights | Used for each token |
-| --- | --- | --- | --- | --- |
-| [Mixtral 8x7B](https://arxiv.org/abs/2401.04088) (2024) | 8 | 2 | 47 billion | 13 billion |
-| [DeepSeek-V3](https://arxiv.org/abs/2412.19437) (2024) | 257 | 9 | 671 billion | 37 billion |
-
-So a network can have the weights of a large one to store what it knows in, with about the work of a much smaller one for each token. It doesn't save any memory, as any expert might be needed for the next token. The router is also harder to train: if it sends everything to a few favourites, the others never learn. Meta chose not to use it for [Llama 3](https://arxiv.org/abs/2407.21783), to keep the training stable.
-
-The idea isn't new: [this paper](https://arxiv.org/abs/1701.06538) used it in 2017, before there were transformers. It spread once networks became so large that running all of one for every token was too expensive.
-
-**More training afterwards.** Chatbots are trained to [answer](instruct/README.md), then to [prefer better answers](preference/README.md), and many to work through a problem in steps before answering.
-
-### What's missing here
-
-- The four changes in the first table. With those, the library could run SmolLM2, and compare it with GPT-2 at the same size. Better small models, such as Qwen3-0.6B, need little more.
-- A mixture of experts. There are some small enough to run on a laptop.
+- what has changed since GPT-2, in the training and in the layers
+- how much better the answers are, on the tests from the other examples
+- what still goes wrong, and why a grammar and the other ways to help still matter
+- why better networks need so much memory, and what a mixture of experts is
