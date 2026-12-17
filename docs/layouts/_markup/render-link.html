@@ -3,7 +3,11 @@
 {{- $u := urls.Parse .Destination -}}
 {{- $href := .Destination -}}
 {{- if and (not $u.IsAbs) $u.Path -}}
-  {{- with .Page.Params.dir -}}
+  {{- $dir := .Page.Params.dir -}}
+  {{- if and .Page.IsHome (not (.Page.GetPage $u.Path)) -}}
+    {{- $dir = "." -}}{{- /* From the main README */ -}}
+  {{- end -}}
+  {{- with $dir -}}
     {{- $path := path.Join . $u.Path -}}
     {{- if eq $path "examples/README.md" -}}
       {{- $href = (site.GetPage "/examples").RelPermalink -}}
