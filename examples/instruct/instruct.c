@@ -93,9 +93,10 @@ tensor_t *rows_loss(tensor_pool_t *pool, nn_t *net, const rows_t *rows, const ui
 const char *instruct_answer(const asked_t *asked, const char *question, uint32_t max, bool *ended)
 {
     tensor_pool_zero(asked->pool);
-    size_t size = strlen(question) + 64;
+    const char *read = asked->read ? asked->read : "";
+    size_t size = strlen(read) + strlen(question) + 64;
     char *text = tensor_pool_alloc(asked->pool, size, NULL);
-    tensor_t *t = text ? tensor_bpe_encode(asked->pool, asked->bpe, text, (size_t)snprintf(text, size, QUESTION, question)) : NULL;
+    tensor_t *t = text ? tensor_bpe_encode(asked->pool, asked->bpe, text, (size_t)snprintf(text, size, "%s%s" QUESTION, read, read[0] ? "\n" : "", question)) : NULL;
     uint32_t n = t ? tensor_nelems(t) : 0;
     int32_t tokens[MAX_TOKENS];
     if (n == 0 || n + max > MAX_TOKENS)

@@ -4,6 +4,7 @@ MNIST_DIR := examples/mnist/data
 BOOKS_DIR := examples/tokens/data
 GPT2_DIR := examples/gpt2/data
 FACTS_DIR := examples/finetune/data
+SEARCH_DIR := examples/search/data
 INSTRUCT_DIR := examples/instruct/data
 DIGITS_MODEL := $(BUILD_DIR)/digits.gguf
 BOOKS_MODEL := $(BUILD_DIR)/books.gguf
@@ -13,7 +14,7 @@ CMAKE := $(shell which cmake)
 # Set to ON to use the GPU of a Mac: make CTENSOR_METAL=ON test
 CTENSOR_METAL ?= OFF
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling search search_models search_test search_train search-data clean
 
 all: build
 
@@ -149,6 +150,25 @@ preference: build gpt2-data instruct-data finetune-data
 	@test -f $(BUILD_DIR)/gpt2_instruct.gguf || $(MAKE) --no-print-directory instruct_train LORA=
 	@$(BUILD_DIR)/preference $(HOW) $(GPT2_DIR)/gpt2.f16.gguf $(BUILD_DIR)/gpt2_instruct.gguf $(INSTRUCT_DIR)/databricks-dolly-15k.jsonl $(FACTS_DIR)/countryInfo.txt
 
+# Finds the paragraph which answers a question, then asks the network from make instruct
+# with that to read. GPT-2 is trained to search first, if there isn't a saved file. To ask
+# something else: make search PROMPT="What did Tesla build?"
+SEARCH_MODEL := $(BUILD_DIR)/gpt2_search.gguf
+SEARCH_ARGS := $(GPT2_DIR)/gpt2.f16.gguf $(SEARCH_MODEL) $(BUILD_DIR)/gpt2_instruct.gguf $(SEARCH_DIR)/dev-v1.1.json
+search_models: build gpt2-data search-data
+	@test -f $(BUILD_DIR)/gpt2_instruct.gguf || $(MAKE) --no-print-directory instruct_train LORA=
+	@test -f $(SEARCH_MODEL) || $(MAKE) --no-print-directory search_train
+
+search: search_models
+	@$(BUILD_DIR)/search $(SEARCH_ARGS) $${PROMPT:+"$$PROMPT"}
+
+# Measures how often the right paragraph is found, and how often the answer is right
+search_test: search_models
+	@$(BUILD_DIR)/search -t $(SEARCH_ARGS)
+
+search_train: build gpt2-data search-data
+	@$(BUILD_DIR)/search_train $(GPT2_DIR)/gpt2.f16.gguf $(SEARCH_MODEL) $(SEARCH_DIR)/train-v1.1.json $(SEARCH_DIR)/dev-v1.1.json
+
 # The network and its tokenizer are only useful together, so train if either is
 # missing. Only training needs the books.
 books_model: build
@@ -168,6 +188,9 @@ finetune-data:
 
 instruct-data:
 	@examples/instruct/download.sh $(INSTRUCT_DIR)
+
+search-data:
+	@examples/search/download.sh $(SEARCH_DIR)
 
 clean:
 	@rm -rf $(BUILD_DIR)
