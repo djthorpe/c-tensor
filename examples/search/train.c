@@ -76,7 +76,7 @@ static int test(tensor_pool_t *data, tensor_pool_t *step, nn_t *net, tensor_bpe_
     const size_t used = tensor_pool_used(data);
     search_t search;
     found_t found[SPLITS];
-    if (!search_create(data, step, net, bpe, squad, &search) || !search_test(&search, found))
+    if (!search_create(data, step, net, bpe, squad, &search) || !search_questions(data, step, net, bpe, &search) || !search_test(&search, found))
     {
         return -1;
     }
