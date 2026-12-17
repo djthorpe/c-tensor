@@ -18,7 +18,7 @@ A small tensor library in C, for training neural networks and running them. It c
 - **GPU:** the slowest operations on a Mac, with Metal.
 
 The [examples](examples/README.md) show each of these, from a network which learns XOR to fine-tuning GPT-2. The examples
-and other materials for learning are published on [ctensor.mutablelogic.com](http://ctensor.mutablelogic.com).
+and other materials for learning are published on [ctensor.mutablelogic.com](https://ctensor.mutablelogic.com).
 
 ## What's a tensor?
 
