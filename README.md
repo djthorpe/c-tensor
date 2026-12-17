@@ -16,6 +16,7 @@ A small tensor library in C, written to learn how neural networks train.
 - A small layer API (`tensor/nn.h`) for building networks from linear, convolution, embedding, recurrent (RNN and GRU), transformer and activation layers.
 - Writing text with a small GPT, using `nn_generate`, which can [remember what it has read](examples/faster_writing/README.md).
 - Running [GPT-2](examples/gpt2/README.md), with the weights OpenAI published, and [training it some more](examples/finetune/README.md), with or without LoRA.
+- Teaching it to [answer questions](examples/instruct/README.md).
 - Turning text into tokens and back, with byte-pair encoding (`tensor/bpe.h`). It can learn its own tokens, or load GPT-2's.
 - The slowest operations on the [GPU of a Mac](examples/metal/README.md), with Metal.
 - Saving and loading networks as [GGUF](examples/digits/README.md) files, the format llama.cpp uses (`tensor/gguf.h`).
@@ -23,7 +24,7 @@ A small tensor library in C, written to learn how neural networks train.
 
 ## Setup
 
-You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). The `mnist`, `tokens`, `books_gpt`, `gpt2` and `finetune` examples also use curl, to download their data.
+You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). The `mnist`, `tokens`, `books_gpt`, `gpt2`, `finetune` and `instruct` examples also use curl, to download their data.
 
 On macOS, Apple's command line tools include git, make and clang. CMake comes from [Homebrew](https://brew.sh):
 
@@ -94,6 +95,7 @@ make CTENSOR_METAL=ON lazy # train a GPT in less than a third of the memory, and
 make CTENSOR_METAL=ON quantisation # store the network trained on books in fewer bits
 make CTENSOR_METAL=ON gpt2     # write with GPT-2, using the weights OpenAI published (downloads 330 MB the first time)
 make CTENSOR_METAL=ON finetune # train GPT-2 some more on the books, then write with it (about half an hour the first time)
+make CTENSOR_METAL=ON instruct # teach GPT-2 to answer questions, then ask it some (downloads another 13 MB the first time)
 ```
 
 The [examples](examples/README.md) are meant to be read in order.
