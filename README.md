@@ -1,6 +1,6 @@
-# c-tensor
+# Tensors and Machine Learning in C
 
-A small tensor library in C, written to learn how neural networks train.
+A small tensor library in C, for training neural networks and running them. It comes with examples to learn from, which all run on your own computer.
 
 - **Tensors:** float32, up to 4 dimensions, allocated from memory pools. int32 for labels and tokens.
 - **Operations:** arithmetic with broadcasting, matrix multiplication, convolution, activations, normalisation, and views which share values without copying them.
@@ -17,7 +17,39 @@ A small tensor library in C, written to learn how neural networks train.
 - **Quantisation:** weights in 16, 8 or 4 bits.
 - **GPU:** the slowest operations on a Mac, with Metal.
 
-The [examples](examples/README.md) show each of these, from a network which learns XOR to fine-tuning GPT-2.
+The [examples](examples/README.md) show each of these, from a network which learns XOR to fine-tuning GPT-2. The examples
+and other materials for learning are published on [ctensor.mutablelogic.com](https://ctensor.mutablelogic.com).
+
+## What's a tensor?
+
+A *tensor* is an array of numbers with any number of dimensions. The sizes of those dimensions are its *shape*.
+There's a defined set of operations for manipulating tensors. They aren't specific to machine learning, but are the fundamental building blocks
+for implementation.
+
+*Machine Learning* uses tensors to represent data, model parameters, and intermediate computations. There
+are two phases to any network of tensor operations:
+
+- *Inference* is computing the output of the network given input data, through a network of tensor operations.
+- *Training* is comparing the output with the right answer, and adjusting the weights of the network to bring it closer.
+
+In this repository, there are also several layers of implementation:
+
+- The representation of the tensor itself, including its shape, data, and gradient.
+- The implementation of tensor operations, including their forward and backward passes for autograd.
+- One or more "kernels" that perform the actual arithmetic on the underlying data buffers, potentially optimised for different hardware backends.
+- The higher-level abstractions, such as layers and networks, built on top of the basic tensor operations and kernels.
+
+There are many examples (in some sort of order) that demonstrate how to use the library for different tasks, from simple XOR problems with four input combinations to real-world - and large - datasets. Each takes a *set of training data* and optionally a *set of test data*, and shows how to define the network, run inference, and perform training, so that you can generally and hopefully precisely predict an output given a set of input data, beyond the training set.
+
+Later, using this basis for predicting the next element in a sequence or the next value in a dataset becomes possible, demonstrating the power and flexibility of neural networks built on top of the tensor library.
+
+The first example is basically a "hello, world" of Neural Networks: given four "states" (two binary inputs), how can
+you predict the output which corresponds to the XOR binary operation? One layer can't do it, because no straight line
+separates the 1s from the 0s. A "hidden layer" in between, with a function which isn't a straight line, can.
+
+As things get progressively more complex, the examples illustrate how to build deeper networks, handle larger datasets, and leverage the various layers of implementation provided by the library. This includes using a GPU for accelerated computation. The largest networks need far more than one computer, and the later examples show why.
+
+If you find mistakes, please file an issue (or send a pull request) and I'll update.
 
 ## Setup
 
@@ -66,7 +98,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-## Running
+## Testing and Running the Examples
 
 ```bash
 make test   # build, and check the gradients and optimisers
@@ -100,39 +132,6 @@ make CTENSOR_METAL=ON grammar  # make it answer in a form which a program can re
 ```
 
 The [examples](examples/README.md) are meant to be read in order.
-
-## Notes
-
-A *tensor* is a multi-dimensional array (the "shape") of numbers, with a defined set of operations
-for manipulating them. They aren't specific to machine learning, but are the fundamental building blocks
-for implementation.
-
-*Machine Learning* uses tensors to represent data, model parameters, and intermediate computations. There
-are two phases to any network of tensor operations:
-
-- *Inference* is computing the output of the network given input data, through a network of tensor operations.
-- *Training* is updating the model parameters based on the difference between the predicted output and the true labels, typically using backpropagation and gradient descent, based on the error (or "loss") of the inference given the
-current set of weights (or "parameters") and the expected output (or "labels").
-
-In this repository, there are also several layers of implementation:
-
-- The representation of the tensor itself, including its shape, data, and gradient.
-- The implementation of tensor operations, including their forward and backward passes for autograd.
-- One or more "kernels" that perform the actual arithmetic on the underlying data buffers, potentially optimized for different hardware backends.
-- The higher-level abstractions, such as layers and networks, built on top of the basic tensor operations and kernels.
-
-There are many examples (in some sort of order) that demonstrate how to use the library for different tasks, from simple XOR problems with four input combinations to real-world - and large - datasets. Each takes a *set of training data* and optionally a *set of test data*, and shows how to define the network, run inference, and perform training, so that you can generally and hopefully precisely predict an output given a set of input data, beyond the training set.
-
-Later, using this basis for predicting the next element in a sequence or the next value in a dataset becomes possible, demonstrating the power and flexibility of neural networks built on top of the tensor library.
-
-The first example is basically a "hello, world" of Neural Networks: given four "states" (two binary inputs), how can
-you predict the output which corresponds to the XOR binary operation? Using math-only, it's not possible to do direct math
-of the two inputs to produce the output. So, you have to provide a "hidden layer" in between, which
-provides a non-linear transformation that allows the network to learn the XOR function.
-
-As things get progressively more complex, the examples illustrate how to build deeper networks, handle larger datasets, and leverage the various layers of implementation provided by the library. This includes using a GPU for accelerated computation. At some point, it's not possible to do this on your own computer (even with a GPU) and the scale of the "state of the art" will become more apparent.
-
-For additional notes, check each example's README file, which are all indexed in the [examples](examples/README.md) directory. If you find mistakes, please file an issue (or send a pull request) and I'll update.
 
 ## Layout
 

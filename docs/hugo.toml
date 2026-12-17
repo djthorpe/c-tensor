@@ -1,5 +1,5 @@
 baseURL = "https://ctensor.mutablelogic.com/"
-title = "c-tensor"
+title = "Tensors and Machine Learning in C"
 locale = "en-GB"
 disableKinds = ["taxonomy", "term", "rss"]
 
@@ -43,11 +43,12 @@ noClasses = false
 unsafe = true
 
 # The examples stay where they are, and content/examples/_content.gotmpl makes pages of
-# their READMEs and code. Naming one mount means that the usual ones have to be named too.
+# their READMEs and code. layouts/home.html takes a section from the main README. Naming one mount means that the usual ones have to be named too.
 [module]
 mounts = [
   { source = "content", target = "content" },
   { source = "layouts", target = "layouts" },
   { source = "static", target = "static" },
+  { source = "..", target = "assets", files = ["README.md"] },
   { source = "../examples", target = "assets/examples", files = ["README.md", "*/*.{md,c,h,sh,gbnf}"] },
 ]

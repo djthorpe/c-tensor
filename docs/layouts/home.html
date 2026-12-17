@@ -1,4 +1,13 @@
 {{ define "main" }}
 <h1>{{ .Title }}</h1>
 {{ .Content }}
+{{- /* This section of the main README, up to the next heading */ -}}
+{{- $heading := "## What's a tensor?" -}}
+{{- $parts := split (resources.Get "README.md").Content (printf "\n%s\n" $heading) -}}
+{{- if ne (len $parts) 2 -}}
+  {{- errorf "README.md has no section called %q, which the opening page shows" $heading -}}
+{{- else -}}
+  {{- $section := index (split (index $parts 1) "\n## ") 0 -}}
+  {{- .RenderString (dict "display" "block") (printf "%s\n%s" $heading $section) -}}
+{{- end }}
 {{ end }}
