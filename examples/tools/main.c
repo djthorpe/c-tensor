@@ -30,8 +30,7 @@ static bool show(const tools_t *tools, const char *question)
     return true;
 }
 
-// Whether a text has these words or this number in it, and not as part of a longer one:
-// 28 isn't in 280
+// Whether a text has these words in it, and not as part of longer ones
 static bool has(const char *text, const char *words)
 {
     const size_t size = strlen(words);
@@ -43,6 +42,36 @@ static bool has(const char *text, const char *words)
         }
     }
     return false;
+}
+
+// Whether this is the last number in a text. The ones before it may only repeat the
+// question, as in "3 * 1 is 4."
+static bool last_number(const char *text, const char *want)
+{
+    char number[RESULT] = "";
+    for (const char *at = text; *at != 0;)
+    {
+        if (!isdigit((unsigned char)*at))
+        {
+            at++;
+            continue;
+        }
+        size_t n = 0;
+        if (at > text && at[-1] == '-' && (at - 1 == text || !isalnum((unsigned char)at[-2])))
+        {
+            number[n++] = '-';
+        }
+        // A point or a comma is part of it when there's a digit after it
+        for (; isdigit((unsigned char)*at) || ((*at == '.' || *at == ',') && isdigit((unsigned char)at[1])); at++)
+        {
+            if (*at != ',' && n + 1 < sizeof(number))
+            {
+                number[n++] = *at;
+            }
+        }
+        number[n] = 0;
+    }
+    return strcmp(number, want) == 0;
 }
 
 typedef struct
@@ -60,10 +89,11 @@ static bool mark(const tools_t *tools, const example_t *e, score_t *s, bool prin
     const size_t name = strcspn(e->call, ":");
     const bool call = strcmp(r.call, e->call) == 0;
 
-    // An answer is right if it has the result in it. If the result is that there's none, it
-    // has to say so.
+    // An answer is right if it has the result in it, which for a sum has to be the last
+    // number. If the result is that there's none, it has to say so.
     const char *want = strcmp(e->result, "unknown") == 0 ? "don't know" : e->result;
-    const bool right = e->call[0] == 0 ? r.calls == 0 : has(r.answer, want);
+    const bool sum = e->kind == KIND_SUM || e->kind == KIND_STORY;
+    const bool right = e->call[0] == 0 ? r.calls == 0 : sum ? last_number(r.answer, want) : has(r.answer, want);
     s->n++;
     s->called += r.calls > 0;
     s->tool += r.calls > 0 && strncmp(r.call, e->call, name + 1) == 0;

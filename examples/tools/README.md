@@ -1,6 +1,6 @@
 # Tools: letting the network ask for help
 
-[The network trained on questions](../instruct/README.md) can't do sums. Asked 40 of them with numbers of one digit, it got 2 right, and with longer numbers none at all. It knows the capitals of some countries, and makes up the rest.
+[The network trained on questions](../instruct/README.md) can't do sums. Asked 40 of them with numbers of one digit, it got 1 right, and with longer numbers none at all. It knows the capitals of some countries, and makes up the rest.
 
 A computer has been able to do both for decades. A calculator is never wrong, and a list of countries has every capital in it. So here the network learns to ask for them:
 
@@ -63,14 +63,14 @@ The training is the same as in `instruct`, but two parts of the text are left ou
 
 ## Does it work?
 
-It's tested on questions which aren't in the training. They're about other countries, and asked in other words. There are 40 of each kind, and an answer is right if it has the result in it:
+It's tested on questions which aren't in the training. They're about other countries, and asked in other words. There are 40 of each kind, and an answer is right if it has the result in it. For a sum, that has to be the last number:
 
 | | Before | After |
 | --- | --- | --- |
 | Capitals | 17 | 40 |
 | How many people live there | 0 | 39 |
 | Places which don't exist | 0 | 39 |
-| Sums, numbers of 1 digit | 2 | 38 |
+| Sums, numbers of 1 digit | 1 | 38 |
 | Sums, 2 digits | 0 | 38 |
 | Sums, 3 digits | 0 | 28 |
 | Sums, 4 digits | 0 | 37 |

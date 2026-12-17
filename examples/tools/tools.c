@@ -267,7 +267,11 @@ bool tools_answer(const tools_t *tools, const char *question, reply_t *reply)
     int32_t tokens[512 + ANSWER_TOKENS];
     uint32_t n = 0;
     char text[2048];
-    snprintf(text, sizeof(text), "Question: %s\nAnswer:", question);
+    if (snprintf(text, sizeof(text), "Question: %s\nAnswer:", question) >= (int)sizeof(text))
+    {
+        fprintf(stderr, "the question is too long\n");
+        return false;
+    }
     for (int turn = 0; turn <= MAX_CALLS; turn++)
     {
         // Add what the program writes: the question, and then each result
