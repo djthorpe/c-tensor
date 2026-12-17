@@ -14,7 +14,7 @@ CMAKE := $(shell which cmake)
 # Set to ON to use the GPU of a Mac: make CTENSOR_METAL=ON test
 CTENSOR_METAL ?= OFF
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling search search_models search_test search_train search-data clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling search search_models search_test search_train search-data grammar grammar_models grammar_test clean
 
 all: build
 
@@ -168,6 +168,20 @@ search_test: search_models
 
 search_train: build gpt2-data search-data
 	@$(BUILD_DIR)/search_train $(GPT2_DIR)/gpt2.f16.gguf $(SEARCH_MODEL) $(SEARCH_DIR)/train-v1.1.json $(SEARCH_DIR)/dev-v1.1.json
+
+# Asks the network from make instruct some questions, with rules for how to answer. To use
+# others: make grammar PROMPT="Is water wet?" RULES=examples/grammar/yes_no.gbnf
+RULES ?= examples/grammar/json.gbnf
+GRAMMAR_ARGS := $(GPT2_DIR)/gpt2.f16.gguf $(BUILD_DIR)/gpt2_instruct.gguf $(FACTS_DIR)/countryInfo.txt
+grammar_models: build gpt2-data finetune-data
+	@test -f $(BUILD_DIR)/gpt2_instruct.gguf || $(MAKE) --no-print-directory instruct_train LORA=
+
+grammar: grammar_models
+	@$(BUILD_DIR)/grammar $${PROMPT:+-r "$(RULES)"} $(GRAMMAR_ARGS) $${PROMPT:+"$$PROMPT"}
+
+# Measures how often the answers are right, with and without the rules
+grammar_test: grammar_models
+	@$(BUILD_DIR)/grammar -t $(GRAMMAR_ARGS)
 
 # The network and its tokenizer are only useful together, so train if either is
 # missing. Only training needs the books.
