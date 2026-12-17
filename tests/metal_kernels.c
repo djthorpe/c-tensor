@@ -296,19 +296,19 @@ static void test_gelu(tensor_pool_t *pool)
 static void test_silu(tensor_pool_t *pool)
 {
     tensor_pool_zero(pool);
-    const float values[] = {0, -0.0f, 1e-20f, 3, -3, 20, -20, 100, -100, 1000, -1000, 1e20f, -1e20f};
+    const float values[] = {0, -0.0f, 1e-20f, 3, -3, 20, -20, 100, -100, 1000, -1000, 1e20f, -1e20f, -1e38f};
     uint32_t n = sizeof(values) / sizeof(values[0]);
     float *a = tensor_data(tensor_vec(pool, n, values)), *g = tensor_data(tensor_vec(pool, n, NULL));
     float *got = tensor_data(tensor_vec(pool, n, NULL)), *want = tensor_data(tensor_vec(pool, n, NULL));
     cpu_silu(n, a, want);
-    check("silu", metal_silu(n, a, got) && difference(n, got, want) < 1e-5f && want[9] == 1000 && got[9] == 1000 && want[12] == 0);
+    check("silu", metal_silu(n, a, got) && difference(n, got, want) < 1e-5f && want[9] == 1000 && got[9] == 1000 && want[12] == 0 && want[13] == 0 && got[13] == 0);
     for (uint32_t i = 0; i < n; i++)
     {
         g[i] = 1;
         got[i] = want[i] = 0;
     }
     cpu_silu_backward_acc(n, a, g, want);
-    check("silu, backwards", metal_silu_backward_acc(n, a, g, got) && difference(n, got, want) < 1e-5f && want[11] == 1 && got[11] == 1 && want[12] == 0);
+    check("silu, backwards", metal_silu_backward_acc(n, a, g, got) && difference(n, got, want) < 1e-5f && want[11] == 1 && got[11] == 1 && want[12] == 0 && want[13] == 0 && got[13] == 0);
 }
 
 // Rotary positions, forwards and then backwards, where they're added

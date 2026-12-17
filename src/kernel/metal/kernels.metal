@@ -307,7 +307,8 @@ kernel void layernorm_backward(
 ///////////////////////////////////////////////////////////////////////////////
 // ROOT MEAN SQUARE NORMALISATION
 //
-// The same without the mean. scale is epsilon.
+// The same without the mean. scale is epsilon. As above, a number over 1.8e19 is too large
+// for a float once it's squared, and its row becomes zeros.
 
 // One over the square root of the mean of a row's squares
 static float row_rms_scale(device const float *row, constant rows_args &args, uint me)
@@ -516,10 +517,11 @@ kernel void gelu_backward(
     out[i] += g[i] * (fabs(x[i]) < 6 ? slope : x[i] > 0 ? 1 : 0);
 }
 
-// Beyond 80 either way, e^-x is too large or too small for a float to matter
+// Beyond 80 either way, e^-x is too large or too small for a float to matter. Below, it has
+// to be exactly zero, as it's multiplied by x.
 static float silu_sigmoid(float x)
 {
-    return 1 / (1 + exp(-clamp(x, -80.0f, 80.0f)));
+    return x < -80 ? 0 : 1 / (1 + exp(-min(x, 80.0f)));
 }
 
 kernel void silu(

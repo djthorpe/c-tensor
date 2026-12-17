@@ -1061,6 +1061,10 @@ bool tensor_grammar_accept(tensor_grammar_t *g, int32_t token)
     {
         return tensor_grammar_can_end(g);
     }
+    if (tensor_bpe_is_special(g->bpe, token))
+    {
+        return false; // Even if its name fits the rules
+    }
     if (g->nnodes > MAX_NODES / 2)
     {
         tidy(g, g->nways);

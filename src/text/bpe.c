@@ -506,14 +506,10 @@ int32_t tensor_bpe_special(tensor_bpe_t *bpe, const char *name)
 // order they were learned, so the result is the same as in training.
 static uint32_t bpe_encode_word(tensor_bpe_t *bpe, const char *text, uint32_t size, int32_t *word)
 {
-    uint32_t n = 0;
+    uint32_t n = size;
     for (uint32_t i = 0; i < size; i++)
     {
-        const int32_t first = bpe->first[(unsigned char)text[i]];
-        if (first >= 0)
-        {
-            word[n++] = first;
-        }
+        word[i] = bpe->first[(unsigned char)text[i]];
     }
     for (;;)
     {
@@ -530,10 +526,22 @@ static uint32_t bpe_encode_word(tensor_bpe_t *bpe, const char *text, uint32_t si
         }
         if (first == NULL)
         {
-            return n;
+            break;
         }
         n = bpe_join(word, n, first->a, first->b, first->token);
     }
+
+    // Bytes without a token are -1. They're only left out here, as what's on either side
+    // of one isn't a pair.
+    uint32_t out = 0;
+    for (uint32_t i = 0; i < n; i++)
+    {
+        if (word[i] >= 0)
+        {
+            word[out++] = word[i];
+        }
+    }
+    return out;
 }
 
 tensor_t *tensor_bpe_encode(tensor_pool_t *pool, tensor_bpe_t *bpe, const char *text, size_t size)

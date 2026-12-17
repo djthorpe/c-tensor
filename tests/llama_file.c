@@ -33,6 +33,7 @@ typedef enum
     WRONG_SHAPE,  // Of the keys, as if they weren't shared
     OTHER_SCORES, // A table of its own for the scores
     NO_TOKENIZER,
+    FEWER_TOKENS, // In the tokenizer than in the network
 } damage_t;
 
 static nn_t *build(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
@@ -104,8 +105,8 @@ static bool make(tensor_pool_t *pool, nn_t *net, damage_t damage)
         tensor_gguf_set_string(file, "tokenizer.ggml.model", "gpt2");
         tensor_gguf_set_string(file, "tokenizer.ggml.pre", "smollm");
         tensor_gguf_set_uint32(file, "tokenizer.ggml.eos_token_id", 2);
-        tensor_gguf_set_strings(file, "tokenizer.ggml.tokens", tokens, TOKENS);
-        tensor_gguf_set_strings(file, "tokenizer.ggml.merges", pairs, 4);
+        tensor_gguf_set_strings(file, "tokenizer.ggml.tokens", tokens, TOKENS - (damage == FEWER_TOKENS));
+        tensor_gguf_set_strings(file, "tokenizer.ggml.merges", pairs, 4 - (damage == FEWER_TOKENS));
     }
     return tensor_gguf_write(file, PATH);
 }
@@ -138,9 +139,9 @@ int main(void)
 
     static const char *const names[] = {
         [GPT2] = "another kind of network", [NO_HEADS] = "a missing number", [NO_GATE] = "a missing weight", [WRONG_SHAPE] = "a weight of the wrong shape",
-        [OTHER_SCORES] = "another table for the scores", [NO_TOKENIZER] = "no tokenizer",
+        [OTHER_SCORES] = "another table for the scores", [NO_TOKENIZER] = "no tokenizer", [FEWER_TOKENS] = "fewer tokens in the tokenizer",
     };
-    for (damage_t damage = GPT2; damage <= NO_TOKENIZER; damage++)
+    for (damage_t damage = GPT2; damage <= FEWER_TOKENS; damage++)
     {
         tensor_pool_rewind(pool, start);
         check(names[damage], make(pool, net, damage) && llama_load(pool, rng, PATH, LENGTH, &bpe) == NULL);

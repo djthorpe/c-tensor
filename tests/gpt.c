@@ -646,7 +646,7 @@ static void test_new(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
     tensor_pool_t *frozen = tensor_pool_create(8 << 20);
     tensor_pool_use_grad(frozen, false);
     ok = nn_save(net, PATH);
-    nn_t *lora = nn_load(frozen, rng, PATH);
+    nn_t *lora = nn_load(frozen, rng, PATH), *other = nn_load(frozen, rng, PATH);
     remove(PATH);
     tensor_pool_zero(step);
     tensor_t *plain = nn_forward(step, lora, x);
@@ -655,6 +655,8 @@ static void test_new(tensor_pool_t *pool, tensor_math_rand_generator_t *rng)
     check("lora", ok && plain && added && memcmp(tensor_data(plain), tensor_data(added), tensor_nelems(plain) * sizeof(float)) == 0);
     ok = ok && tensor_backward(loss(step, lora, x, y)) && nn_adam(lora, 0.01f);
     tensor_t *trained = nn_forward(step, lora, x);
+    check("lora: saved and loaded, with shared heads", ok && nn_lora_save(lora, PATH) && nn_lora_load(other, PATH) && worst_difference(trained, nn_forward(step, other, x)) == 0);
+    remove(PATH);
     ok = ok && nn_lora_merge(lora);
     check("lora: merged", ok && worst_difference(trained, nn_forward(step, lora, x)) < 1e-4f && worst_difference(trained, plain) > 1e-4f);
     tensor_pool_destroy(frozen);

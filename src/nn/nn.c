@@ -1885,12 +1885,15 @@ bool nn_lora_load(nn_t *nn, const char *path)
     for (uint32_t i = 0; ok && i < nn->nlayers; i++)
     {
         static const char *names[] = {"query.down", "query.up", "value.down", "value.up"};
-        uint32_t in = nn->layers[i].type == NN_TRANSFORMER ? tensor_dim(nn->layers[i].block.query.w, 0) : 0;
-        for (int j = 0; ok && in > 0 && j < 4; j++)
+        nn_weights_t *weights[NN_LORA_WEIGHTS];
+        nn_lora_weights(&nn->layers[i], weights);
+        for (int j = 0; ok && nn->layers[i].type == NN_TRANSFORMER && j < 4; j++)
         {
+            // The values are narrower than the queries when heads share them
+            const uint32_t in = tensor_dim(weights[j / 2]->w, 0), out = tensor_dim(weights[j / 2]->w, 1);
             char name[NN_NAME_SIZE];
             tensor_t *t = tensor_gguf_get(file, nn_name(name, "", i, names[j]));
-            ok = t != NULL && tensor_dtype(t) == TENSOR_FLOAT32 && tensor_ndims(t) == 2 && tensor_dim(t, 0) == (j % 2 ? rank : in) && tensor_dim(t, 1) == (j % 2 ? in : rank);
+            ok = t != NULL && tensor_dtype(t) == TENSOR_FLOAT32 && tensor_ndims(t) == 2 && tensor_dim(t, 0) == (j % 2 ? rank : in) && tensor_dim(t, 1) == (j % 2 ? out : rank);
             if (!ok)
             {
                 fprintf(stderr, "nn: %s is missing, or has the wrong shape or type\n", name);

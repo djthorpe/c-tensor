@@ -150,7 +150,7 @@ static void test_digits(tensor_pool_t *pool)
         check("SmolLM2: pairs", is(bpe, 10, "he") && tensor_bpe_pair(bpe, 12, &a, &b) && a == 11 && b == 10 && !tensor_bpe_pair(bpe, 9, &a, &b));
         check("SmolLM2: each digit by itself", pieces(pool, bpe, "he12 the", "he|1|2| the"));
         check("SmolLM2: spaces before a digit", pieces(pool, bpe, "he 1  2", "he| |1|  |2") && pieces(pool, bpe, "he  the", "he| | the"));
-        check("SmolLM2: bytes without a token are left out", pieces(pool, bpe, "hxe\xff!", "he|!"));
+        check("SmolLM2: bytes without a token are left out", pieces(pool, bpe, "hxe\xff!", "h|e|!"));
         check("SmolLM2: nothing but those", tensor_bpe_encode(pool, bpe, "xyz", 3) == NULL);
         bpe = tensor_bpe_save(bpe, PATH) ? tensor_bpe_load(pool, PATH) : NULL;
     }

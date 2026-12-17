@@ -138,6 +138,11 @@ nn_t *llama_load(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const c
     tensor_gguf_t *file = work ? tensor_gguf_read(work, path) : NULL;
     nn_t *net = file ? create(pool, rng, work, file, length) : NULL;
     *bpe = net ? tensor_bpe_from_gguf(pool, file) : NULL;
+    if (*bpe != NULL && tensor_bpe_count(*bpe) != tensor_dim(nn_find(net, 0, "weight"), 0))
+    {
+        fprintf(stderr, "llama: the network and the tokenizer have different numbers of tokens\n");
+        *bpe = NULL;
+    }
     tensor_pool_destroy(work);
     return *bpe ? net : NULL;
 }
