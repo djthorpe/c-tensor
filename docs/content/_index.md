@@ -1,7 +1,7 @@
 ---
-title: c-tensor
+title: Tensors and Machine Learning in C
 ---
 
-A small tensor library in C, written to learn how neural networks train.
+A small tensor library in C, for training neural networks and running them. It comes with examples to learn from, which all run on your own computer.
 
 [Get started](start.md), or read the [examples](examples/_index.md) in order.
