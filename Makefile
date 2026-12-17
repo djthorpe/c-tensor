@@ -14,7 +14,7 @@ CMAKE := $(shell which cmake)
 # Set to ON to use the GPU of a Mac: make CTENSOR_METAL=ON test
 CTENSOR_METAL ?= OFF
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling search search_models search_test search_train search-data grammar grammar_models grammar_test clean
+.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling search search_models search_test search_train search-data grammar grammar_models grammar_test tools tools_models tools_train tools_test clean
 
 all: build
 
@@ -182,6 +182,28 @@ grammar: grammar_models
 # Measures how often the answers are right, with and without the rules
 grammar_test: grammar_models
 	@$(BUILD_DIR)/grammar -t $(GRAMMAR_ARGS)
+
+# Asks the network some questions, and runs the tools which it asks for. It's trained to ask
+# for them first, if there isn't a saved network. To ask something else:
+# make tools PROMPT="What is 12 times 12?"
+# With FEW=1, it's trained on only four wordings of each question.
+TOOLS_MODEL := $(BUILD_DIR)/gpt2_tools$(if $(FEW),_few).gguf
+TOOLS_ARGS := $(GPT2_DIR)/gpt2.f16.gguf $(TOOLS_MODEL) $(INSTRUCT_DIR)/databricks-dolly-15k.jsonl $(FACTS_DIR)/countryInfo.txt
+tools_models: build gpt2-data instruct-data finetune-data
+	@test -f $(TOOLS_MODEL) || $(MAKE) --no-print-directory tools_train
+
+tools: tools_models
+	@$(BUILD_DIR)/tools $(TOOLS_ARGS) $${PROMPT:+"$$PROMPT"}
+
+tools_train: build gpt2-data instruct-data finetune-data
+	@test -f $(BUILD_DIR)/gpt2_instruct.gguf || $(MAKE) --no-print-directory instruct_train LORA=
+	@$(BUILD_DIR)/tools_train $(if $(FEW),few) $(GPT2_DIR)/gpt2.f16.gguf $(BUILD_DIR)/gpt2_instruct.gguf $(TOOLS_MODEL) $(INSTRUCT_DIR)/databricks-dolly-15k.jsonl $(FACTS_DIR)/countryInfo.txt
+
+# Measures how often it asks for the right tool, and how often the answer is right, with
+# rules for the calls and then without
+tools_test: tools_models
+	@$(BUILD_DIR)/tools -t $(TOOLS_ARGS)
+	@$(BUILD_DIR)/tools -t -n $(TOOLS_ARGS)
 
 # The network and its tokenizer are only useful together, so train if either is
 # missing. Only training needs the books.

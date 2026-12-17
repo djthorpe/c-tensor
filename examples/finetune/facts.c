@@ -61,6 +61,7 @@ bool countries_load(const char *path, countries_t *countries)
         snprintf(c->name, sizeof(c->name), "%s%s", the ? "the " : "", name);
         snprintf(c->capital, sizeof(c->capital), "%s", columns[5]);
         snprintf(c->continent, sizeof(c->continent), "%s", columns[8]);
+        c->people = atof(columns[7]);
         c->taught = countries->n % 4 != 3;
         countries->n++;
     }

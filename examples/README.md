@@ -355,6 +355,19 @@ Gives the network from `instruct` rules for how to write its answer, such as yes
 - how the form changes what a network gets right
 - why picking one token at a time can lead to the wrong answer
 
+## 28. [tools](tools/README.md): letting it ask for help
+
+```bash
+make CTENSOR_METAL=ON tools
+```
+
+Teaches the network from `instruct` to ask for a sum to be worked out, or for a fact about a country to be looked up, and to answer with the result. It trains for about 8 minutes the first time, once that network is there. It shows:
+
+- how a network which only writes text can use a program
+- how to make the questions to train on with a program, and what to leave out of the loss
+- why the questions have to be asked in many ways
+- what a grammar fixes in a call, and what it can't
+
 ## What's changed since GPT-2
 
 GPT-2 is from 2019. The models people use today are still transformers which guess the next token, and everything above applies to them. These are the main differences.

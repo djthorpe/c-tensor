@@ -53,7 +53,7 @@ If you find mistakes, please file an issue (or send a pull request) and I'll upd
 
 ## Setup
 
-You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). The `mnist`, `tokens`, `books_gpt`, `gpt2`, `sampling`, `finetune`, `instruct`, `preference`, `search` and `grammar` examples also use curl, to download their data.
+You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). The `mnist`, `tokens`, `books_gpt`, `gpt2`, `sampling`, `finetune`, `instruct`, `preference`, `search`, `grammar` and `tools` examples also use curl, to download their data.
 
 On macOS, Apple's command line tools include git, make and clang. CMake comes from [Homebrew](https://brew.sh):
 
@@ -129,6 +129,7 @@ make CTENSOR_METAL=ON instruct # teach GPT-2 to answer questions, then ask it so
 make CTENSOR_METAL=ON preference # show it which of two answers is better, so that it says when it doesn't know
 make CTENSOR_METAL=ON search   # find the paragraph which answers a question, by its words and its meaning
 make CTENSOR_METAL=ON grammar  # make it answer in a form which a program can read, such as JSON
+make CTENSOR_METAL=ON tools    # teach it to ask for a sum or a fact, and answer with the result
 ```
 
 The [examples](examples/README.md) are meant to be read in order.
