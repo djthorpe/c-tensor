@@ -1,4 +1,4 @@
-baseURL = "https://djthorpe.github.io/c-tensor/"
+baseURL = "https://ctensor.mutablelogic.com/"
 title = "c-tensor"
 locale = "en-GB"
 disableKinds = ["taxonomy", "term", "rss"]
