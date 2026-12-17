@@ -111,7 +111,7 @@ static bool test_capitals(asked_t *asked, tensor_pool_t *work, const countries_t
             return false;
         }
     }
-    const char *capitals[] = {"[A-Z] [^.\"\\\\\\n]{0,30}", list};
+    const char *capitals[] = {"[A-Z] [^.\"\\\\\\x01-\\x1f]{0,30}", list};
     int right[FORMS][2] = {{0}}, without = 0;
     for (int i = 0; i < countries->n; i++)
     {

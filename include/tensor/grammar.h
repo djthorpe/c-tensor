@@ -30,8 +30,9 @@
 //     a{3} a{1,3}   three, or from one to three. a{2,} is at least two.
 //     # words       a comment, up to the end of the line
 //
-// In "" and [], \n \r \t \\ \" \[ \] \- \^ and \x41 can be used. A rule ends with its
-// line, except inside ( ) or after a |.
+// In "" and [], \n \r \t \\ \" \[ \] \- \^ and \x41 can be used. \xE9 is the character é.
+// A rule ends with its line, except inside ( ), or after ::= or a |. So a rule for nothing
+// at all is a ::= "".
 
 // Opaque grammar
 typedef struct tensor_grammar_instance tensor_grammar_t;
@@ -39,14 +40,15 @@ typedef struct tensor_grammar_instance tensor_grammar_t;
 /**
  * Read some rules
  *
- * @param pool        The pool for the grammar. It needs a few megabytes with GPT-2's
+ * @param pool        The pool for the grammar. It needs about 12 MB with GPT-2's
  *                    tokens.
  * @param bpe         The tokenizer, which must last as long as the grammar
  * @param end         The token which ends a text, as for nn_generate. It's only
  *                    allowed where the text fits the rules. -1 if there isn't one.
  * @param rules       The rules. They aren't needed afterwards.
  * @return            The grammar, or NULL, after printing the reason, on error. One
- *                    is a rule which can start with itself, as "a ::= a | b" does.
+ *                    is a rule which can start with itself, as "a ::= a | b" does, or
+ *                    which never ends, as "a ::= b a" does.
  */
 tensor_grammar_t *tensor_grammar_create(tensor_pool_t *pool, tensor_bpe_t *bpe, int32_t end, const char *rules);
 

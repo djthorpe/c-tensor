@@ -41,6 +41,7 @@ typedef struct
     char name[MAX_NAME]; // Empty if it was made from brackets, or a repeat
     uint32_t first;      // Choice, or NONE if the rule hasn't been read yet
     bool empty;          // Whether nothing at all fits it
+    bool ends;           // Whether any text which fits it is ever complete
     uint8_t seen;        // For finding rules which start with themselves
 } rule_t;
 
@@ -56,6 +57,7 @@ typedef struct
 {
     uint32_t item, below;
     uint32_t chain; // The next node in the same bucket
+    uint32_t seen;  // The last step which got here
 } node_t;
 
 // An array which grows
@@ -78,12 +80,14 @@ struct tensor_grammar_instance
     uint32_t *ways;  // [MAX_WAYS] for the text, then those for each byte of a token
     uint32_t *place; // Where those for each byte start
     uint32_t nways;  // For the text
-    uint32_t room;   // In ways
 
     node_t *nodes, *old;
     uint32_t *buckets;
     uint32_t nnodes;
-    bool full;
+    uint32_t *waiting; // [MAX_NODES] rules which expand still has to look into
+    uint32_t nwaiting;
+    uint32_t turn;     // Goes up by one for each step
+    bool full;         // Whether the last step had too many ways or nodes
 
     // Tokens in alphabetical order, so that those which start in the same way are next
     // to each other, and which of them are allowed
@@ -306,9 +310,11 @@ static int hex(char c)
     return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
 }
 
-// Read one byte from inside "" or []. Returns -1 on error.
-static int read_byte(reader_t *r)
+// Read from inside "" or []: one byte of the text as it is, or a whole character written
+// after a backslash. Returns -1 on error.
+static int read_byte(reader_t *r, bool *character)
 {
+    *character = *r->at == '\\';
     const char c = *r->at;
     if (c == 0 || c == '\n')
     {
@@ -349,25 +355,33 @@ static bool read_text(reader_t *r, symbol_t *symbol)
     r->at++;
     while (*r->at != '"')
     {
-        int c = read_byte(r);
+        bool character;
+        const int c = read_byte(r, &character);
         if (c < 0)
         {
             return false;
         }
-        set_t set = {0};
-        set_range(&set, (uint32_t)c, (uint32_t)c);
-        item_t item = {.next = NONE};
-        uint32_t i = add_set(r->g, &set, &item.symbol) ? add(r->g->pool, &r->g->items, &item, sizeof(item_t)) : NONE;
-        if (i == NONE)
+
+        // \xE9 is the character é, which is two bytes in UTF-8
+        const bool two = character && c > 127;
+        const uint32_t bytes[] = {two ? 0xC0u | (uint32_t)c >> 6 : (uint32_t)c, 0x80u | ((uint32_t)c & 0x3F)};
+        for (int b = 0; b < 1 + two; b++)
         {
-            return fail(r, "out of memory");
+            set_t set = {0};
+            set_range(&set, bytes[b], bytes[b]);
+            item_t item = {.next = NONE};
+            uint32_t i = add_set(r->g, &set, &item.symbol) ? add(r->g->pool, &r->g->items, &item, sizeof(item_t)) : NONE;
+            if (i == NONE)
+            {
+                return fail(r, "out of memory");
+            }
+            if (last != NONE)
+            {
+                ITEM(r->g, last)->next = i;
+            }
+            first = first == NONE ? i : first;
+            last = i;
         }
-        if (last != NONE)
-        {
-            ITEM(r->g, last)->next = i;
-        }
-        first = first == NONE ? i : first;
-        last = i;
     }
     r->at++;
     *symbol = (symbol_t){true, add_rule(r->g)};
@@ -388,11 +402,12 @@ static bool read_class(reader_t *r, symbol_t *symbol)
     r->at += but;
     while (*r->at != ']')
     {
-        int from = read_byte(r), to = from;
+        bool character;
+        int from = read_byte(r, &character), to = from;
         if (from >= 0 && r->at[0] == '-' && r->at[1] != ']')
         {
             r->at++;
-            to = read_byte(r);
+            to = read_byte(r, &character);
         }
         if (from < 0 || to < 0)
         {
@@ -558,6 +573,7 @@ static bool read_choices(reader_t *r, uint32_t rule, uint32_t depth)
             {
                 break;
             }
+            skip_space(r, depth > 0);
             if (!read_repeat(r, &symbol))
             {
                 return false;
@@ -618,6 +634,29 @@ static bool starts_with_itself(tensor_grammar_t *g, uint32_t rule)
     return false;
 }
 
+// Whether a rule has a choice where every item can be empty, or where every item ends. This
+// depends on what's known so far about the other rules.
+static bool has_choice(tensor_grammar_t *g, uint32_t rule, bool empty)
+{
+    for (uint32_t c = RULE(g, rule)->first; c != NONE; c = CHOICE(g, c)->next)
+    {
+        uint32_t i = CHOICE(g, c)->first;
+        for (; i != NONE; i = ITEM(g, i)->next)
+        {
+            const symbol_t symbol = ITEM(g, i)->symbol;
+            if (symbol.is_rule ? !(empty ? RULE(g, symbol.value)->empty : RULE(g, symbol.value)->ends) : empty)
+            {
+                break;
+            }
+        }
+        if (i == NONE)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool check_rules(tensor_grammar_t *g)
 {
     g->root = NONE;
@@ -636,23 +675,17 @@ static bool check_rules(tensor_grammar_t *g)
         return false;
     }
 
-    // A rule can be empty if all of the items in one of its choices can. Go round until
-    // nothing changes.
+    // Go round until nothing changes, as each rule depends on others
     for (bool again = true; again;)
     {
         again = false;
         for (uint32_t i = 0; i < g->rules.n; i++)
         {
-            for (uint32_t c = RULE(g, i)->first; !RULE(g, i)->empty && c != NONE; c = CHOICE(g, c)->next)
-            {
-                uint32_t item = CHOICE(g, c)->first;
-                while (item != NONE && ITEM(g, item)->symbol.is_rule && RULE(g, ITEM(g, item)->symbol.value)->empty)
-                {
-                    item = ITEM(g, item)->next;
-                }
-                again = again || item == NONE;
-                RULE(g, i)->empty = item == NONE;
-            }
+            rule_t *rule = RULE(g, i);
+            const bool empty = !rule->empty && has_choice(g, i, true), ends = !rule->ends && has_choice(g, i, false);
+            rule->empty = rule->empty || empty;
+            rule->ends = rule->ends || ends;
+            again = again || empty || ends;
         }
     }
     for (uint32_t i = 0; i < g->rules.n; i++)
@@ -660,6 +693,15 @@ static bool check_rules(tensor_grammar_t *g)
         if (RULE(g, i)->seen == 0 && starts_with_itself(g, i))
         {
             fprintf(stderr, "grammar: a rule can start with itself, or repeats something which can be empty%s%s\n", RULE(g, i)->name[0] ? ": " : "", RULE(g, i)->name);
+            return false;
+        }
+    }
+    for (uint32_t i = 0; i < g->rules.n; i++)
+    {
+        // With one of these, a text could get to where it can never end
+        if (!RULE(g, i)->ends)
+        {
+            fprintf(stderr, "grammar: a rule always needs more text, so it never ends%s%s\n", RULE(g, i)->name[0] ? ": " : "", RULE(g, i)->name);
             return false;
         }
     }
@@ -728,15 +770,15 @@ static uint32_t node(tensor_grammar_t *g, uint32_t item, uint32_t below)
         g->full = true;
         return NONE;
     }
-    g->nodes[g->nnodes] = (node_t){item, below, *bucket};
+    g->nodes[g->nnodes] = (node_t){item, below, *bucket, 0};
     *bucket = g->nnodes;
     return g->nnodes++;
 }
 
-// Add the stacks for an item, and everything after it, to the n in ways. If the item is a
-// rule, it's replaced by the start of each of its choices, until each stack has a byte on
-// top.
-static void expand(tensor_grammar_t *g, uint32_t item, uint32_t below, uint32_t *ways, uint32_t *n)
+// Reach an item on top of a stack. If it's a byte, the stack is one of the ways. If it's a
+// rule, it waits for expand. Two choices can lead to the same place, so each node only
+// counts once in a turn.
+static void reach(tensor_grammar_t *g, uint32_t item, uint32_t below, uint32_t *ways, uint32_t *n)
 {
     // At the end of a choice, carry on with what was waiting
     while (item == NONE && below != DONE)
@@ -744,26 +786,31 @@ static void expand(tensor_grammar_t *g, uint32_t item, uint32_t below, uint32_t 
         item = g->nodes[below].item;
         below = g->nodes[below].below;
     }
-    if (item != NONE && ITEM(g, item)->symbol.is_rule)
-    {
-        // There's no need to come back here if nothing comes next
-        const uint32_t next = ITEM(g, item)->next;
-        const uint32_t under = next == NONE ? below : node(g, next, below);
-        for (uint32_t c = RULE(g, ITEM(g, item)->symbol.value)->first; !g->full && c != NONE; c = CHOICE(g, c)->next)
-        {
-            expand(g, CHOICE(g, c)->first, under, ways, n);
-        }
-        return;
-    }
     const uint32_t way = item == NONE ? DONE : node(g, item, below);
     if (g->full)
     {
         return;
     }
-    for (uint32_t i = 0; i < *n; i++)
+    if (way == DONE)
     {
-        if (ways[i] == way)
+        for (uint32_t i = 0; i < *n; i++)
         {
+            if (ways[i] == DONE)
+            {
+                return;
+            }
+        }
+    }
+    else
+    {
+        if (g->nodes[way].seen == g->turn)
+        {
+            return;
+        }
+        g->nodes[way].seen = g->turn;
+        if (ITEM(g, item)->symbol.is_rule)
+        {
+            g->waiting[g->nwaiting++] = way;
             return;
         }
     }
@@ -775,11 +822,32 @@ static void expand(tensor_grammar_t *g, uint32_t item, uint32_t below, uint32_t 
     ways[(*n)++] = way;
 }
 
+// Add the stacks for an item, and everything after it, to the n in ways. Each rule is
+// replaced by the start of each of its choices, until every stack has a byte on top.
+static void expand(tensor_grammar_t *g, uint32_t item, uint32_t below, uint32_t *ways, uint32_t *n)
+{
+    g->nwaiting = 0;
+    reach(g, item, below, ways, n);
+    while (g->nwaiting > 0 && !g->full)
+    {
+        // There's no need to come back here if nothing comes next
+        const node_t top = g->nodes[g->waiting[--g->nwaiting]];
+        const item_t *rule = ITEM(g, top.item);
+        const uint32_t under = rule->next == NONE ? top.below : node(g, rule->next, top.below);
+        for (uint32_t c = RULE(g, rule->symbol.value)->first; !g->full && c != NONE; c = CHOICE(g, c)->next)
+        {
+            reach(g, CHOICE(g, c)->first, under, ways, n);
+        }
+    }
+}
+
 // Find which of the n stacks can read a byte, and put what's left of them in to. Returns
-// how many there are.
+// how many there are, or 0 if there are too many, which also sets full.
 static uint32_t step(tensor_grammar_t *g, const uint32_t *ways, uint32_t n, uint8_t byte, uint32_t *to)
 {
     uint32_t count = 0;
+    g->full = false;
+    g->turn++;
     for (uint32_t i = 0; i < n && !g->full; i++)
     {
         if (ways[i] == DONE)
@@ -820,16 +888,16 @@ static uint32_t copy(tensor_grammar_t *g, uint32_t way)
     return made;
 }
 
-// Checking tokens makes many nodes which aren't needed again. So keep only those for
-// where the text is.
-static void tidy(tensor_grammar_t *g)
+// Checking tokens makes many nodes which aren't needed again. So keep only those for the
+// first n of the stacks.
+static void tidy(tensor_grammar_t *g, uint32_t n)
 {
     node_t *nodes = g->old;
     g->old = g->nodes;
     g->nodes = nodes;
     g->nnodes = 0;
     memset(g->buckets, 0xFF, BUCKETS * sizeof(uint32_t));
-    for (uint32_t i = 0; i < g->nways; i++)
+    for (uint32_t i = 0; i < n; i++)
     {
         g->ways[i] = copy(g, g->ways[i]);
     }
@@ -840,7 +908,8 @@ static void tidy(tensor_grammar_t *g)
 // of them do.
 static void check_tokens(tensor_grammar_t *g)
 {
-    tidy(g);
+    tidy(g, g->nways);
+    bool full = false;
     const char *last = "";
     uint32_t fits = 0; // How many bytes of the last token fit
     g->place[0] = 0;
@@ -861,16 +930,18 @@ static void check_tokens(tensor_grammar_t *g)
             g->allowed[token] = false;
             continue;
         }
+        if (g->nnodes > MAX_NODES / 2)
+        {
+            tidy(g, g->place[same + 1]);
+        }
         for (fits = same; fits < size; fits++)
         {
             const uint32_t from = g->place[fits], n = g->place[fits + 1] - from, to = g->place[fits + 1];
-            if (to + MAX_WAYS > g->room)
-            {
-                g->full = true;
-            }
-            const uint32_t left = g->full ? 0 : step(g, g->ways + from, n, (uint8_t)text[fits], g->ways + to);
+            const uint32_t left = step(g, g->ways + from, n, (uint8_t)text[fits], g->ways + to);
             if (left == 0)
             {
+                // With too many ways to follow, it can't be picked, as if it didn't fit
+                full = full || g->full;
                 break;
             }
             g->place[fits + 2] = to + left;
@@ -881,11 +952,9 @@ static void check_tokens(tensor_grammar_t *g)
     {
         g->allowed[g->end] = tensor_grammar_can_end(g);
     }
-    if (g->full)
+    if (full)
     {
-        // Allowing nothing stops the text, where a mistake would carry on
-        fprintf(stderr, "grammar: there are too many ways to fit the rules\n");
-        memset(g->allowed, 0, g->ntokens * sizeof(bool));
+        fprintf(stderr, "grammar: there are too many ways to fit the rules, so some tokens can't be picked\n");
     }
     g->ready = true;
 }
@@ -923,15 +992,17 @@ tensor_grammar_t *tensor_grammar_create(tensor_pool_t *pool, tensor_bpe_t *bpe, 
         tensor_bpe_token(bpe, (int32_t)i, &size);
         longest = size > longest ? size : longest;
     }
-    g->room = 8 * MAX_WAYS + 64 * longest;
-    g->ways = tensor_pool_alloc(pool, g->room * sizeof(uint32_t), NULL);
+
+    // For the text, and then for each byte of the longest token. Reading one needs three.
+    g->ways = tensor_pool_alloc(pool, (size_t)(longest < 2 ? 3 : longest + 1) * MAX_WAYS * sizeof(uint32_t), NULL);
     g->place = tensor_pool_alloc(pool, (longest + 2) * sizeof(uint32_t), NULL);
     g->nodes = tensor_pool_alloc(pool, MAX_NODES * sizeof(node_t), NULL);
     g->old = tensor_pool_alloc(pool, MAX_NODES * sizeof(node_t), NULL);
+    g->waiting = tensor_pool_alloc(pool, MAX_NODES * sizeof(uint32_t), NULL);
     g->buckets = tensor_pool_alloc(pool, BUCKETS * sizeof(uint32_t), NULL);
     g->order = tensor_pool_alloc(pool, g->ntokens * sizeof(uint32_t), NULL);
     g->allowed = tensor_pool_alloc(pool, g->ntokens * sizeof(bool), NULL);
-    if (g->ways == NULL || g->place == NULL || g->nodes == NULL || g->old == NULL || g->buckets == NULL || g->order == NULL || g->allowed == NULL)
+    if (g->ways == NULL || g->place == NULL || g->nodes == NULL || g->old == NULL || g->waiting == NULL || g->buckets == NULL || g->order == NULL || g->allowed == NULL)
     {
         fprintf(stderr, "grammar: out of memory\n");
         return NULL;
@@ -947,6 +1018,11 @@ tensor_grammar_t *tensor_grammar_create(tensor_pool_t *pool, tensor_bpe_t *bpe, 
     sorting = bpe;
     qsort(g->order, g->ntokens, sizeof(uint32_t), in_order);
     tensor_grammar_start(g);
+    if (g->full)
+    {
+        fprintf(stderr, "grammar: there are too many ways to start\n");
+        return NULL;
+    }
     return g;
 }
 
@@ -954,6 +1030,7 @@ void tensor_grammar_start(tensor_grammar_t *g)
 {
     g->nnodes = g->nways = 0;
     g->full = g->ready = false;
+    g->turn++;
     memset(g->buckets, 0xFF, BUCKETS * sizeof(uint32_t));
     for (uint32_t c = RULE(g, g->root)->first; c != NONE; c = CHOICE(g, c)->next)
     {
@@ -986,7 +1063,7 @@ bool tensor_grammar_accept(tensor_grammar_t *g, int32_t token)
     }
     if (g->nnodes > MAX_NODES / 2)
     {
-        tidy(g);
+        tidy(g, g->nways);
     }
 
     // Read its bytes, and only then replace the stacks for the text

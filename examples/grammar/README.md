@@ -55,7 +55,7 @@ A rule can even use itself. A value in JSON can be a list, which has more values
 
 The rules are about characters, and the network writes tokens. With the [six continents](continent.gbnf) to choose from, 22 of GPT-2's 50,257 tokens fit at the start: not only ` Africa` and ` South`, but ones which are only the first letters of a name. A token can also go past the end of one rule and into the next.
 
-So each token is checked one character at a time, from where the text is in the rules. Many tokens start with the same letters, so those are only checked once. It takes under a millisecond when few tokens fit, and up to 7 ms when nearly all do, inside a piece of free text. The network itself takes about 9 ms for each token.
+So each token is checked one character at a time, from where the text is in the rules. Many tokens start with the same letters, so those are only checked once. It takes under a millisecond when few tokens fit, and about 5 ms when nearly all do, inside a piece of free text. The network itself takes about 9 ms for each token.
 
 ## The form is right, the answer may not be
 

@@ -295,8 +295,6 @@ typedef struct
     // Leave out any token for which this returns false. It's called with data.
     bool (*allowed)(void *data, int32_t token);
 
-    // Called with the token which was picked, for an allowed which depends on those before
-    void (*picked)(void *data, int32_t token);
     void *data;
 
     // Divide the chance of each token which is among the last TENSOR_PICK_RECENT by
@@ -314,6 +312,10 @@ typedef struct
     // chances add up to this. At 0.9, that's one or two when the network is sure, and
     // many when it isn't.
     float top_p;
+
+    // Called with data and the token which was picked, for an allowed
+    // which depends on those before
+    void (*picked)(void *data, int32_t token);
 } tensor_pick_t;
 
 // Pick one token. logits is [1, classes], and tokens are the n which came before, for

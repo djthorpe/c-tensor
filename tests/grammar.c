@@ -124,6 +124,9 @@ static void test_rules(tensor_pool_t *pool, tensor_bpe_t *bpe)
     check("broken characters", !fits(pool, bpe, "root ::= .", "\xC3") && !fits(pool, bpe, "root ::= . .", "\xC3z") && !fits(pool, bpe, "root ::= .", "\xC0\x80") && !fits(pool, bpe, "root ::= .", "\xED\xA0\x80"));
     check("? * +", fits(pool, bpe, "root ::= \"ab\"? \"c\"* \"d\"+", "abccd") && fits(pool, bpe, "root ::= \"ab\"? \"c\"* \"d\"+", "ddd") && !fits(pool, bpe, "root ::= \"ab\"? \"c\"* \"d\"+", "ababd") &&
                        !fits(pool, bpe, "root ::= \"ab\"? \"c\"* \"d\"+", "abc"));
+    check("escapes", fits(pool, bpe, "root ::= \"caf\\xE9\\x41\"", "caf\xC3\xA9" "A") && fits(pool, bpe, "root ::= \"caf\xC3\xA9\"", "caf\xC3\xA9") && !fits(pool, bpe, "root ::= \"\\xE9\"", "\xE9"));
+    check("spaces before ? * + {", fits(pool, bpe, "root ::= \"a\" ? [b-c] {2} # c\nb ::= \"d\"", "bc") && fits(pool, bpe, "root ::= (\"a\"\n+) \"b\" *", "aab"));
+    check("on the next line", fits(pool, bpe, "root ::=\n  \"a\" b\nb ::= \"\"", "a"));
     const char *times[] = {"", "a", "aa", "aaa", "aaaa"};
     bool ok = true;
     for (int i = 0; i < 5; i++)
@@ -148,12 +151,67 @@ static void test_rules(tensor_pool_t *pool, tensor_bpe_t *bpe)
     check("JSON", ok);
 }
 
+// Rules with far more ways to follow them than usual
+static void test_limits(tensor_pool_t *pool)
+{
+    static char rules[1 << 17], text[4096];
+    memset(text, 'a', sizeof(text));
+    tensor_bpe_t *bpe = tensor_bpe_train(pool, text, sizeof(text), 264);
+    check("nothing, in many ways", fits(pool, bpe, "root ::= (\"\" | \"\"){30} \"a\"", "a") && fits(pool, bpe, "root ::= ((\"a\"?){1000}){3}", "aaa") &&
+                                       fails(pool, bpe, "root ::= ((\"a\"?){1000}){100}"));
+
+    // The longest token is many bytes, and each byte has 1,000 ways to carry on
+    int32_t longest = 0;
+    uint32_t size = 0;
+    for (int32_t i = 0; i < (int32_t)tensor_bpe_count(bpe); i++)
+    {
+        uint32_t n = 0;
+        tensor_bpe_token(bpe, i, &n);
+        longest = n > size ? i : longest;
+        size = n > size ? n : size;
+    }
+    int n = snprintf(rules, sizeof(rules), "root ::= \"b\"");
+    for (int i = 0; i < 1000; i++)
+    {
+        n += snprintf(rules + n, sizeof(rules) - (size_t)n, " | \"a\"{%u}", size);
+    }
+    size_t used = tensor_pool_used(pool);
+    tensor_grammar_t *g = tensor_grammar_create(pool, bpe, -1, rules);
+    check("a long token, in many ways", g != NULL && size >= 64 && tensor_grammar_allows(g, longest) && tensor_grammar_allows(g, 'b') && tensor_grammar_accept(g, longest) && tensor_grammar_can_end(g));
+    tensor_pool_rewind(pool, used);
+
+    // There are too many after an a, but b is still fine
+    n = snprintf(rules, sizeof(rules), "root ::= \"b\" | \"a\" (\"c\"");
+    for (int i = 0; i < 5000; i++)
+    {
+        n += snprintf(rules + n, sizeof(rules) - (size_t)n, " | \"c\"");
+    }
+    snprintf(rules + n, sizeof(rules) - (size_t)n, ")");
+    g = tensor_grammar_create(pool, bpe, -1, rules);
+    bool ok = g != NULL && !tensor_grammar_accept(g, 'a') && tensor_grammar_accept(g, 'b') && tensor_grammar_can_end(g);
+    if (ok)
+    {
+        tensor_grammar_start(g);
+        ok = !tensor_grammar_allows(g, 'a') && tensor_grammar_allows(g, 'b') && !tensor_grammar_accept(g, 'a') && tensor_grammar_accept(g, 'b');
+    }
+    check("too many ways", ok);
+    tensor_pool_rewind(pool, used);
+    n = snprintf(rules, sizeof(rules), "root ::= \"c\"");
+    for (int i = 0; i < 5000; i++)
+    {
+        n += snprintf(rules + n, sizeof(rules) - (size_t)n, " | \"c\"");
+    }
+    check("too many ways to start", fails(pool, bpe, rules));
+    tensor_pool_rewind(pool, used);
+}
+
 static void test_errors(tensor_pool_t *pool, tensor_bpe_t *bpe)
 {
     const char *bad[] = {
         "", "a ::= \"b\"", "root ::= b", "root ::= \"a", "root ::= \"a\nb\"", "root ::= [a", "root ::= []", "root ::= [c-a]", "root ::= [\xC3\xA9]", "root ::= (\"a\"", "root ::= \"a\")",
         "root ::= \"\\q\"", "root ::= \"\\x4\"", "root \"a\"", "root ::= \"a\"\nroot ::= \"b\"", "root ::= *", "root ::= \"a\"{2", "root ::= \"a\"{3,2}", "root ::= \"a\"{1001}", "root ::= \"a\"{}", "::= \"a\"",
         "root ::= root \"a\" | \"b\"", "root ::= a\na ::= \"\" b\nb ::= \"c\"? a", "root ::= (\"a\"*)*", "root ::= \"\"+",
+        "root ::= \"a\" root", "root ::= \"ok\" | \"a\" dead\ndead ::= \"b\" dead", "root ::= \"ok\"\ndead ::= \"b\" dead", "root ::=\nother ::= \"a\"",
     };
     bool ok = true;
     for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
@@ -169,7 +227,7 @@ static void test_errors(tensor_pool_t *pool, tensor_bpe_t *bpe)
 
 int main(void)
 {
-    tensor_pool_t *pool = tensor_pool_create((size_t)64 << 20);
+    tensor_pool_t *pool = tensor_pool_create((size_t)512 << 20);
     tensor_math_rand_generator_t *rng = tensor_math_rand_generator_create(pool, 1);
 
     // Some tokens which are common in JSON, and the parts of characters which aren't ASCII
@@ -181,6 +239,7 @@ int main(void)
     tensor_bpe_t *bpe = tensor_bpe_train(pool, text, strlen(text), 330);
     test_rules(pool, bpe);
     test_errors(pool, bpe);
+    test_limits(pool);
     const size_t used = tensor_pool_used(pool);
     bool ok = bpe != NULL;
     for (int i = 0; ok && i < 8; i++)
