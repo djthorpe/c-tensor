@@ -865,6 +865,10 @@ int32_t tensor_pick(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, tens
         return -1;
     }
     tensor_t *t = tensor_sample(pool, rng, copy, pick->temperature);
+    if (t != NULL && pick->picked != NULL)
+    {
+        pick->picked(pick->data, t->idata[0]);
+    }
     return t ? t->idata[0] : -1;
 }
 

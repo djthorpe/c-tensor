@@ -11,6 +11,7 @@ A small tensor library in C, written to learn how neural networks train.
 - **Layers:** linear, convolution, embedding, RNN, GRU and transformer, to build networks from (`tensor/nn.h`).
 - **LoRA:** fine-tuning a network by training a few extra numbers.
 - **Text generation:** with a KV cache, temperature, top-k, top-p and a repeat penalty.
+- **Grammars:** rules for what a network may write, such as valid JSON (`tensor/grammar.h`).
 - **Tokenizer:** byte-pair encoding, which learns its own tokens or loads GPT-2's (`tensor/bpe.h`).
 - **Files:** saving and loading GGUF, the format llama.cpp uses (`tensor/gguf.h`).
 - **Quantisation:** weights in 16, 8 or 4 bits.
@@ -20,7 +21,7 @@ The [examples](examples/README.md) show each of these, from a network which lear
 
 ## Setup
 
-You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). The `mnist`, `tokens`, `books_gpt`, `gpt2`, `sampling`, `finetune`, `instruct`, `preference` and `search` examples also use curl, to download their data.
+You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). The `mnist`, `tokens`, `books_gpt`, `gpt2`, `sampling`, `finetune`, `instruct`, `preference`, `search` and `grammar` examples also use curl, to download their data.
 
 On macOS, Apple's command line tools include git, make and clang. CMake comes from [Homebrew](https://brew.sh):
 
@@ -95,6 +96,7 @@ make CTENSOR_METAL=ON finetune # train GPT-2 some more on the books, then write 
 make CTENSOR_METAL=ON instruct # teach GPT-2 to answer questions, then ask it some (downloads another 13 MB the first time)
 make CTENSOR_METAL=ON preference # show it which of two answers is better, so that it says when it doesn't know
 make CTENSOR_METAL=ON search   # find the paragraph which answers a question, by its words and its meaning
+make CTENSOR_METAL=ON grammar  # make it answer in a form which a program can read, such as JSON
 ```
 
 The [examples](examples/README.md) are meant to be read in order.

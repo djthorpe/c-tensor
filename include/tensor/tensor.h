@@ -294,6 +294,9 @@ typedef struct
 {
     // Leave out any token for which this returns false. It's called with data.
     bool (*allowed)(void *data, int32_t token);
+
+    // Called with the token which was picked, for an allowed which depends on those before
+    void (*picked)(void *data, int32_t token);
     void *data;
 
     // Divide the chance of each token which is among the last TENSOR_PICK_RECENT by
