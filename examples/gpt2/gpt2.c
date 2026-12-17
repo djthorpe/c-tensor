@@ -85,7 +85,7 @@ static bool copy(tensor_pool_t *work, tensor_gguf_t *file, const char *prefix, c
     return true;
 }
 
-static nn_t *create(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, tensor_pool_t *work, tensor_gguf_t *file)
+static nn_t *create(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, tensor_pool_t *work, tensor_gguf_t *file, bool scores)
 {
     const char *architecture = tensor_gguf_get_string(file, "general.architecture");
     uint32_t blocks = 0, width = 0, heads = 0, length = 0;
@@ -113,7 +113,10 @@ static nn_t *create(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, tens
         nn_transformer_with(net, width, heads, NN_ATTENTION_BIAS | NN_THINK_GELU);
     }
     nn_layernorm(net, width);
-    nn_scores(net);
+    if (scores)
+    {
+        nn_scores(net);
+    }
 
     bool ok = copy(work, file, "", &(gpt2_name_t){"token_embd.weight", "weight", false, -1}, net, 0) &&
               copy(work, file, "", &(gpt2_name_t){"position_embd.weight", "positions", false, -1}, net, 0);
@@ -131,7 +134,7 @@ static nn_t *create(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, tens
     return ok ? net : NULL;
 }
 
-nn_t *gpt2_load(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const char *path, tensor_bpe_t **bpe)
+static nn_t *load(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const char *path, tensor_bpe_t **bpe, bool scores)
 {
     struct stat info;
     if (stat(path, &info) != 0)
@@ -144,10 +147,20 @@ nn_t *gpt2_load(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const ch
     // until everything has been copied.
     tensor_pool_t *work = tensor_pool_create((size_t)info.st_size + (size_t)256 * 1024 * 1024);
     tensor_gguf_t *file = work ? tensor_gguf_read(work, path) : NULL;
-    nn_t *net = file ? create(pool, rng, work, file) : NULL;
+    nn_t *net = file ? create(pool, rng, work, file, scores) : NULL;
     *bpe = net ? tensor_bpe_from_gguf(pool, file) : NULL;
     tensor_pool_destroy(work);
     return *bpe ? net : NULL;
+}
+
+nn_t *gpt2_load(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const char *path, tensor_bpe_t **bpe)
+{
+    return load(pool, rng, path, bpe, true);
+}
+
+nn_t *gpt2_load_rows(tensor_pool_t *pool, tensor_math_rand_generator_t *rng, const char *path, tensor_bpe_t **bpe)
+{
+    return load(pool, rng, path, bpe, false);
 }
 
 ///////////////////////////////////////////////////////////////////////////////

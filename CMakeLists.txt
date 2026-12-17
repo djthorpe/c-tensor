@@ -195,6 +195,12 @@ target_link_libraries(instruct tensor)
 add_executable(preference examples/preference/main.c examples/preference/pairs.c examples/instruct/instruct.c examples/instruct/dolly.c examples/finetune/facts.c examples/finetune/finetune.c)
 target_link_libraries(preference tensor)
 
+add_executable(search_train examples/search/train.c examples/search/search.c examples/search/squad.c examples/gpt2/gpt2.c)
+target_link_libraries(search_train tensor)
+
+add_executable(search examples/search/main.c examples/search/search.c examples/search/squad.c examples/instruct/instruct.c examples/gpt2/gpt2.c)
+target_link_libraries(search tensor)
+
 add_executable(sampling examples/sampling/main.c examples/finetune/facts.c examples/finetune/finetune.c examples/gpt2/gpt2.c)
 target_link_libraries(sampling tensor)
 

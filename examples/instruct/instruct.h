@@ -45,6 +45,7 @@ typedef struct
     nn_memory_t *memory;
     tensor_bpe_t *bpe;
     const tensor_pick_t *pick; // NULL for the likeliest
+    const char *read;          // Some text to put in front of the question, or NULL
 } asked_t;
 
 // Answer a question, and stop after max tokens. Sets ended if it stopped by

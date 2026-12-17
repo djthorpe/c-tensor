@@ -20,7 +20,7 @@ The [examples](examples/README.md) show each of these, from a network which lear
 
 ## Setup
 
-You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). The `mnist`, `tokens`, `books_gpt`, `gpt2`, `sampling`, `finetune`, `instruct` and `preference` examples also use curl, to download their data.
+You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). The `mnist`, `tokens`, `books_gpt`, `gpt2`, `sampling`, `finetune`, `instruct`, `preference` and `search` examples also use curl, to download their data.
 
 On macOS, Apple's command line tools include git, make and clang. CMake comes from [Homebrew](https://brew.sh):
 
@@ -94,6 +94,7 @@ make CTENSOR_METAL=ON sampling # write with GPT-2 again, picking the next token 
 make CTENSOR_METAL=ON finetune # train GPT-2 some more on the books, then write with it (about half an hour the first time)
 make CTENSOR_METAL=ON instruct # teach GPT-2 to answer questions, then ask it some (downloads another 13 MB the first time)
 make CTENSOR_METAL=ON preference # show it which of two answers is better, so that it says when it doesn't know
+make CTENSOR_METAL=ON search   # find the paragraph which answers a question, by its words and its meaning
 ```
 
 The [examples](examples/README.md) are meant to be read in order.
