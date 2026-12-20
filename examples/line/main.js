@@ -1,4 +1,4 @@
-// The same as main.c, in Node. The network is in line.js.
+// The same as main.c, in Node. The model is in line.js.
 //
 //   node main.js <tensor.js, from make web>
 

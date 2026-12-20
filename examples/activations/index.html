@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Activations</title>
+<!-- make web puts these here, from src/web and the library -->
+<link rel="stylesheet" href="../demo.css">
+<script src="../tensor.js"></script>
+<script src="../demo.js"></script>
+</head>
+<body>
+<h1>Activations</h1>
+<div id="controls">
+  <label>Activation <select id="activation"><option value="">none<option selected>sigmoid<option>tanh<option>relu<option>gelu<option>silu</select></label>
+  <label>Weight <input id="weight" type="range" min="-2" max="2" step="0.1" value="1"> <output id="weight_is"></output></label>
+  <label>Bias <input id="bias" type="range" min="-5" max="5" step="0.1" value="0"> <output id="bias_is"></output></label>
+</div>
+<p id="status">Loading…</p>
+<p>Move the weight and the bias. Where the curve is shaded it's nearly flat, so hardly any gradient gets back, and the network can't learn much from those inputs.</p>
+<div class="charts">
+  <figure id="curve"><h2>The output for each x</h2></figure>
+  <figure id="slope"><h2>The slope: how fast it changes</h2></figure>
+</div>
+<details>
+  <summary>The numbers</summary>
+  <table id="numbers"><thead><tr><th>x<th>x × weight + bias<th>Output<th>Slope</thead><tbody></tbody></table>
+</details>
+
+<script>
+demo((t) => {
+  const FROM = -5, TO = 5, COUNT = 201, FLAT = 0.05; // The slope is nearly flat below this
+  const xs = Array.from({ length: COUNT }, (_, i) => FROM + i / (COUNT - 1) * (TO - FROM));
+  const curve = curve_chart($("curve"), { label: "The output of the activation for each x. The numbers are in a table below.", from: FROM, to: TO });
+  const slope = curve_chart($("slope"), { label: "The slope of the output for each x. The numbers are in a table below.", from: FROM, to: TO });
+
+  function draw() {
+    const name = $("activation").value, weight = Number($("weight").value), bias = Number($("bias").value);
+    const pool = t.tensor_pool_create(64 * 1024);
+
+    // The slope is the gradient of each x, as each one only changes its own output
+    const x = t.tensor_param(pool, t.tensor_mat(pool, COUNT, 1, xs));
+    const z = t.tensor_add(pool, t.tensor_mul(pool, x, t.tensor_vec(pool, 1, [weight])), t.tensor_vec(pool, 1, [bias]));
+    const y = name ? t[`tensor_${name}`](pool, z) : z;
+    if (!t.tensor_backward(t.tensor_sum(pool, y))) {
+      throw new Error("backward failed");
+    }
+    const inner = [...t.tensor_data(z)], outputs = [...t.tensor_data(y)], slopes = [...t.tensor_grad(x)];
+    t.tensor_pool_destroy(pool);
+
+    const flat = slopes.map((one) => Math.abs(one) < FLAT), small = name === "sigmoid" || name === "tanh";
+    curve.draw(outputs, flat, small ? [-1.5, 1.5] : [-1, 5]);
+    slope.draw(slopes, flat, [-2.5, 2.5]);
+    $("weight_is").textContent = weight.toFixed(1);
+    $("bias_is").textContent = bias.toFixed(1);
+    const line = `x × ${weight.toFixed(1)} ${bias < 0 ? "−" : "+"} ${Math.abs(bias).toFixed(1)}`;
+    $("status").textContent = `output = ${name ? `${name}(${line})` : line}. Nearly flat for ${Math.round(flat.filter(Boolean).length / COUNT * 100)}% of the inputs from ${FROM} to ${TO}.`;
+    rows($("numbers"), xs.map((x, i) => [x.toFixed(0), inner[i].toFixed(2), outputs[i].toFixed(3), slopes[i].toFixed(3)]).filter((_, i) => i % 20 === 0));
+  }
+  ["activation", "weight", "bias"].forEach((id) => { $(id).oninput = draw; });
+  draw();
+});
+</script>
+</body>
+</html>

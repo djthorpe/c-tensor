@@ -33,6 +33,7 @@ svg .want { fill: var(--text); font-weight: bold; text-anchor: middle; }
 .grid { stroke: var(--line); }
 .curve { fill: none; stroke: var(--low); stroke-width: 2; stroke-linejoin: round; }
 .cross { stroke: var(--quiet); }
+.shade { fill: var(--middle); }
 .mark { fill: var(--low); stroke: var(--paper); stroke-width: 2; }
 .tip { position: absolute; z-index: 1; padding: .2rem .5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); font-size: .85rem; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
 .key { display: flex; gap: .5rem; align-items: center; margin-top: .4rem; color: var(--quiet); font-size: .85rem; }
@@ -58,6 +59,7 @@ th, td { padding: .25rem .8rem; border-bottom: 1px solid var(--line); text-align
 .points .mark { fill: var(--high); }
 .gap { stroke: var(--high); stroke-width: 1.5; }
 input[type=range] { width: 9rem; max-width: 30vw; padding: 0; vertical-align: middle; }
+output { display: inline-block; min-width: 2.2rem; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 30rem) {
   th, td { padding: .25rem .35rem; }
   input[type=range] { width: 4.5rem; }

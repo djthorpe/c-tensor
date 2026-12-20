@@ -173,6 +173,7 @@ make test   # build, and check the gradients and optimisers
 make tensors # what a tensor is, and sums with them
 make matmul # multiply matrices, which is most of the work in a network
 make line   # learn the line that's closest to some points
+make activations # make a line bend, with what goes between a network's layers
 make xor    # train a two-layer network to compute XOR
 make xor_nn # the same, using the layer API
 make iris   # classify real flowers by species, with cross-entropy
