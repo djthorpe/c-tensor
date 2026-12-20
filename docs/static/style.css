@@ -32,6 +32,12 @@ pre.mermaid { background: none; text-align: center; }
 table { border-collapse: collapse; }
 th, td { padding: .35rem .7rem; border: 1px solid var(--line); text-align: left; }
 th.right, td.right { text-align: right; }
+/* Functions beside those of two other libraries: long code wraps, so that they all fit */
+.functions table { table-layout: fixed; width: 100%; min-width: 44rem; }
+.functions :is(th, td) { padding: .35rem .5rem; vertical-align: top; overflow-wrap: anywhere; }
+.functions code { font-size: .8rem; }
+.functions th:nth-child(1) { width: 25%; }
+.functions th:nth-child(2) { width: 23%; }
 .steps { display: flex; justify-content: space-between; padding-top: 1rem; border-top: 1px solid var(--line); }
 .after { margin-left: auto; }
 .tabs { display: flex; flex-wrap: wrap; gap: .2rem; margin: 1rem 0 1.5rem; border-bottom: 1px solid var(--line); }

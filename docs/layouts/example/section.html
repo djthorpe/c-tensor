@@ -1,7 +1,7 @@
 {{ define "main" }}
 {{ partial "tabs.html" . }}
 {{ .Content }}
-{{- if not .Params.tabs }}
+{{- if and (not .Params.tabs) .RegularPages }}
 <h2>The code</h2>
 <ul>{{ range .RegularPages.ByWeight }}
 <li><a href="{{ .RelPermalink }}"><code>{{ .Title }}</code></a></li>{{ end }}

@@ -23,7 +23,7 @@
 {{- end }}{{ end }}
 </ul>
 {{- end }}
-{{- if not .Params.tabs }}
+{{- if and (not .Params.tabs) .RegularPages }}
 <ul class="inside code">
 {{- range .RegularPages.ByWeight }}
 <li><a href="{{ .RelPermalink }}"{{ if eq . $page }} aria-current="page"{{ end }}>{{ .Title }}</a></li>

@@ -30,7 +30,7 @@ from = "gpt2"
 
 [menus]
 main = [
-  { name = "Getting started", pageRef = "/start", weight = 1 },
+  { name = "Introduction", pageRef = "/start", weight = 1 },
   { name = "Examples", pageRef = "/examples", weight = 2 },
   { name = "GitHub", url = "https://github.com/djthorpe/c-tensor", weight = 3 },
 ]
