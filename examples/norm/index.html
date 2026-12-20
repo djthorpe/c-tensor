@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Normalising</title>
+<!-- make web puts these here, from src/web and the library -->
+<link rel="stylesheet" href="../demo.css">
+<script src="../tensor.js"></script>
+<script src="../demo.js"></script>
+</head>
+<body>
+<h1>Normalising</h1>
+<div class="controls">
+  <button id="double">Double them</button>
+  <button id="add">Add 10</button>
+  <button id="fahrenheit">°C to °F</button>
+  <button id="again">Start again</button>
+</div>
+<p id="status">Loading…</p>
+<p>Change the numbers, or all of them at once, and see which of the two charts stays the same.</p>
+<figure id="row"></figure>
+<div class="charts">
+  <figure id="layernorm"><h2>After layernorm</h2></figure>
+  <figure id="rmsnorm"><h2>After rmsnorm</h2></figure>
+</div>
+
+<h2>In a network with 20 layers</h2>
+<div class="controls">
+  <label>Size of the weights <input id="weights" type="range" min="0.15" max="0.45" step="0.01" value="0.4"> <output id="weights_is"></output></label>
+  <label>After each layer <select id="norm"><option value="">nothing<option>layernorm<option>rmsnorm</select></label>
+</div>
+<p id="layers_status"></p>
+<div class="charts">
+  <figure id="layers"><h2>The size of the numbers after each layer</h2></figure>
+  <table id="sizes"><thead><tr><th>After layer<th>Size</thead><tbody></tbody></table>
+</div>
+
+<script>
+demo((t) => {
+  const START = [10, 15, 20, 25, 30], LAYERS = 20, WIDTH = 16, EPSILON = 1e-5;
+  const row = grid($("row"), { name: "numbers", change: draw });
+  const charts = ["layernorm", "rmsnorm"].map((name) => signed_chart($(name), { label: `The numbers after ${name}.`, count: START.length, most: 2.5 }));
+  const layers = loss_chart($("layers"), { label: "The size of the numbers after each layer. Some of them are in the table.", steps: LAYERS, powers: 10, above: 5, each: "Layer" });
+
+  // tensor_rmsnorm also needs a small number, so as not to divide by zero
+  const normalise = (pool, name, x) => name === "rmsnorm" ? t.tensor_rmsnorm(pool, x, EPSILON) : t.tensor_layernorm(pool, x);
+
+  function draw() {
+    const pool = t.tensor_pool_create(64 * 1024), values = row.values;
+    const x = t.tensor_mat(pool, 1, values.length, values);
+    charts[0].draw([...t.tensor_data(normalise(pool, "layernorm", x))]);
+    charts[1].draw([...t.tensor_data(normalise(pool, "rmsnorm", x))]);
+    t.tensor_pool_destroy(pool);
+
+    const mean = (list) => list.reduce((sum, one) => sum + one, 0) / list.length, middle = mean(values);
+    const apart = Math.sqrt(mean(values.map((one) => (one - middle) ** 2))), size = Math.sqrt(mean(values.map((one) => one ** 2)));
+    $("status").textContent = `The mean is ${middle.toFixed(2)}, the standard deviation is ${apart.toFixed(2)}, and the root mean square is ${size.toFixed(2)}.`;
+  }
+
+  // The same random weights each time, apart from their size
+  function draw_layers() {
+    const pool = t.tensor_pool_create(256 * 1024), rng = t.tensor_math_rand_generator_create(pool, 1);
+    const weights = Number($("weights").value), name = $("norm").value, sizes = [];
+    let x = t.tensor_randn(pool, rng, [1, WIDTH], 1);
+    for (let i = 0; i <= LAYERS; i++) {
+      sizes.push(Math.sqrt(t.tensor_item(t.tensor_mean(pool, t.tensor_mul(pool, x, x)))));
+      x = t.tensor_matmul(pool, x, t.tensor_randn(pool, rng, [WIDTH, WIDTH], weights));
+      x = name ? normalise(pool, name, x) : x;
+    }
+    t.tensor_pool_destroy(pool);
+
+    layers.draw(sizes);
+    rows($("sizes"), [0, 1, 5, 10, LAYERS].map((i) => [i, sizes[i].toFixed(sizes[i] < 0.01 ? 6 : 2)]));
+    $("weights_is").textContent = weights.toFixed(2);
+    $("layers_status").textContent = `Each layer multiplies the size by about √${WIDTH} × ${weights.toFixed(2)} = ${(Math.sqrt(WIDTH) * weights).toFixed(2)}${name ? `, and then ${name} brings it back to 1.` : "."}`;
+  }
+
+  // Change all of the numbers
+  const all = (change) => () => {
+    row.show([1, START.length], row.values.map(change));
+    draw();
+  };
+  $("double").onclick = all((x) => 2 * x);
+  $("add").onclick = all((x) => x + 10);
+  $("fahrenheit").onclick = all((x) => x * 1.8 + 32);
+  $("again").onclick = () => {
+    row.show([1, START.length], START);
+    draw();
+  };
+  $("weights").oninput = $("norm").onchange = draw_layers;
+  $("again").onclick();
+  draw_layers();
+});
+</script>
+</body>
+</html>

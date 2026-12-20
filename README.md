@@ -187,6 +187,7 @@ make digits      # train a network once and save it, then load it and use it
 make names       # learn from real names, then make up new ones
 make names_rnn   # the same, with a recurrent network
 make names_gru   # compare that with a GRU, which chooses what to remember
+make norm   # keep the numbers in a network at a sensible size
 make names_attention # look back at every letter, with a tiny transformer
 make names_gpt   # the same, as a small GPT built from layers
 make CTENSOR_METAL=ON metal # compare the CPU with a Mac's GPU

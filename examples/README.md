@@ -222,7 +222,19 @@ Trains a gated recurrent unit (GRU) on the same names, next to the RNN. It shows
 - recurrent networks built from layers, with `nn_rnn`, `nn_gru` and `nn_forward_step`
 - comparing networks fairly: as many weights in each, and more than one run
 
-## 18. [names_attention](names_attention/README.md): a tiny transformer
+## 18. [norm](norm/README.md): keeping numbers at a sensible size
+
+```bash
+make norm
+```
+
+Puts the same temperatures on two scales, and then makes them the same again. It shows:
+
+- `layernorm`, which shifts and scales each row of numbers
+- `rmsnorm`, which only scales it, and is less work
+- what happens to the numbers in a network with 20 layers, with and without them
+
+## 19. [names_attention](names_attention/README.md): a tiny transformer
 
 ```bash
 make names_attention
@@ -236,7 +248,7 @@ Learns from the same names with attention, in a network with the same design as 
 - a learning rate which falls during training
 - why it's only a draw with the GRU on short names
 
-## 19. [names_gpt](names_gpt/README.md): a small GPT, built from layers
+## 20. [names_gpt](names_gpt/README.md): a small GPT, built from layers
 
 ```bash
 make names_gpt
@@ -248,7 +260,7 @@ The same network as `names_attention`, using the layer API. It shows:
 - writing text with `nn_generate`
 - prompts: finishing a name from its first few letters
 
-## 20. [metal](metal/README.md): using the GPU of a Mac
+## 21. [metal](metal/README.md): using the GPU of a Mac
 
 ```bash
 make CTENSOR_METAL=ON metal
@@ -261,7 +273,7 @@ Times the CPU against the GPU, for multiplying matrices and for training GPTs of
 - why copying small tiles into fast memory matters so much
 - when the CPU is quicker, and why the work which isn't sped up soon matters most
 
-## 21. [tokens](tokens/README.md): from letters to pieces of words
+## 22. [tokens](tokens/README.md): from letters to pieces of words
 
 ```bash
 make tokens
@@ -274,7 +286,7 @@ Learns how to cut text into tokens, from the books of Shakespeare, Dickens, Aust
 - which tokens it finds, and how it copes with a word it has never seen
 - how many tokens to have
 
-## 22. [books_gpt](books_gpt/README.md): writing like the books
+## 23. [books_gpt](books_gpt/README.md): writing like the books
 
 ```bash
 make CTENSOR_METAL=ON books_gpt
@@ -287,7 +299,7 @@ Trains a GPT on the tokens from those books, with the GPU, and then writes with 
 - what helps when training a larger network: a learning rate which climbs and then falls, and a limit on the size of the gradients
 - how the prompt decides the style, from a play to a novel
 
-## 23. [turns](turns/README.md): a conversation with a character
+## 24. [turns](turns/README.md): a conversation with a character
 
 ```bash
 make CTENSOR_METAL=ON turns
@@ -300,7 +312,7 @@ You and the network trained on books take turns to speak, as Romeo and Juliet, o
 - that the script is its only memory, and what happens when it gets too long
 - how chatbots do the same
 
-## 24. [faster_writing](faster_writing/README.md): remembering what's been read
+## 25. [faster_writing](faster_writing/README.md): remembering what's been read
 
 ```bash
 make CTENSOR_METAL=ON faster_writing
@@ -313,7 +325,7 @@ Writes the same text twice with the network trained on books, and compares the t
 - what that costs in memory
 - why gradients are only needed for training
 
-## 25. [lazy](lazy/README.md): running operations later
+## 26. [lazy](lazy/README.md): running operations later
 
 ```bash
 make CTENSOR_METAL=ON lazy
@@ -327,7 +339,7 @@ Puts the operations in a list instead of running them straight away, and plans t
 - why a GPU spends so much time waiting, and how to avoid it
 - what you give up: most results can't be read afterwards
 
-## 26. [quantisation](quantisation/README.md): storing a network in fewer bits
+## 27. [quantisation](quantisation/README.md): storing a network in fewer bits
 
 ```bash
 make CTENSOR_METAL=ON quantisation
@@ -340,7 +352,7 @@ Stores the network trained on books in 16, 8 and 4 bits for each weight, and com
 - what the names of downloaded models mean, such as `Q4_K_M`
 - why small processors need this, and what more they need without an FPU
 
-## 27. [gpt2](gpt2/README.md): using weights someone else trained
+## 28. [gpt2](gpt2/README.md): using weights someone else trained
 
 ```bash
 make CTENSOR_METAL=ON gpt2
@@ -355,7 +367,7 @@ Writes text with GPT-2, a network with 124 million parameters which OpenAI train
 - how packing it into 8 bits takes a quarter of the memory, and why one table can't have 4
 - how to check that it's calculated correctly
 
-## 28. [sampling](sampling/README.md): choosing the next word
+## 29. [sampling](sampling/README.md): choosing the next word
 
 ```bash
 make CTENSOR_METAL=ON sampling
@@ -368,7 +380,7 @@ Writes with GPT-2 again, and only changes how each token is picked. Nothing is t
 - that people write words which are hard to guess
 - why facts need a different setting from stories
 
-## 29. [finetune](finetune/README.md): training GPT-2 some more
+## 30. [finetune](finetune/README.md): training GPT-2 some more
 
 ```bash
 make CTENSOR_METAL=ON finetune
@@ -381,7 +393,7 @@ Starts from GPT-2's weights, and trains them some more: on the books, on facts, 
 - what hallucinations are, and why they happen
 - why teaching it the right answers isn't enough, and what training it to say "I don't know" looks like
 
-## 30. [instruct](instruct/README.md): teaching GPT-2 to answer
+## 31. [instruct](instruct/README.md): teaching GPT-2 to answer
 
 ```bash
 make CTENSOR_METAL=ON instruct
@@ -394,7 +406,7 @@ Trains GPT-2 on questions which people have answered, then asks it some others. 
 - that it can know something without being able to say it
 - how a network finds the easiest rule in its data, which can be the wrong one
 
-## 31. [preference](preference/README.md): showing it which answer is better
+## 32. [preference](preference/README.md): showing it which answer is better
 
 ```bash
 make CTENSOR_METAL=ON preference
@@ -407,7 +419,7 @@ Trains the network from `instruct` on pairs of answers, so that it says when it 
 - why a loss which falls doesn't mean that the answers got better
 - how to test fairly with few questions, by keeping different ones apart in turn
 
-## 32. [search](search/README.md): finding text by what it means
+## 33. [search](search/README.md): finding text by what it means
 
 ```bash
 make CTENSOR_METAL=ON search
@@ -420,7 +432,7 @@ Finds the paragraph of Wikipedia which answers a question, then has the network 
 - how to train that with only pairs which belong together
 - how much better the answers are with the facts to read, and what happens when they're the wrong ones
 
-## 33. [grammar](grammar/README.md): an answer in exactly the right form
+## 34. [grammar](grammar/README.md): an answer in exactly the right form
 
 ```bash
 make CTENSOR_METAL=ON grammar
@@ -433,7 +445,7 @@ Gives the network from `instruct` rules for how to write its answer, such as yes
 - how the form changes what a network gets right
 - why picking one token at a time can lead to the wrong answer
 
-## 34. [tools](tools/README.md): letting it ask for help
+## 35. [tools](tools/README.md): letting it ask for help
 
 ```bash
 make CTENSOR_METAL=ON tools
@@ -446,7 +458,7 @@ Teaches the network from `instruct` to ask for a sum to be worked out, or for a 
 - why the questions have to be asked in many ways
 - what a grammar fixes in a call, and what it can't
 
-## 35. [modern](modern/README.md): beyond GPT-2
+## 36. [modern](modern/README.md): beyond GPT-2
 
 ```bash
 make CTENSOR_METAL=ON modern

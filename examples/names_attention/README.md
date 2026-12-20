@@ -168,7 +168,7 @@ Four things here are new:
 - **Positions.** Attention only compares queries with keys, so by itself it can't tell "an" from "na". So each position has a row of trainable numbers, like each letter does, and the two are added. Without them, the loss on the kept-aside names below goes up from 1.986 to 2.009.
 - **Thinking.** Attention only gathers information. Then each position goes through two ordinary linear layers by itself, as in [mnist](../mnist/README.md), to do something with it.
 - **Adding, not replacing.** Each step's result is *added* to what was there. If a step has nothing to contribute, it can add almost nothing. Going backwards, the gradient passes through a `+` untouched, so it reaches the first layer without fading. This is called a **residual connection**.
-- **Normalising.** With so much adding, the numbers could grow from layer to layer. `tensor_layernorm` brings each row back to a mean of 0 and a variance of 1. Then a trainable scale and shift let the network choose another size if that's better.
+- **Normalising.** With so much adding, the numbers could grow from layer to layer. `tensor_layernorm` brings each row back to a mean of 0 and a variance of 1, as in [norm](../norm/README.md). Then a trainable scale and shift let the network choose another size if that's better.
 
 | | Parameters |
 | --- | --- |
