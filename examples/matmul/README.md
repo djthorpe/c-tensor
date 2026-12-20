@@ -61,7 +61,7 @@ after the rent [2,2]
     33.0000   33.0000
 ```
 
-This is what a **layer** of a network does. It multiplies its inputs by some numbers, its **weights**, and adds another, its **bias**. Here the prices are the weights, and the rent is the bias. The difference is that a network isn't given its weights and biases. It has to learn them.
+This is what a **layer** of a network does. It multiplies its inputs by some numbers, its **weights**, and adds another, its **bias**. Here the prices are the weights, and the rent is the bias. The difference is that a network isn't given its weights and biases. It has to learn them, as in [line](../line/README.md).
 
 ## Rows as columns
 

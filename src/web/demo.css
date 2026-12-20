@@ -51,3 +51,14 @@ th, td { padding: .25rem .8rem; border-bottom: 1px solid var(--line); text-align
 .tensor .lit, .tensor .lit input { background: color-mix(in srgb, var(--low) 30%, transparent); }
 .tensor td:focus-visible { outline: 2px solid var(--low); outline-offset: -2px; }
 #how { min-height: 1.5em; font-variant-numeric: tabular-nums; }
+
+/* Points which can be moved */
+.points g[role=slider] { cursor: ns-resize; touch-action: none; outline: none; }
+.points g:focus-visible .mark { stroke: var(--text); }
+.points .mark { fill: var(--high); }
+.gap { stroke: var(--high); stroke-width: 1.5; }
+input[type=range] { width: 9rem; max-width: 30vw; padding: 0; vertical-align: middle; }
+@media (max-width: 30rem) {
+  th, td { padding: .25rem .35rem; }
+  input[type=range] { width: 4.5rem; }
+}

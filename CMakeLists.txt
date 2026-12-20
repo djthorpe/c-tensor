@@ -207,6 +207,9 @@ target_link_libraries(tensors tensor)
 add_executable(matmul examples/matmul/main.c)
 target_link_libraries(matmul tensor)
 
+add_executable(line examples/line/main.c)
+target_link_libraries(line tensor)
+
 add_executable(xor examples/xor/main.c)
 target_link_libraries(xor tensor)
 if(EMSCRIPTEN)

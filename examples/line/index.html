@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A line</title>
+<!-- make web puts these here, from src/web and the library -->
+<link rel="stylesheet" href="../demo.css">
+<script src="../tensor.js"></script>
+<script src="../demo.js"></script>
+<script src="line.js"></script>
+</head>
+<body>
+<h1>A line</h1>
+<div id="controls">
+  <button id="start" disabled>Start</button>
+  <button id="one" disabled>One step</button>
+  <button id="again">Start again</button>
+  <label>Learning rate <select id="rate"><option>0.02<option>0.05<option selected>0.1<option>0.15</select></label>
+  <label><input id="with_bias" type="checkbox" checked> Bias</label>
+</div>
+<p id="status">Loading…</p>
+<p>Drag the points up and down, or set the weight and the bias yourself. The thin lines are how far off each answer is.</p>
+<div class="charts">
+  <figure id="plot"><h2>The height each week</h2></figure>
+  <figure id="loss"><h2>The loss after each step</h2></figure>
+</div>
+<h2>The next step</h2>
+<table id="next"><thead><tr><th><th>Set it<th>Value<th>Gradient<th>After a step</thead><tbody>
+  <tr><th>Weight<td><input type="range" min="-1" max="2" step="0.01" aria-label="Weight"><td><td><td></tr>
+  <tr><th>Bias<td><input type="range" min="-1" max="5" step="0.01" aria-label="Bias"><td><td><td></tr>
+</tbody></table>
+
+<script>
+const steps = 100;
+
+demo((t) => {
+  let net, losses, ys = [...heights];
+  const sliders = [...$("next").querySelectorAll("input")];
+
+  const plot = points_chart($("plot"), {
+    label: "The height of the plant each week, and the network's line. The weight and the bias are in the table below.",
+    across: 5,
+    up: 6,
+    names: ["week", "cm"],
+    moved(i, y) {
+      ys[i] = y;
+      net.move(weeks, ys);
+      fresh();
+    },
+  });
+  const chart = loss_chart($("loss"), { label: "The loss after each step of training.", steps, powers: 4, above: 2 });
+
+  const training = trainer({
+    steps,
+    each: 1,
+    train: () => losses.push(net.train(Number($("rate").value)).loss),
+    draw(step) {
+      const { loss, values, gradients } = net.train(0); // With a rate of 0, nothing changes
+      const rate = Number($("rate").value), [weight, bias] = values;
+      $("status").textContent = `Step ${step} of ${steps}. height = week × ${weight.toFixed(2)}${$("with_bias").checked ? ` + ${bias.toFixed(2)}` : ""}, and the loss is ${loss.toFixed(4)}.`;
+      plot.draw(weeks.map((x, i) => [x, ys[i]]), weight, bias);
+      chart.draw([...losses, loss]);
+      [...$("next").tBodies[0].rows].forEach((row, i) => {
+        if (sliders[i] !== document.activeElement || step > 0) {
+          sliders[i].value = values[i];
+        }
+        row.cells[2].textContent = values[i].toFixed(3);
+        row.cells[3].textContent = gradients[i].toFixed(3);
+        row.cells[4].textContent = (values[i] - rate * gradients[i]).toFixed(3);
+      });
+    },
+  });
+
+  // Go on from the weight and the bias as they are
+  function fresh() {
+    losses = [];
+    training.reset();
+  }
+
+  // Both at zero again
+  function again() {
+    net?.destroy();
+    net = line(t, weeks, ys, $("with_bias").checked);
+    sliders[1].disabled = !$("with_bias").checked;
+    fresh();
+  }
+  sliders.forEach((slider, i) => {
+    slider.oninput = () => {
+      // The other one can be further than its slider goes, so it isn't read from there
+      const { values } = net.train(0);
+      values[i] = Number(slider.value);
+      net.set(values);
+      fresh();
+    };
+  });
+  $("rate").onchange = fresh;
+  $("again").onclick = $("with_bias").onchange = again;
+  again();
+});
+</script>
+</body>
+</html>

@@ -4,8 +4,8 @@
 const inputs = [[0, 0], [0, 1], [1, 0], [1, 1]];
 const targets = [0, 1, 1, 0];
 
-// t is the library, from tensor.js. main.c uses a seed of 1, and 4 hidden units.
-function xor(t, seed, hidden) {
+// t is the library, from tensor.js. main.c uses a seed of 1, 4 hidden units, and biases.
+function xor(t, seed, hidden, biases = true) {
   // Parameters live for the whole run, and each step's tensors in a pool that is reset
   // after the step
   const params = t.tensor_pool_create(64 * 1024);
@@ -22,8 +22,9 @@ function xor(t, seed, hidden) {
   const b2 = t.tensor_param(params, t.tensor_vec(params, 1, null));
 
   function forward(pool, x) {
-    const h = t.tensor_tanh(pool, t.tensor_add(pool, t.tensor_matmul(pool, x, w1), b1));
-    return t.tensor_sigmoid(pool, t.tensor_add(pool, t.tensor_matmul(pool, h, w2), b2));
+    const add = (x, b) => biases ? t.tensor_add(pool, x, b) : x;
+    const h = t.tensor_tanh(pool, add(t.tensor_matmul(pool, x, w1), b1));
+    return t.tensor_sigmoid(pool, add(t.tensor_matmul(pool, h, w2), b2));
   }
 
   return {
