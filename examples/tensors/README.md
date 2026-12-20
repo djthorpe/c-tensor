@@ -162,4 +162,4 @@ This is how a network learns. Its weights take the place of the prices, and the 
 
 ## What limits it
 
-The stall has one total for both days. To get one for each day, it would have to multiply by the prices, then add up each row, and there's no operation here for that second part. Multiplying and adding along rows is most of the work in a network, so it has an operation of its own, `tensor_matmul`. The network in [xor](../xor/README.md) uses it twice.
+The stall has one total for both days. To get one for each day, it would have to multiply by the prices, then add up each row, and there's no operation here for that second part. Multiplying and adding along rows is most of the work in a network, so it has an operation of its own: see [matmul](../matmul/README.md).

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multiplying matrices</title>
+<!-- make web puts these here, from src/web and the library -->
+<link rel="stylesheet" href="../demo.css">
+<script src="../tensor.js"></script>
+<script src="../demo.js"></script>
+</head>
+<body>
+<h1>Multiplying matrices</h1>
+<div id="controls">
+  <label>Operation <select id="operation"><option>matmul<option>matmul_t<option>transpose</select></label>
+  <label id="count">Stalls <select><option>1<option selected>2<option>3</select></label>
+</div>
+<p id="status">Loading…</p>
+<div class="sum">
+  <figure id="sold"></figure>
+  <span id="sign">×</span>
+  <figure id="prices"></figure>
+  <span>=</span>
+  <figure id="result"></figure>
+</div>
+<p id="how" aria-live="polite"></p>
+<p>Change any number in a or b. Point at a number in the result to see where it comes from.</p>
+
+<script>
+demo((t) => {
+  const FRUIT = 3;
+  const a = grid($("sold"), { name: "a: sold", change: draw });
+  const b = grid($("prices"), { name: "b: prices", change: draw });
+  const result = grid($("result"), { name: "result", point: explain });
+  const operation = $("operation"), count = $("count").querySelector("select");
+
+  // A row for each stall. For matmul, they're columns.
+  const stalls = [[3, 4, 1], [2, 5, 2], [4, 3, 1]];
+  let turned = false;
+
+  const turn = (rows) => rows[0].map((_, i) => rows.map((row) => row[i]));
+  function rows_of(it) {
+    const cols = it.dims[1];
+    return Array.from({ length: it.dims[0] }, (_, i) => it.values.slice(i * cols, (i + 1) * cols));
+  }
+  const show = (it, rows) => it.show([rows.length, rows[0].length], rows.flat());
+
+  function draw() {
+    const name = operation.value, pool = t.tensor_pool_create(64 * 1024);
+    const x = t.tensor_create(pool, a.dims, a.values), y = t.tensor_create(pool, b.dims, b.values);
+    const answer = name === "matmul" ? t.tensor_matmul(pool, x, y) : name === "matmul_t" ? t.tensor_matmul_t(pool, x, y) : t.tensor_transpose(pool, x, 0, 1);
+    result.show([t.tensor_dim(answer, 0), t.tensor_dim(answer, 1)], t.tensor_data(answer));
+    t.tensor_pool_destroy(pool);
+    $("status").textContent = `In C: tensor_${name}(pool, a, ${name === "transpose" ? "0, 1" : "b"})`;
+    $("sign").hidden = $("prices").hidden = $("count").hidden = name === "transpose";
+    explain(undefined);
+  }
+
+  // Mark the numbers which one in the result comes from, and write out the sum
+  function explain(i) {
+    a.light([]);
+    b.light([]);
+    if (i === undefined) {
+      $("how").textContent = "Point at a number in the result.";
+      return;
+    }
+    const row = Math.floor(i / result.dims[1]), col = i % result.dims[1], fruit = [...Array(FRUIT).keys()];
+    if (operation.value === "transpose") {
+      a.light([col * FRUIT + row]);
+      $("how").textContent = `Row ${col}, column ${row} of a is row ${row}, column ${col} of the result.`;
+      return;
+    }
+    const from = fruit.map((k) => row * FRUIT + k), other = fruit.map((k) => turned ? col * FRUIT + k : k * b.dims[1] + col);
+    a.light(from);
+    b.light(other);
+    $("how").textContent = `${from.map((place, k) => `${short(a.values[place])} × ${short(b.values[other[k]])}`).join(" + ")} = ${short(result.values[i])}`;
+  }
+
+  // For matmul_t, the prices are turned on their side, and the answer stays the same
+  operation.onchange = () => {
+    if (operation.value !== "transpose" && turned !== (operation.value === "matmul_t")) {
+      turned = !turned;
+      show(b, turn(rows_of(b)));
+    }
+    draw();
+  };
+  count.onchange = () => {
+    const some = stalls.slice(0, Number(count.value));
+    show(b, turned ? some : turn(some));
+    draw();
+  };
+  a.show([2, FRUIT], [6, 1, 10, 5, 5, 3]);
+  count.onchange();
+});
+</script>
+</body>
+</html>

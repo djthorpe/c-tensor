@@ -18,7 +18,7 @@ CTENSOR_METAL ?= OFF
 # Where make install puts the library
 PREFIX ?= /usr/local
 
-.PHONY: all config build install test wasm wasm_config wasm_install wasm_test web tensors xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling search search_models search_test search_train search-data grammar grammar_models grammar_test tools tools_models tools_train tools_test modern modern_models modern_test modern-data clean
+.PHONY: all config build install test wasm wasm_config wasm_install wasm_test web tensors matmul xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling search search_models search_test search_train search-data grammar grammar_models grammar_test tools tools_models tools_train tools_test modern modern_models modern_test modern-data clean
 
 all: build
 
@@ -70,6 +70,9 @@ web: wasm
 
 tensors: build
 	@$(BUILD_DIR)/tensors
+
+matmul: build
+	@$(BUILD_DIR)/matmul
 
 xor: build
 	@$(BUILD_DIR)/xor

@@ -1,5 +1,5 @@
 baseURL = "https://ctensor.mutablelogic.com/"
-title = "Tensors and Machine Learning in C"
+title = "Tensors and Machine Learning in C and JavaScript"
 locale = "en-GB"
 disableKinds = ["taxonomy", "term", "rss"]
 
