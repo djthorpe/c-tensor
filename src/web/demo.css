@@ -64,6 +64,9 @@ th, td { padding: .25rem .8rem; border-bottom: 1px solid var(--line); text-align
 .pixels:focus-visible { outline: 2px solid var(--low); outline-offset: 2px; }
 .paint { cursor: crosshair; touch-action: none; }
 
+/* Only for screen readers */
+.said { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 /* Points which can be moved */
 .points g[role=slider] { cursor: ns-resize; touch-action: none; outline: none; }
 .points g:focus-visible .mark { stroke: var(--text); }

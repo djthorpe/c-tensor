@@ -345,10 +345,15 @@ function signed_chart(figure, { label, count, most }) {
 // place which is pointed at, or undefined.
 function pixel_chart(figure, { name, side, ink, paint, point }) {
   figure.insertAdjacentHTML("beforeend", `<h2>${name} [${side}, ${side}]</h2><svg class="pixels" viewBox="0 0 ${side} ${side}" tabindex="0" role="${paint ? "application" : "img"}" aria-label="${name}. The arrow keys move${paint ? ", and space draws" : ""}.">
-    ${Array.from({ length: side * side }, (_, i) => `<rect x="${i % side}" y="${Math.floor(i / side)}" width="1" height="1"/>`).join("")}<path class="frame"/></svg>`);
+    ${Array.from({ length: side * side }, (_, i) => `<rect x="${i % side}" y="${Math.floor(i / side)}" width="1" height="1"/>`).join("")}<path class="frame"/></svg><p class="said" aria-live="polite"></p>`);
   const svg = figure.querySelector("svg"), cells = [...svg.querySelectorAll("rect")], frame = svg.querySelector(".frame");
   let values = [], at = 0, drawing;
 
+  // Where it is, for those who can't see it
+  function say() {
+    const value = ink ? (values[at] ? "ink" : "paper") : short(values[at]);
+    figure.querySelector(".said").textContent = `Row ${Math.floor(at / side) + 1}, column ${at % side + 1}: ${value}`;
+  }
   const show = (row, col, size) => frame.setAttribute("d", size ? `M${col},${row}h${size}v${size}h${-size}z` : "");
   function place(event) {
     const box = svg.getBoundingClientRect(), x = Math.floor((event.clientX - box.left) / box.width * side), y = Math.floor((event.clientY - box.top) / box.height * side);
@@ -368,6 +373,7 @@ function pixel_chart(figure, { name, side, ink, paint, point }) {
       const i = place(event);
       if (i !== undefined) {
         svg.setPointerCapture(event.pointerId);
+        at = i;
         drawing = values[i] ? 0 : 1;
         paint(i, drawing);
       }
@@ -377,6 +383,15 @@ function pixel_chart(figure, { name, side, ink, paint, point }) {
     svg.onpointerdown = svg.onpointermove;
     svg.onpointerleave = () => point(undefined);
   }
+  function arrive() {
+    if (paint) {
+      show(Math.floor(at / side), at % side, 1);
+    } else {
+      point(at);
+    }
+    say();
+  }
+  svg.addEventListener("focus", () => svg.matches(":focus-visible") && arrive());
   svg.addEventListener("blur", () => point ? point(undefined) : show());
   svg.onkeydown = (event) => {
     const row = Math.floor(at / side), col = at % side;
@@ -390,11 +405,7 @@ function pixel_chart(figure, { name, side, ink, paint, point }) {
     if (paint && event.key === " ") {
       paint(at, values[at] ? 0 : 1);
     }
-    if (paint) {
-      show(y, x, 1);
-    } else {
-      point(at);
-    }
+    arrive();
   };
 
   return {
