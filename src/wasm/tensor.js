@@ -73,7 +73,10 @@ async function tensor({ print = console.log } = {}) {
   // Stop before the library reads or writes past the end of a list
   function check(name, values) {
     for (const i of sizes[name] ?? []) {
-      if (typeof values[i] === "number" && (!whole("uint32_t", values[i]) || values[i] === 0)) {
+      if (typeof values[i] !== "number") {
+        throw new TypeError(`needs a number for a size, and not ${values[i]}`);
+      }
+      if (!whole("uint32_t", values[i]) || values[i] === 0) {
         throw new TypeError(`needs whole numbers above zero for a shape, and not ${values[i]}`);
       }
     }
@@ -103,7 +106,8 @@ async function tensor({ print = console.log } = {}) {
   // Turn an argument into the number which the library needs
   function argument(made, after, type, value) {
     if (!type.endsWith("*")) {
-      if (typeof value !== "number" && typeof value !== "boolean" && typeof value !== "bigint") {
+      // Nothing else is turned into a number, as false would be a size of zero
+      if (typeof value !== "number" && !(type === "bool" && typeof value === "boolean") && !(type === "uint64_t" && typeof value === "bigint")) {
         throw new TypeError(`needs a number (${type}), and not ${value}`);
       }
       if (type in ranges && !whole(type, Number(value))) {

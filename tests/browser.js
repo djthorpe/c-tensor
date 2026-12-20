@@ -77,6 +77,8 @@ const same = (a, b) => a.length === b.length && Array.from(a).every((x, i) => x 
   check("the wrong type", fails("needs a number", () => t.tensor_vec(pool, "3", null)) && fails("can't use", () => t.tensor_add(pool, a, "b")) && fails("can't use", () => t.nn_generate(pool, net, null, [1, 2], 1, 2, -1, null)));
   check("a shape with a zero", [[2, 0], [0], [-1], [1.5]].every((dims) => fails("above zero", () => t.tensor_randn(pool, rng, dims, 1))) && fails("above zero", () => t.tensor_create(pool, [2, 0], [])));
   check("a size of zero", [[2, 0], [0, 2], [-1, 2], [1.5, 2]].every(([rows, cols]) => fails("above zero", () => t.tensor_mat(pool, rows, cols, []))) && fails("above zero", () => t.tensor_vec(pool, 0, [])) && fails("above zero", () => t.tensor_mat(pool, 2, 0, null)));
+  check("a size which isn't a number", [false, true, 2n, "2"].every((cols) => fails("needs a number", () => t.tensor_mat(pool, 2, cols, [])) && fails("needs a number", () => t.tensor_vec(pool, cols, null))));
+  check("a count which isn't a number", fails("needs a number", () => t.tensor_sgd([a], true, 1)));
   check("tokens which don't exist", fails("tensor_bpe_decode: ", () => t.tensor_bpe_decode(pool, bpe, [9999], 1)));
   check("a list which is too short", fails("needs 6 values, and not 2", () => t.nn_generate(pool, net, null, new Int32Array([1, 2]), 2, 6, -1, null))
     && fails("needs 2 values, and not 1", () => t.tensor_sgd([a], 2, 1)) && fails("needs 3 values", () => t.tensor_bpe_decode(pool, bpe, [1], 3)) && fails("needs 9 bytes, and not 4", () => t.tensor_bpe_encode(pool, bpe, "thé", 9)));
