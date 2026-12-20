@@ -15,6 +15,18 @@ Its **shape** is `[2,3]`: two rows of three. One row alone has the shape `[3]`, 
 
 The library only knows the numbers and the shape. What the rows and columns mean is up to you.
 
+There are seven operations here:
+
+| Operation | What it does |
+| --- | --- |
+| `tensor_add` | Adds each number to the one in the same place in another tensor |
+| `tensor_sub` | Subtracts, in the same way |
+| `tensor_mul` | Multiplies, in the same way |
+| `tensor_sum` | Adds up all of the numbers |
+| `tensor_mean` | Works out their average |
+| `tensor_slice` | Takes some of the rows |
+| `tensor_reshape` | Gives the same numbers another shape |
+
 ## How to make it
 
 In C, for your computer:

@@ -6,15 +6,15 @@ Shows what goes between the layers of a network, so that it can do more than dra
 
 A layer multiplies by weights and adds a bias, which gives a straight line. Putting one after another only gives another straight line. An **activation** is a curve, or a line with a corner in it. Each number that comes out of a layer goes through it before the next layer, and then the whole network can bend.
 
-There are five here:
+There are five operations for it:
 
-| Activation | What it does to a number |
+| Operation | What it does to a number |
 | --- | --- |
-| `sigmoid` | Squeezes it to between 0 and 1, along a curve like an S |
-| `tanh` | The same, but between −1 and 1 |
-| `relu` | Turns anything below 0 into 0, and leaves the rest alone |
-| `gelu` | Like `relu`, with a smooth curve in place of the corner |
-| `silu` | Nearly the same as `gelu`, and simpler to work out |
+| `tensor_sigmoid` | Squeezes it to between 0 and 1, along a curve like an S |
+| `tensor_tanh` | The same, but between −1 and 1 |
+| `tensor_relu` | Turns anything below 0 into 0, and leaves the rest alone |
+| `tensor_gelu` | Like `tensor_relu`, with a smooth curve in place of the corner |
+| `tensor_silu` | Nearly the same as `tensor_gelu`, and simpler to work out |
 
 ## How to make it
 
