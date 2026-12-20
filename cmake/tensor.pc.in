@@ -1,0 +1,11 @@
+# Found from where this file is, so the folder can be moved
+prefix=${pcfiledir}/@PC_PREFIX@
+includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
+libdir=${prefix}/@CMAKE_INSTALL_LIBDIR@
+
+Name: tensor
+Description: Tensors, gradients and neural networks in C
+URL: https://github.com/djthorpe/c-tensor
+Version: @PROJECT_VERSION@
+Cflags: -I${includedir}
+Libs: -L${libdir} -ltensor @PC_LIBS@

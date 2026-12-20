@@ -16,9 +16,15 @@ endif()
 if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
     set(CMAKE_C_FLAGS_RELWITHDEBINFO "-O3 -g")
 endif()
+if(EMSCRIPTEN)
+    # What's needed for debugging is much larger than the code, and a page downloads it
+    set(CMAKE_C_FLAGS_RELWITHDEBINFO "-O3")
+endif()
 
 # Use the GPU of a Mac (Apple silicon), through Metal
 option(CTENSOR_METAL "Run large matrix multiplies on the GPU with Metal" OFF)
+
+include(GNUInstallDirs)
 
 # Library
 add_library(tensor STATIC
@@ -38,23 +44,30 @@ add_library(tensor STATIC
     src/text/unicode.c
 )
 target_include_directories(tensor
-    PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include
+    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src
 )
 find_library(MATH_LIBRARY m)
 if(MATH_LIBRARY)
-    target_link_libraries(tensor PUBLIC ${MATH_LIBRARY})
+    target_link_libraries(tensor PUBLIC m)
+    set(PC_LIBS "-lm")
+endif()
+
+# WebAssembly, for a web browser or Node. All of them can work on several numbers at once.
+if(EMSCRIPTEN)
+    target_compile_options(tensor PRIVATE -msimd128)
 endif()
 
 if(CTENSOR_METAL)
-    if(NOT APPLE)
+    if(NOT APPLE OR EMSCRIPTEN)
         message(FATAL_ERROR "CTENSOR_METAL needs a Mac")
     endif()
     enable_language(OBJC)
-    target_compile_definitions(tensor PUBLIC CTENSOR_METAL)
+    target_compile_definitions(tensor PRIVATE CTENSOR_METAL)
     target_sources(tensor PRIVATE src/kernel/metal/metal.m)
     set_source_files_properties(src/kernel/metal/metal.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(tensor PUBLIC "-framework Foundation" "-framework Metal")
+    string(APPEND PC_LIBS " -framework Foundation -framework Metal")
 
     # Put the source of the kernels inside the library, as an array of bytes. It's
     # compiled when a program runs, so this doesn't need Xcode.
@@ -65,6 +78,30 @@ if(CTENSOR_METAL)
     file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/kernels_metal.h
         CONTENT "static const unsigned char kernels_metal[] = {@KERNELS_HEX@};\n" @ONLY)
     target_include_directories(tensor PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+endif()
+
+# Install the library, the headers, and what pkg-config and CMake need to find them:
+# cmake --install build --prefix /usr/local
+file(RELATIVE_PATH PC_PREFIX /${CMAKE_INSTALL_LIBDIR}/pkgconfig /)
+string(REGEX REPLACE "/$" "" PC_PREFIX "${PC_PREFIX}")
+configure_file(cmake/tensor.pc.in tensor.pc @ONLY)
+include(CMakePackageConfigHelpers)
+write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/tensor-config-version.cmake COMPATIBILITY SameMinorVersion)
+install(TARGETS tensor EXPORT tensor)
+install(DIRECTORY include/tensor TYPE INCLUDE FILES_MATCHING PATTERN "*.h")
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/tensor.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
+install(EXPORT tensor FILE tensor-config.cmake NAMESPACE tensor:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/tensor)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/tensor-config-version.cmake DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/tensor)
+
+# The rest is only for this project, and not for one which adds this folder to its own
+if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    return()
+endif()
+
+# A program for WebAssembly starts with 16 MB, and only gets more if it asks for it. 4 GB
+# is the most there can be.
+if(EMSCRIPTEN)
+    add_link_options(-sALLOW_MEMORY_GROWTH -sMAXIMUM_MEMORY=4GB)
 endif()
 
 # Tests
@@ -118,6 +155,7 @@ add_test(NAME quantise COMMAND quantise)
 if(CTENSOR_METAL)
     add_executable(metal_kernels tests/metal_kernels.c)
     target_link_libraries(metal_kernels tensor)
+    target_compile_definitions(metal_kernels PRIVATE CTENSOR_METAL)
     add_test(NAME metal_kernels COMMAND metal_kernels)
 endif()
 
