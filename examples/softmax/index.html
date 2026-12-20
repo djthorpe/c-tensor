@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Softmax</title>
+<!-- make web puts these here, from src/web and the library -->
+<link rel="stylesheet" href="../demo.css">
+<script src="../tensor.js"></script>
+<script src="../demo.js"></script>
+</head>
+<body>
+<h1>Softmax</h1>
+<div id="controls">
+  <label>Temperature <input id="temperature" type="range" min="0.1" max="4" step="0.1" value="1"> <output id="temperature_is"></output></label>
+  <label>It was <select id="happened"><option value="0">sun<option value="1">cloud<option value="2" selected>rain</select></label>
+  <button id="learn">Learn from it</button>
+  <button id="pick">Pick again</button>
+  <button id="again">Start again</button>
+</div>
+<p id="status">Loading…</p>
+<p>Set the score of each kind of weather, then say what it turned out to be. Learning from it moves the scores one step, so that it's less of a surprise next time. Picked is how often each came up in a thousand picks.</p>
+<table id="scores"><thead><tr><th><th>Set it<th>Score<th>Chance<th>Picked<th>Gradient</thead><tbody>
+  <tr><th>Sun<td><input type="range" min="-5" max="5" step="0.1" aria-label="Score of sun"><td><td><td><td></tr>
+  <tr><th>Cloud<td><input type="range" min="-5" max="5" step="0.1" aria-label="Score of cloud"><td><td><td><td></tr>
+  <tr><th>Rain<td><input type="range" min="-5" max="5" step="0.1" aria-label="Score of rain"><td><td><td><td></tr>
+</tbody></table>
+<div class="charts">
+  <figure id="chances"><h2>The chance of each</h2></figure>
+  <figure id="loss"><h2>The loss, for each chance of what happened</h2></figure>
+</div>
+
+<script>
+demo((t) => {
+  const START = [2, 1, -1], KINDS = 3, PICKS = 1000, COUNT = 401, RATE = 1;
+  const names = ["sun", "cloud", "rain"], table = [...$("scores").tBodies[0].rows];
+  const sliders = table.map((row) => row.querySelector("input"));
+  const bars = bar_chart($("chances"), { label: "The chance of each kind of weather. The numbers are in the table above.", names });
+  const curve = curve_chart($("loss"), { label: "The loss, which is higher the smaller the chance of what happened.", from: 0, to: 1 });
+
+  // A chance of 0 has no logarithm, so the curve starts just above it
+  const losses = Array.from({ length: COUNT }, (_, i) => -Math.log(Math.max(i / (COUNT - 1), 1e-6)));
+  let scores = [...START], gradients, seed = 1;
+
+  function draw() {
+    const temperature = Number($("temperature").value), happened = Number($("happened").value);
+    const pool = t.tensor_pool_create(256 * 1024);
+
+    // The chances, and the loss for what happened
+    const kept = t.tensor_param(pool, t.tensor_mat(pool, 1, KINDS, scores));
+    const divided = t.tensor_mul(pool, kept, t.tensor_vec(pool, KINDS, Array(KINDS).fill(1 / temperature)));
+    const chances = [...t.tensor_data(t.tensor_softmax(pool, divided))];
+    const loss = t.tensor_cross_entropy(pool, divided, t.tensor_create_int32(pool, [1], [happened]));
+    if (!t.tensor_backward(loss)) {
+      throw new Error("backward failed");
+    }
+    gradients = [...t.tensor_grad(kept)];
+    const how_wrong = t.tensor_item(loss);
+
+    // Pick many times: the same scores in every row, and one pick for each
+    const rng = t.tensor_math_rand_generator_create(pool, seed), counts = Array(KINDS).fill(0);
+    const same = t.tensor_add(pool, t.tensor_mat(pool, PICKS, KINDS, null), t.tensor_vec(pool, KINDS, scores));
+    t.tensor_data_int32(t.tensor_sample(pool, rng, same, temperature)).forEach((kind) => counts[kind]++);
+    t.tensor_pool_destroy(pool);
+
+    $("temperature_is").textContent = temperature.toFixed(1);
+    $("status").textContent = `The chance of ${names[happened]} was ${(chances[happened] * 100).toFixed(1)}%, so the loss is ${how_wrong.toFixed(3)}.`;
+    table.forEach((row, i) => {
+      sliders[i].value = scores[i];
+      [scores[i].toFixed(2), chances[i].toFixed(3), counts[i], gradients[i].toFixed(3)].forEach((text, j) => { row.cells[j + 2].textContent = text; });
+    });
+    bars.draw(chances, happened);
+    curve.draw(losses, losses.map(() => false), [0, 5], [chances[happened], how_wrong]);
+  }
+
+  sliders.forEach((slider, i) => {
+    slider.oninput = () => {
+      scores[i] = Number(slider.value);
+      draw();
+    };
+  });
+  $("temperature").oninput = $("happened").onchange = draw;
+  $("learn").onclick = () => {
+    scores = scores.map((score, i) => Math.min(Math.max(score - RATE * gradients[i], -5), 5));
+    draw();
+  };
+  $("pick").onclick = () => {
+    seed++;
+    draw();
+  };
+  $("again").onclick = () => {
+    scores = [...START];
+    draw();
+  };
+  draw();
+});
+</script>
+</body>
+</html>

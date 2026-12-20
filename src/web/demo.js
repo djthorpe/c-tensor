@@ -273,7 +273,7 @@ function curve_chart(figure, { label, from, to }) {
     <clipPath id="${figure.id}_inside"><rect x="${left}" width="${SIDE - left}" height="${BOTTOM}"/></clipPath>
     <g class="shade"></g><g class="lines"></g>
     ${whole(from, to).map((x) => `<text x="${across(x)}" y="312" text-anchor="${x === to ? "end" : "middle"}">${x}</text>`).join("")}
-    <path class="curve" clip-path="url(#${figure.id}_inside)"/></svg>`);
+    <path class="curve" clip-path="url(#${figure.id}_inside)"/><circle class="mark" r="5" visibility="hidden"/></svg>`);
   let values = [];
   hover(figure, (x, y) => {
     const i = Math.round((x - left) / (SIDE - left) * (values.length - 1));
@@ -281,8 +281,9 @@ function curve_chart(figure, { label, from, to }) {
   });
 
   return {
-    // shaded says which steps have a darker background, and the chart goes from low to high
-    draw(list, shaded, [low, high]) {
+    // shaded says which steps have a darker background, and the chart goes from low to high.
+    // With point, the place x, y is marked, at the edge if it's outside.
+    draw(list, shaded, [low, high], point) {
       values = list;
       const place = (i) => across(from + i / (values.length - 1) * (to - from)), width = (SIDE - left) / (values.length - 1);
       const down = (y) => (high - y) / (high - low) * BOTTOM;
@@ -292,6 +293,30 @@ function curve_chart(figure, { label, from, to }) {
       const at = (i) => Math.min(Math.max(place(i) - width / 2, left), SIDE);
       figure.querySelector(".shade").innerHTML = edges.flatMap((start, i) => i % 2 ? [] : [`<rect x="${at(start)}" width="${at(edges[i + 1]) - at(start)}" height="${BOTTOM}"/>`]).join("");
       figure.querySelector(".curve").setAttribute("d", `M${values.map((y, i) => `${place(i).toFixed(1)},${down(y).toFixed(1)}`).join("L")}`);
+      if (point) {
+        const mark = figure.querySelector(".mark");
+        mark.setAttribute("cx", across(point[0]));
+        mark.setAttribute("cy", down(Math.min(Math.max(point[1], low), high)));
+        mark.setAttribute("visibility", "visible");
+      }
+    },
+  };
+}
+
+// A bar for each name, between 0 and 1. One of them can be marked, in another colour.
+function bar_chart(figure, { label, names }) {
+  const left = 40, each = (SIDE - left) / names.length, down = (y) => (1 - y) * BOTTOM;
+  figure.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${SIDE} ${SIDE}" role="img" aria-label="${label}">
+    ${[0, 0.25, 0.5, 0.75, 1].map((y) => `<line class="${y === 0 ? "cross" : "grid"}" x1="${left}" x2="${SIDE}" y1="${down(y)}" y2="${down(y)}"/><text x="${left - 6}" y="${down(y) + 4}" text-anchor="end">${y * 100}%</text>`).join("")}
+    ${names.map((name, i) => `<text x="${left + (i + 0.5) * each}" y="312" text-anchor="middle">${name}</text>`).join("")}
+    <g class="bars"></g></svg>`);
+  return {
+    draw(values, marked) {
+      figure.querySelector(".bars").innerHTML = values.map((y, i) => {
+        // The number is above the bar, or inside it if there's no room
+        const middle = left + (i + 0.5) * each, inside = y > 0.9;
+        return `<rect class="bar${i === marked ? " marked" : ""}" x="${middle - each * 0.3}" width="${each * 0.6}" y="${down(y)}" height="${y * BOTTOM}"/><text class="${inside ? "inside" : ""}" x="${middle}" y="${down(y) + (inside ? 18 : -6)}" text-anchor="middle">${(y * 100).toFixed(1)}%</text>`;
+      }).join("");
     },
   };
 }
