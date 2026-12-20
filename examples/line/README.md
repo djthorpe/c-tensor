@@ -16,10 +16,11 @@ The points are the height of a plant, measured each week:
 
 They aren't quite on a line, as plants and rulers aren't perfect. The line which comes closest says how the plant is growing, and how tall it might be later.
 
-Working out the line only takes `tensor_mul` and `tensor_add`, from [tensors](../tensors/README.md). There are three more operations, for learning it:
+Working out the line only takes `tensor_mul` and `tensor_add`, from [tensors](../tensors/README.md). There are four more operations, for learning it:
 
 | Operation | What it does |
 | --- | --- |
+| `tensor_param` | Marks the weight and the bias as numbers to be learned |
 | `tensor_mse` | Says how far off the answers are, as one number |
 | `tensor_backward` | Works out which way to change the weight and the bias, to make that number smaller |
 | `tensor_sgd` | Changes them, by a small step |

@@ -4,6 +4,13 @@ In the other examples, each operation runs as soon as it's called. Here they're 
 
 So why wait? Because a program which can see the whole list can plan ahead. This example uses that to train a GPT in less than a third of the memory, and in less than half of the time.
 
+`tensor_backward` runs the list while training. There are two more operations for it:
+
+| Operation | What it does |
+| --- | --- |
+| `tensor_run` | Runs the list forwards only, to use a network without training it |
+| `tensor_keep` | Keeps a result which would be written over otherwise |
+
 ```bash
 make CTENSOR_METAL=ON lazy
 ```

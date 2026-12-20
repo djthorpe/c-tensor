@@ -2,6 +2,17 @@
 
 Backpropagation gives a gradient for every weight. The **optimiser** decides how far to move each weight because of it. This example compares three, by training three copies of one network side by side. They start from the same weights and see the same batches of MNIST digits.
 
+There's an operation for each of them, and one which they all need:
+
+| Operation | What it does |
+| --- | --- |
+| `tensor_sgd` | Moves each weight against its gradient. Short for stochastic gradient descent |
+| `tensor_momentum` | Moves it against the average of its last few gradients |
+| `tensor_adam` | The same, with a step size of its own for each weight |
+| `tensor_zero_grad` | Sets the gradients back to zero, as `tensor_backward` adds to them. The other three do this themselves, after each step |
+
+The program has a network made of layers, so it calls `nn_sgd`, `nn_momentum` and `nn_adam`, which do the same for every weight in it.
+
 ```bash
 make optimisers
 ```
