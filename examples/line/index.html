@@ -49,7 +49,7 @@ demo((t) => {
       fresh();
     },
   });
-  const chart = loss_chart($("loss"), { label: "The loss after each step of training.", steps, powers: 3, above: 1 });
+  const chart = loss_chart($("loss"), { label: "The loss after each step of training.", steps, powers: 4, above: 2 });
 
   const training = trainer({
     steps,
@@ -85,9 +85,12 @@ demo((t) => {
     sliders[1].disabled = !$("with_bias").checked;
     fresh();
   }
-  sliders.forEach((slider) => {
+  sliders.forEach((slider, i) => {
     slider.oninput = () => {
-      net.set(sliders.map((one) => Number(one.value)));
+      // The other one can be further than its slider goes, so it isn't read from there
+      const { values } = net.train(0);
+      values[i] = Number(slider.value);
+      net.set(values);
       fresh();
     };
   });
