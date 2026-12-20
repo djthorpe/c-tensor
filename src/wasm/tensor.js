@@ -33,6 +33,8 @@ async function tensor({ print = console.log } = {}) {
     tensor_vec: [2, (pool, n) => n],
     tensor_mat: [3, (pool, rows, cols) => rows * cols],
   };
+  // The sizes of these are arguments of their own. As in a shape, C takes a zero as the end.
+  const sizes = { tensor_vec: [1], tensor_mat: [1, 2] };
   // Lists which come with a count. The library can't tell when they're shorter than that.
   const params = [0, (list, n) => n];
   const at_least = {
@@ -70,6 +72,11 @@ async function tensor({ print = console.log } = {}) {
 
   // Stop before the library reads or writes past the end of a list
   function check(name, values) {
+    for (const i of sizes[name] ?? []) {
+      if (typeof values[i] === "number" && (!whole("uint32_t", values[i]) || values[i] === 0)) {
+        throw new TypeError(`needs whole numbers above zero for a shape, and not ${values[i]}`);
+      }
+    }
     for (const [table, enough] of [[exactly, (has, n) => has === n], [at_least, (has, n) => has >= n]]) {
       const [index, count] = table[name] ?? [], list = values[index];
       if (index === undefined || typeof list === "number" || (table === exactly && (list === null || list === undefined))) {
@@ -89,7 +96,7 @@ async function tensor({ print = console.log } = {}) {
     if (!ArrayBuffer.isView(value) || value.buffer !== module.HEAPU8.buffer) {
       return value;
     }
-    const [, numbers] = type.match(/^(?:const )?(float|int32_t)\*$/) ?? [];
+    const [, numbers] = type.match(/^(?:const )?(float|int32_t)\*$|^(uint32_t)\*$/)?.filter(Boolean) ?? [];
     return numbers && value instanceof arrays[numbers] && value.length > 0 ? value.byteOffset : value.slice();
   }
 
@@ -117,7 +124,7 @@ async function tensor({ print = console.log } = {}) {
       return copy(made, Uint32Array.from(value, (string) => text(made, string)));
     }
     if (type === "tensor_t**" && Array.isArray(value)) {
-      if (!value.every((one) => whole("uint32_t", one) && one > 0)) {
+      if (!Array.from(value).every((one) => whole("uint32_t", one) && one > 0)) { // every skips gaps
         throw new TypeError("needs a list of tensors");
       }
       return copy(made, Uint32Array.from(value));
@@ -153,14 +160,15 @@ async function tensor({ print = console.log } = {}) {
     if (type === "bool") {
       return Boolean(value);
     }
+    // What it was asked to make. Where a name or a list can be missing, the type is const.
+    if (value === 0 && /^(\w+_t|char)\*$/.test(type) && type !== "int32_t*") {
+      throw new Error("failed");
+    }
     if (/^(const )?char\*$/.test(type)) {
       return value === 0 ? null : module.UTF8ToString(value);
     }
     if (type === "float*" || type === "int32_t*") {
       return value === 0 ? null : view(type.slice(0, -1), value, module._tensor_nelems(numbers[0]));
-    }
-    if (value === 0 && /_t\*$/.test(type)) {
-      throw new Error("failed");
     }
     return type === "uint32_t" || type === "size_t" ? value >>> 0 : value;
   }

@@ -11,8 +11,8 @@ import { join } from "node:path";
 const [folder, ...headers] = process.argv.slice(2);
 
 // tensor_printf takes any number of values, tensor_panic ends the program, and
-// tensor_grammar_pick takes and returns a struct
-const skip = new Set(["tensor_printf", "tensor_panic", "tensor_grammar_pick"]);
+// tensor_grammar_pick and nn_transformer_as need a struct
+const skip = new Set(["tensor_printf", "tensor_panic", "tensor_grammar_pick", "nn_transformer_as"]);
 
 const signatures = {};
 for (const header of headers) {
