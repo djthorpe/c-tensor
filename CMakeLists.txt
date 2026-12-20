@@ -169,6 +169,7 @@ if(CTENSOR_METAL)
     add_executable(metal_kernels tests/metal_kernels.c)
     target_link_libraries(metal_kernels tensor)
     target_compile_definitions(metal_kernels PRIVATE CTENSOR_METAL)
+    target_compile_definitions(lazy_list PRIVATE CTENSOR_METAL) # It also uses the kernels directly
     add_test(NAME metal_kernels COMMAND metal_kernels)
 endif()
 
