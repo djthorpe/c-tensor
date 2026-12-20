@@ -59,18 +59,36 @@ Each position works out three things from its own letter, by multiplying by thre
 It's a bit like searching a library. Your query is compared with the key on every book's spine, and what you read is the value inside. But instead of choosing one book, you read a mixture of them all, mostly the ones which match best:
 
 ```
-scores = query · key, for every position
+scores = query · key / √d, for every position
 shares = softmax(scores)
 result = shares · values
 ```
 
-1. Multiplying a query by a key, number by number, and adding up gives one score. The more alike they are, the higher the score.
+1. Multiplying a query by a key, number by number, and adding up gives one score. The more alike they are, the higher the score. It's then divided by √d, where `d` is how many numbers there are in a query: [why](#why-divide-by-d) is below.
 2. Softmax turns the scores into shares which add up to 1, as it does for the probabilities of the next letter.
 3. The result is the values mixed together in those shares.
 
 Nobody says what to look for. The three sets of weights start random, and training finds queries and keys which help to predict the next letter.
 
 In the code, `tensor_matmul` works out all of this at once, for every position in every name. There's no loop over the letters, as there was in the RNN. That matters a lot for big networks: a GPU can work on every word of a page at the same time, where an RNN has to wait for each word before it can start the next.
+
+### Why divide by √d?
+
+A score adds up `d` numbers, so the longer the queries and keys are, the larger the scores get. Some of the numbers are above zero and some below, and they partly cancel out, so the scores grow with √d and not with `d`.
+
+Softmax is sensitive to that. With large scores, nearly all of the share goes to one position. Here random queries look at 8 random keys each, so there's no reason to prefer any of them:
+
+| Numbers in each, `d` | Typical score | Largest share | Largest share, after dividing by √d |
+| --- | --- | --- | --- |
+| 14 (used here) | 3.7 | 74% | 36% |
+| 64 (GPT-2 small) | 8.0 | 88% | 36% |
+| 256 | 16.0 | 94% | 36% |
+
+Without dividing, a new network starts by looking at almost only one position, chosen by chance. And when one share is close to 100%, changing the scores a little makes hardly any difference to it, so training has little to go on. After dividing, the size of the scores is the same for any `d`, and it starts by looking at several.
+
+For this small network it helps a little. Over three runs, the test loss ends at 1.953 with it, and 1.983 without.
+
+It's the same sum as for [temperature](../names/README.md#temperature), which also divides scores before softmax. Here the number isn't a choice, as it comes from the size of the queries.
 
 ## Heads
 

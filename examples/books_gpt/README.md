@@ -98,6 +98,15 @@ For these books:
 
 Only compare perplexities which use the same tokens and the same text. A network which reads letters has far fewer to choose from, so its perplexity is much lower, but that doesn't make it better.
 
+### Bits for each letter
+
+To compare networks with different tokens, measure something which is the same for all of them: the letters. It takes two steps, from the same loss:
+
+1. **Bits for each token.** A bit is one choice between two things which are equally likely, such as a coin landing. That has a loss of 0.693, so divide by it: 4.049 / 0.693 = 5.84 bits.
+2. **Bits for each letter.** The books kept back have 1,299,452 letters, in 391,682 tokens. That's 3.32 letters for each token, so it's 5.84 / 3.32 = 1.76 bits for each letter.
+
+Lower is better, as with the loss. [finetune](../finetune/README.md) uses this to compare the network here with GPT-2, whose tokens are different.
+
 ## The network
 
 It has the same layers as [names_gpt](../names_gpt/README.md#the-layers), with bigger numbers:
