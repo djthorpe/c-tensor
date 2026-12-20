@@ -1,4 +1,10 @@
-<div class="table"><table>
+{{- /* A table which puts functions beside those of PyTorch and Keras has long code in it,
+       which can go on to the next line after a dot, a bracket or an underscore */ -}}
+{{- $head := index .THead 0 -}}
+{{- $functions := and (eq (len $head) 4) (eq (string (index $head 2).Text) "PyTorch") -}}
+<div class="table{{ if $functions }} functions{{ end }}"><table>
 <thead>{{ range .THead }}<tr>{{ range . }}<th{{ with .Alignment }} class="{{ . }}"{{ end }}>{{ .Text }}</th>{{ end }}</tr>{{ end }}</thead>
-<tbody>{{ range .TBody }}<tr>{{ range . }}<td{{ with .Alignment }} class="{{ . }}"{{ end }}>{{ .Text }}</td>{{ end }}</tr>{{ end }}</tbody>
+<tbody>{{ range .TBody }}<tr>{{ range . }}<td{{ with .Alignment }} class="{{ . }}"{{ end }}>
+{{- if and $functions (not (in .Text "<a ")) }}{{ .Text | replaceRE `([a-z)][._(]+)([A-Za-z(])` "$1<wbr>$2" | safeHTML }}{{ else }}{{ .Text }}{{ end -}}
+</td>{{ end }}</tr>{{ end }}</tbody>
 </table></div>

@@ -482,3 +482,12 @@ Asks GPT-2, after the training in `instruct`, and SmolLM2 the same questions. Th
 - how much better the answers are, on the tests from the other examples
 - what still goes wrong, and why a grammar and the other ways to help still matter
 - why better networks need so much memory, and what a mixture of experts is
+
+## 38. [reference](reference/README.md): every operation and layer, beside PyTorch and Keras
+
+There's no program for this one. It's for looking things up, and has:
+
+- every operation and every layer in the library, with a link to the example which explains it
+- what to write for the same thing in PyTorch, and in Keras with TensorFlow
+- the same network written with all three
+- what's different, when two functions with the same name give different numbers
