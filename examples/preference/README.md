@@ -16,6 +16,13 @@ The capital of Bahrain is not something I know.
 
 Bahrain wasn't one of the countries in that training. This is called **preference tuning**, and it's how chatbots learn which answers people prefer.
 
+There are two operations for it:
+
+| Operation | What it does |
+| --- | --- |
+| `tensor_log_chance` | Says how likely a whole answer is |
+| `tensor_prefer` | The loss, which is smaller the more the better answer gains on the worse one |
+
 ```bash
 make CTENSOR_METAL=ON preference
 ```

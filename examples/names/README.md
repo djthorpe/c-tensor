@@ -6,6 +6,13 @@ Makes up new names, one character at a time, after learning from 7,200 real ones
 make names
 ```
 
+There are two operations for it:
+
+| Operation | What it does |
+| --- | --- |
+| `tensor_gather` | Looks up rows of a table, to turn each character into numbers. The layer `nn_embedding` uses it |
+| `tensor_sample` | Picks the next character at random, by its chance |
+
 This is a very small **language model**. GPT-2 writes text with the same loop: predict what comes next, pick something, add it to the end, repeat.
 
 ```bash

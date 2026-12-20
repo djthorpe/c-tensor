@@ -2,6 +2,15 @@
 
 A network can score 100% on its training data by memorising it, and learn little that carries over to anything new. That's **overfitting**. This example makes it happen, then holds it back in two ways: **weight decay** and **dropout**.
 
+There's an operation for each:
+
+| Operation | What it does |
+| --- | --- |
+| `tensor_weight_decay` | Pulls every weight a little towards zero |
+| `tensor_dropout` | Sets some of the numbers to zero, at random |
+
+The program has a network made of layers, so it calls `nn_weight_decay` and `nn_dropout`, which use them.
+
 ```bash
 make overfitting
 ```

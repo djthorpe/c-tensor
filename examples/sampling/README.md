@@ -14,6 +14,12 @@ Only picking from the likeliest 40:
 The best thing about the sea is the ocean!" said Stalley to her. "The whole island was flooded from the side for several days, while I was lying down! The rain had stopped and I realized that the ocean must have been really hot, and thus I left it."
 ```
 
+There's one operation for it, and `nn_generate` uses it for every token which it writes:
+
+| Operation | What it does |
+| --- | --- |
+| `tensor_pick` | Picks the next token, after leaving some of them out or making them less likely |
+
 ```bash
 make CTENSOR_METAL=ON sampling
 ```

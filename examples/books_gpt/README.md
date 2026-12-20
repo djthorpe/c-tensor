@@ -151,6 +151,12 @@ If the limit is 1, both are divided by 5, and become 0.6 and 0.8. The step still
 nn_clip_grad(net, 1);
 ```
 
+For a program without layers, there's an operation which does the same:
+
+| Operation | What it does |
+| --- | --- |
+| `tensor_clip_grad` | Makes the gradients smaller, if all of them together are larger than a limit |
+
 ### Keep the weights small
 
 [Weight decay](../overfitting/README.md#weight-decay) pulls every weight a little towards zero in each step, so that only the useful ones grow large.
