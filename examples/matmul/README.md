@@ -2,7 +2,7 @@
 
 ## What it does
 
-Works out what a fruit stall earns each day, with its own prices and with those of the stall next door. That's one operation, `tensor_matmul`, and it's most of the work in every network.
+Works out what a fruit stall earns each day, with its own prices and with those of the stall next door. Multiplying two matrices does all of it at once, and it's most of the work in every network.
 
 A **matrix** is a tensor with rows and columns. There are two here. One is what was sold, with a row for each day:
 
@@ -18,6 +18,14 @@ The other is the prices, with a column for each stall:
 | Apples | 3 | 2 |
 | Pears | 4 | 5 |
 | Plums | 1 | 2 |
+
+There are three operations here:
+
+| Operation | What it does |
+| --- | --- |
+| `tensor_matmul` | Multiplies each row of one matrix by each column of another, and adds up the results |
+| `tensor_transpose` | Turns a matrix on its side, so that rows become columns |
+| `tensor_matmul_t` | The same as `tensor_matmul`, for when the second matrix is on its side |
 
 ## How to make it
 
