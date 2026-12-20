@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XOR</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --text: light-dark(#191919, #efefef); --quiet: light-dark(#666, #9c9c9c); --line: light-dark(#ddd, #444);
+  --zero: light-dark(#257de0, #338ced); --half: light-dark(#efefef, #383838); --one: light-dark(#ec4647, #eb6263);
+  --paper: light-dark(#fff, #191919);
+}
+body { margin: 0; color: var(--text); font: 1rem/1.5 system-ui, sans-serif; }
+.alone { max-width: 46rem; margin: 0 auto; padding: 1rem; background: var(--paper); }
+body:not(.alone) h1 { display: none; }
+h2 { margin: 0 0 .3rem; font-size: 1rem; }
+button, select, input { padding: .3rem .7rem; font: inherit; }
+input { width: 4.5rem; box-sizing: border-box; }
+#controls { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; }
+#start { min-width: 5.5rem; }
+#status { margin: .6rem 0 1rem; font-variant-numeric: tabular-nums; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.5rem; }
+figure { position: relative; margin: 0; min-width: 0; }
+.plot { position: relative; }
+/* Under the corners and the axes: 24 of the 320 across are for the numbers */
+canvas { position: absolute; top: 0; left: 7.5%; width: 92.5%; height: 92.5%; }
+svg { position: relative; display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--quiet); font-size: 12px; font-variant-numeric: tabular-nums; }
+svg .dot { fill: var(--paper); }
+svg .want { fill: var(--text); font-weight: bold; text-anchor: middle; }
+.grid { stroke: var(--line); }
+#curve { fill: none; stroke: var(--zero); stroke-width: 2; stroke-linejoin: round; }
+#cross { stroke: var(--quiet); }
+#mark { fill: var(--zero); stroke: var(--paper); stroke-width: 2; }
+.tip { position: absolute; z-index: 1; padding: .2rem .5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); font-size: .85rem; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
+.key { display: flex; gap: .5rem; align-items: center; margin-top: .4rem; color: var(--quiet); font-size: .85rem; }
+.key i { flex: 1; height: .6rem; border-radius: 3px; background: linear-gradient(to right, var(--zero), var(--half), var(--one)); }
+table { margin-top: .5rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: .25rem .8rem; border-bottom: 1px solid var(--line); text-align: right; }
+.answers { margin: 1.2rem 0; }
+[hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>XOR</h1>
+<form id="controls">
+  <button type="button" id="start" disabled>Start</button>
+  <button type="button" id="one" disabled>One step</button>
+  <button type="button" id="again" disabled>Start again</button>
+  <label>Hidden units <select id="hidden"><option>1<option>2<option selected>4<option>8</select></label>
+  <label>Seed <input id="seed" type="number" min="1" max="9999" value="1"></label>
+</form>
+<p id="status">Loading…</p>
+<div class="charts">
+  <figure id="map">
+    <h2>What it says for every point</h2>
+    <div class="plot"><canvas width="74" height="74"></canvas>
+    <svg viewBox="0 0 320 320" role="img" aria-label="The network's answer for every pair of inputs. The four which it learns from are in the table below.">
+      <g id="corners"></g>
+    </svg></div>
+    <div class="key"><span>0</span><i></i><span>1</span></div>
+    <div class="tip" hidden></div>
+  </figure>
+  <figure id="loss">
+    <h2>The loss after each step</h2>
+    <svg viewBox="0 0 320 320" role="img" aria-label="The loss after each step of training. The numbers are in a table below.">
+      <g id="axes"></g>
+      <path id="curve"/>
+      <g id="point" visibility="hidden"><line id="cross" y1="0" y2="296"/><circle id="mark" r="5"/></g>
+    </svg>
+    <div class="tip" hidden></div>
+  </figure>
+</div>
+<div class="answers">
+  <h2>The four answers</h2>
+  <table><thead><tr><th>x₁<th>x₂<th>It should say<th>It says</thead><tbody id="answers"></tbody></table>
+</div>
+<details>
+  <summary>The loss, as numbers</summary>
+  <table><thead><tr><th>Step<th>Loss</thead><tbody id="numbers"></tbody></table>
+</details>
+
+<!-- The library, then the network. make web puts them in these places. -->
+<script src="../tensor.js"></script>
+<script src="xor.js"></script>
+<script>
+const steps = 5000, each = 10; // Steps of training in all, and for each time it's drawn
+const from = -0.3, to = 1.3;   // The inputs on the map, which go past the corners
+const size = 296, left = 24;   // The map, inside its axes
+const margin = 52;             // The loss has longer numbers on its left
+const top_loss = 1, bottom_loss = 1e-5;
+
+const $ = (id) => document.getElementById(id);
+const canvas = document.querySelector("canvas"), paint = canvas.getContext("2d");
+const dark = matchMedia("(prefers-color-scheme: dark)");
+
+let t, net, losses, running = false;
+
+// Where things are on the charts
+const across = (x) => left + (x - from) / (to - from) * size;
+const up = (x) => size - (x - from) / (to - from) * size;
+const step_at = (step) => margin + step / steps * (320 - margin);
+const loss_at = (loss) => size * Math.log(top_loss / Math.min(Math.max(loss, bottom_loss), top_loss)) / Math.log(top_loss / bottom_loss);
+
+// The points on the map, one for each pixel of the canvas
+const points = new Float32Array(canvas.width * canvas.height * 2);
+for (let i = 0; i < points.length / 2; i++) {
+  points[2 * i] = from + (i % canvas.width + 0.5) / canvas.width * (to - from);
+  points[2 * i + 1] = to - (Math.floor(i / canvas.width) + 0.5) / canvas.height * (to - from);
+}
+
+// A new network, with different weights for each seed
+function again() {
+  net?.destroy();
+  net = undefined;
+  running = false;
+  losses = [];
+  net = xor(t, Math.max(1, Math.floor(Number($("seed").value)) || 1), Number($("hidden").value));
+  draw();
+}
+
+function train(count) {
+  for (let i = 0; i < count && losses.length < steps; i++) {
+    losses.push(net.train(1).loss);
+  }
+}
+
+function frame() {
+  if (running) {
+    train(each);
+    running = losses.length < steps;
+    draw();
+    requestAnimationFrame(frame);
+  }
+}
+
+// The colour of an answer, between the three in the key
+function colours() {
+  const style = getComputedStyle(document.querySelector(".key i"));
+  const parts = style.backgroundImage.match(/rgb\([^)]*\)/g).map((one) => one.match(/[\d.]+/g).map(Number));
+  return (answer) => {
+    const [a, b] = answer < 0.5 ? [parts[0], parts[1]] : [parts[1], parts[2]], much = answer < 0.5 ? answer * 2 : answer * 2 - 1;
+    return a.map((from, i) => from + (b[i] - from) * much);
+  };
+}
+
+function draw() {
+  // With a rate of 0 it only looks, and the weights stay the same
+  const step = losses.length, { loss, answers } = net.train(0);
+  const colour = colours(), image = paint.createImageData(canvas.width, canvas.height);
+  net.ask(points).forEach((answer, i) => image.data.set([...colour(answer), 255], 4 * i));
+  paint.putImageData(image, 0, 0);
+
+  const all = [...losses, loss], line = all.map((loss, i) => [i, loss]).filter(([i]) => i % each === 0 || i === step);
+  $("curve").setAttribute("d", "M" + line.map(([i, loss]) => `${step_at(i).toFixed(1)},${loss_at(loss).toFixed(1)}`).join("L"));
+  $("answers").innerHTML = answers.map((answer, i) => `<tr><td>${inputs[i].join("<td>")}<td>${targets[i]}<td>${answer.toFixed(3)}`).join("");
+  $("numbers").innerHTML = all.map((loss, i) => i % 500 === 0 || i === step ? `<tr><td>${i}<td>${loss.toFixed(6)}` : "").join("");
+
+  const right = answers.filter((answer, i) => Math.round(answer) === targets[i]).length;
+  $("status").textContent = `Step ${step} of ${steps}. The loss is ${loss.toFixed(6)}, and ${right} of the 4 answers ${right === 1 ? "is" : "are"} right when rounded.`;
+  $("start").textContent = running ? "Pause" : "Start";
+  $("start").disabled = $("one").disabled = step === steps;
+  $("again").disabled = false;
+}
+
+function axes() {
+  $("corners").innerHTML = inputs.map(([a, b], i) => `<circle class="dot" cx="${across(a)}" cy="${up(b)}" r="11"/><text class="want" x="${across(a)}" y="${up(b) + 4}">${targets[i]}</text>`).join("")
+    + [0, 1].map((x) => `<text x="${across(x)}" y="312" text-anchor="middle">${x}</text><text x="16" y="${up(x) + 4}" text-anchor="end">${x}</text>`).join("")
+    + `<text x="${across(0.5)}" y="312" text-anchor="middle">x₁</text><text x="16" y="${up(0.5) + 4}" text-anchor="end">x₂</text>`;
+  $("axes").innerHTML = [1, 0.1, 0.01, 0.001, 0.0001, 0.00001].map((loss) => `<line class="grid" x1="${margin}" x2="320" y1="${loss_at(loss)}" y2="${loss_at(loss)}"/><text x="${margin - 6}" y="${loss_at(loss) + 4}" text-anchor="end">${loss.toFixed(5).replace(/0+$/, "").replace(/\.$/, "")}</text>`).join("")
+    + [0, 1000, 2000, 3000, 4000, 5000].map((step) => `<text x="${step_at(step)}" y="312" text-anchor="${step === steps ? "end" : step ? "middle" : "start"}">${step}</text>`).join("");
+}
+
+// Shows a value next to the pointer. What says which, from a place on the chart.
+function hover(figure, what) {
+  const svg = figure.querySelector("svg"), tip = figure.querySelector(".tip");
+  const leave = () => { tip.hidden = true; $("point").setAttribute("visibility", "hidden"); };
+  svg.addEventListener("pointerleave", leave);
+  svg.addEventListener("pointermove", (event) => {
+    const box = svg.getBoundingClientRect(), x = (event.clientX - box.left) / box.width * 320, y = (event.clientY - box.top) / box.height * 320;
+    const text = net && x >= left && y <= size ? what(x, y) : undefined;
+    if (text === undefined) {
+      return leave();
+    }
+    tip.textContent = text;
+    tip.hidden = false;
+    const at = event.clientX - box.left;
+    tip.style.left = `${at + 14 + tip.offsetWidth > box.width ? Math.max(0, at - 14 - tip.offsetWidth) : at + 14}px`;
+    tip.style.top = `${event.clientY - figure.getBoundingClientRect().top - 34}px`;
+  });
+}
+
+async function main() {
+  document.body.classList.toggle("alone", window === window.parent);
+  axes();
+  if (typeof tensor === "undefined") {
+    throw new Error("The library isn't here. Run make web, then open build/web/xor/index.html.");
+  }
+  t = await tensor();
+  again();
+
+  $("start").addEventListener("click", () => {
+    running = !running;
+    draw();
+    requestAnimationFrame(frame);
+  });
+  $("one").addEventListener("click", () => {
+    running = false;
+    train(1);
+    draw();
+  });
+  $("again").addEventListener("click", again);
+  $("hidden").addEventListener("change", again);
+  $("seed").addEventListener("change", again);
+  $("controls").addEventListener("submit", (event) => event.preventDefault());
+  dark.addEventListener("change", draw);
+
+  hover($("map"), (x, y) => {
+    const a = from + (x - left) / size * (to - from), b = to - y / size * (to - from);
+    return `${a.toFixed(2)}, ${b.toFixed(2)}: says ${net.ask([a, b])[0].toFixed(3)}`;
+  });
+  hover($("loss"), (x) => {
+    const step = Math.round((x - margin) / (320 - margin) * steps);
+    if (losses.length === 0 || x < margin) {
+      return undefined;
+    }
+    const near = Math.min(step, losses.length - 1), loss = losses[near];
+    $("cross").setAttribute("x1", step_at(near));
+    $("cross").setAttribute("x2", step_at(near));
+    $("mark").setAttribute("cx", step_at(near));
+    $("mark").setAttribute("cy", loss_at(loss));
+    $("point").setAttribute("visibility", "visible");
+    return `Step ${near}: ${loss.toFixed(6)}`;
+  });
+}
+main().catch((error) => { $("status").textContent = error.message; });
+</script>
+</body>
+</html>

@@ -11,6 +11,8 @@
     {{- $path := path.Join . $u.Path -}}
     {{- if eq $path "examples/README.md" -}}
       {{- $href = (site.GetPage "/examples").RelPermalink -}}
+    {{- else if eq $path "README.md" -}}
+      {{- $href = printf "%s%s" site.Params.source $path -}}{{- /* Only one section of it is here */ -}}
     {{- else if hasSuffix $path "/README.md" -}}
       {{- with site.GetPage (printf "/%s" (path.Dir $path)) -}}
         {{- $href = .RelPermalink -}}
@@ -18,7 +20,7 @@
         {{- errorf "%s links to %s, which isn't a page" $.Page.Path $.Destination -}}
       {{- end -}}
     {{- else if resources.Get $path -}}
-      {{- $href = relURL (printf "%s/" $path) -}}
+      {{- $href = relURL (printf "%s/" (replace $path "index.html" "index-html")) -}}
     {{- else -}}
       {{- $href = printf "%s%s" site.Params.source $path -}}
     {{- end -}}

@@ -106,6 +106,33 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/tensor.pc DESTINATION ${CMAKE_INSTALL_
 install(EXPORT tensor FILE tensor-config.cmake NAMESPACE tensor:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/tensor)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/tensor-config-version.cmake DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/tensor)
 
+# For JavaScript: tensor.js, which has the library and src/wasm/tensor.js in one file
+if(EMSCRIPTEN)
+    find_program(NODE node REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+    set(BRIDGE ${CMAKE_CURRENT_BINARY_DIR}/bridge)
+    file(MAKE_DIRECTORY ${BRIDGE})
+    file(GLOB HEADERS CONFIGURE_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/include/tensor/*.h)
+    add_custom_command(OUTPUT ${BRIDGE}/exports.txt ${BRIDGE}/signatures.js
+        COMMAND ${NODE} ${CMAKE_CURRENT_LIST_DIR}/src/wasm/signatures.mjs ${BRIDGE} ${HEADERS}
+        DEPENDS ${CMAKE_CURRENT_LIST_DIR}/src/wasm/signatures.mjs ${HEADERS})
+    add_custom_target(bridge DEPENDS ${BRIDGE}/exports.txt ${BRIDGE}/signatures.js)
+
+    # The linker keeps every function in exports.txt. SINGLE_FILE puts the WebAssembly inside
+    # the JavaScript, as a page which isn't on a web server can't load it.
+    file(CONFIGURE OUTPUT ${BRIDGE}/empty.c CONTENT "")
+    add_executable(tensor_js ${BRIDGE}/empty.c)
+    add_dependencies(tensor_js bridge)
+    set_target_properties(tensor_js PROPERTIES OUTPUT_NAME tensor
+        LINK_DEPENDS "${BRIDGE}/exports.txt;${BRIDGE}/signatures.js;${CMAKE_CURRENT_LIST_DIR}/src/wasm/tensor.js")
+    target_link_libraries(tensor_js PRIVATE tensor)
+    target_link_options(tensor_js PRIVATE --no-entry -sSINGLE_FILE -sMODULARIZE -sEXPORT_NAME=tensor_module
+        -sENVIRONMENT=web,worker,node -sALLOW_MEMORY_GROWTH -sMAXIMUM_MEMORY=4GB
+        -sEXPORTED_FUNCTIONS=@${BRIDGE}/exports.txt -sEXPORTED_RUNTIME_METHODS=HEAPU8,UTF8ToString
+        "SHELL:--extern-post-js \"${BRIDGE}/signatures.js\""
+        "SHELL:--extern-post-js \"${CMAKE_CURRENT_LIST_DIR}/src/wasm/tensor.js\"")
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/tensor.js DESTINATION ${CMAKE_INSTALL_LIBDIR})
+endif()
+
 # The rest is only for this project, and not for one which adds this folder to its own
 if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     return()
@@ -176,6 +203,9 @@ endif()
 # Examples
 add_executable(xor examples/xor/main.c)
 target_link_libraries(xor tensor)
+if(EMSCRIPTEN)
+    add_test(NAME browser COMMAND ${NODE} ${CMAKE_CURRENT_LIST_DIR}/tests/browser.js $<TARGET_FILE:tensor_js> $<TARGET_FILE:xor>)
+endif()
 
 add_executable(xor_nn examples/xor_nn/main.c)
 target_link_libraries(xor_nn tensor)

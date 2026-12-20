@@ -34,3 +34,4 @@ jobs:
         make PREFIX="$RUNNER_TEMP/tensor" wasm_install
         emcc examples/xor_nn/main.c -I"$RUNNER_TEMP/tensor/include" -L"$RUNNER_TEMP/tensor/lib/wasm32-emscripten" -ltensor -o "$RUNNER_TEMP/xor_nn.js"
         node "$RUNNER_TEMP/xor_nn.js"
+        test -f "$RUNNER_TEMP/tensor/lib/wasm32-emscripten/tensor.js"
