@@ -97,18 +97,13 @@ const same = (a, b) => a.length === b.length && Array.from(a).every((x, i) => x 
   check("a lot of memory", ok);
 
   // The XOR example prints the same as main.c
-  const net4 = xor(t, 1, 4), output = [];
-  let last;
-  for (let i = 0; i <= 5000; i++) {
-    last = net4.train(1);
-    if (i % 500 === 0) {
-      output.push(`step ${String(i).padStart(5)}  loss ${last.loss.toFixed(6)}`);
-    }
+  const run = (...args) => execFileSync(process.execPath, args, { encoding: "utf8" });
+  check("XOR: the same as main.c", run(resolve(__dirname, "../examples/xor/main.js"), process.argv[2]) === run(process.argv[3]));
+
+  const net4 = xor(t, 1, 4);
+  for (let i = 0; i < 5000; i++) {
+    net4.train(1);
   }
-  output.push("");
-  inputs.forEach(([a, b], i) => output.push(`${a} xor ${b} = ${last.answers[i].toFixed(3)}  (want ${targets[i]})`));
-  const want = execFileSync(process.execPath, [process.argv[3]], { encoding: "utf8" });
-  check("XOR: the same as main.c", output.join("\n") === want.trimEnd());
   check("XOR: asking", net4.ask(inputs.flat()).every((answer, i) => Math.round(answer) === targets[i]));
   net4.destroy();
   process.exitCode = failures ? 1 : 0;

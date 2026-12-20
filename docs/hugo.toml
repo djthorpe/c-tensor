@@ -49,7 +49,8 @@ mounts = [
   { source = "content", target = "content" },
   { source = "layouts", target = "layouts" },
   { source = "static", target = "static" },
-  { source = "..", target = "assets", files = ["README.md"] },
+  # Only the file: hugo server watches what is mounted, and this folder has its own output
+  { source = "../README.md", target = "assets/README.md" },
   { source = "../examples", target = "assets/examples", files = ["README.md", "*/*.{md,c,h,sh,gbnf,js,html}"] },
   # From make web: the examples which run in the browser. It can be missing.
   { source = "../build/web", target = "static/run" },

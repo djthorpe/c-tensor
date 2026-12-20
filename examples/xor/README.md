@@ -1,5 +1,7 @@
 # XOR
 
+## What it does
+
 Trains a two-layer network to compute XOR.
 
 | x₁ | x₂ | XOR |
@@ -11,57 +13,23 @@ Trains a two-layer network to compute XOR.
 
 No single straight line separates the 1s from the 0s, so one layer can't learn it. A hidden layer can.
 
+## How to make it
+
+In C, for your computer:
+
 ```bash
 make xor
 ```
 
-Training:
+In JavaScript, with [Node](https://nodejs.org). The library is compiled to WebAssembly for this, which needs [Emscripten](../../README.md#webassembly):
 
 ```bash
-step     0  loss 0.279146
-step   500  loss 0.002207
-step  1000  loss 0.000782
-step  1500  loss 0.000448
-step  2000  loss 0.000306
-step  2500  loss 0.000230
-step  3000  loss 0.000182
-step  3500  loss 0.000150
-step  4000  loss 0.000127
-step  4500  loss 0.000110
-step  5000  loss 0.000097
+make xor_node
 ```
 
-Inference after training:
+Both print the same numbers. The C program is [main.c](main.c). In JavaScript, the network is in [xor.js](xor.js), with the same calls to the library, and [main.js](main.js) trains it.
 
-```bash
-0 xor 0 = 0.010  (want 0)
-0 xor 1 = 0.992  (want 1)
-1 xor 0 = 0.990  (want 1)
-1 xor 1 = 0.011  (want 0)
-```
-
-## In a web browser
-
-The same network can also learn in a web page, with the library compiled to WebAssembly. This needs [Emscripten](../../README.md#webassembly):
-
-```bash
-make web
-```
-
-Then open `build/web/xor/index.html`. The square shows what the network says for every point, and not only the four that it learns from. Blue is 0, red is 1, and the pale or dark band between them is where it's unsure.
-
-It begins with the same weights as `make xor`, so it gets the same numbers. Change the number of hidden units, or the seed, which picks the random weights to start with. With 100 different seeds, and 5,000 steps for each:
-
-| Hidden units | Learned all four answers |
-| ---: | ---: |
-| 1 | 0 of 100 |
-| 2 | 64 of 100 |
-| 4 | 99 of 100 |
-| 8 | 100 of 100 |
-
-One hidden unit can't do it, as it only draws one straight line. Two are enough, but from some starting weights they get stuck. More units make that less likely. With four, seed 6 is the one that fails.
-
-The network is in [xor.js](xor.js), with the same calls to the library as [main.c](main.c). [index.html](index.html) draws it.
+There's also a page where you can watch it learn, [index.html](index.html). To build it, run `make web`, then open `build/web/xor/index.html`.
 
 ## The network
 
@@ -77,6 +45,46 @@ flowchart LR
 - Each hidden unit: `h = tanh(w·x + b)`, with weights `W1 [2,4]` and biases `b1 [4]`.
 - The output: `y = sigmoid(w·h + b)`, with weights `W2 [4,1]` and bias `b2 [1]`. Sigmoid keeps it between 0 and 1.
 - That's 17 weights ("parameters") in all.
+
+## Training
+
+The network starts with random weights, and takes 5,000 steps. The loss is how wrong the answers are, so it should fall:
+
+```bash
+step     0  loss 0.279146
+step   500  loss 0.002207
+step  1000  loss 0.000782
+step  1500  loss 0.000448
+step  2000  loss 0.000306
+step  2500  loss 0.000230
+step  3000  loss 0.000182
+step  3500  loss 0.000150
+step  4000  loss 0.000127
+step  4500  loss 0.000110
+step  5000  loss 0.000097
+```
+
+Its answers after that:
+
+```bash
+0 xor 0 = 0.010  (want 0)
+0 xor 1 = 0.992  (want 1)
+1 xor 0 = 0.990  (want 1)
+1 xor 1 = 0.011  (want 0)
+```
+
+The random weights come from a seed, and how many hidden units there are matters too. With 100 different seeds, and 5,000 steps for each:
+
+| Hidden units | Learned all four answers |
+| ---: | ---: |
+| 1 | 0 of 100 |
+| 2 | 64 of 100 |
+| 4 | 99 of 100 |
+| 8 | 100 of 100 |
+
+One hidden unit can't do it, as it only draws one straight line. Two are enough, but from some starting weights they get stuck. More units make that less likely. With four, seed 6 is the one that fails.
+
+<!-- notes -->
 
 ## The computation graph
 

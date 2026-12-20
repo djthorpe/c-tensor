@@ -1,0 +1,19 @@
+{{- /* The title of an example, and its tabs if it has them. Each tab is a page. */ -}}
+{{- $page := . -}}
+{{- $example := cond (eq .Kind "section") . .Parent -}}
+<h1>{{ $example.Title }}</h1>
+{{- if $example.Params.tabs }}
+{{- $pages := $example.RegularPages.ByWeight }}
+<nav class="tabs" aria-label="{{ $example.Title }}">
+<a href="{{ $example.RelPermalink }}"{{ if eq $page $example }} aria-current="page"{{ end }}>Example</a>
+{{- range where $pages "Type" "notes" }}
+<a href="{{ .RelPermalink }}"{{ if eq . $page }} aria-current="page"{{ end }}>Notes</a>
+{{- end }}
+{{- range where $pages "Type" "demo" }}
+<a href="{{ .RelPermalink }}"{{ if eq . $page }} aria-current="page"{{ end }}>Demo</a>
+{{- end }}
+{{- range first 1 (where $pages "Type" "code") }}
+<a href="{{ .RelPermalink }}"{{ if eq $page.Type "code" }} aria-current="{{ cond (eq . $page) "page" "true" }}"{{ end }}>Source</a>
+{{- end }}
+</nav>
+{{- end }}

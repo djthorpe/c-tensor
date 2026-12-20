@@ -1,6 +1,7 @@
-{{- /* Every example, in groups. The one being read also shows its headings and its code. */ -}}
+{{- /* Every example, in groups. The one being read also shows its headings, and its
+       code if that isn't in a tab. */ -}}
 {{- $page := . -}}
-{{- $example := cond (eq .Type "code") .Parent . -}}
+{{- $example := cond (in (slice "code" "notes" "demo") .Type) .Parent . -}}
 <details class="contents" open>
 <summary>Contents</summary>
 <nav aria-label="Contents">
@@ -11,19 +12,24 @@
 {{- range where site.Params.groups "from" $name }}
 </ul><h2>{{ .name }}</h2><ul>
 {{- end }}
-<li><a href="{{ .RelPermalink }}"{{ if eq . $page }} aria-current="page"{{ end }}>{{ $name }}</a>
+<li><a href="{{ .RelPermalink }}"{{ if eq . $page }} aria-current="page"{{ else if eq . $example }} aria-current="true"{{ end }}>{{ $name }}</a>
 {{- if eq . $example }}
+{{- $read := cond (eq $page.Type "notes") $page . }}
+{{- if or (not .Params.tabs) (eq $read $page) }}
 <ul class="inside">
-{{- $url := .RelPermalink }}
-{{- range .Fragments.Headings }}{{ range .Headings }}
+{{- $url := $read.RelPermalink }}
+{{- range $read.Fragments.Headings }}{{ range .Headings }}
 <li><a href="{{ $url }}#{{ .ID }}">{{ .Title | safeHTML }}</a></li>
 {{- end }}{{ end }}
 </ul>
+{{- end }}
+{{- if not .Params.tabs }}
 <ul class="inside code">
 {{- range .RegularPages.ByWeight }}
 <li><a href="{{ .RelPermalink }}"{{ if eq . $page }} aria-current="page"{{ end }}>{{ .Title }}</a></li>
 {{- end }}
 </ul>
+{{- end }}
 {{- end }}</li>
 {{- end }}
 </ul>

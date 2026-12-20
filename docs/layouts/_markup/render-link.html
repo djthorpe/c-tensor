@@ -16,11 +16,21 @@
     {{- else if hasSuffix $path "/README.md" -}}
       {{- with site.GetPage (printf "/%s" (path.Dir $path)) -}}
         {{- $href = .RelPermalink -}}
+        {{- /* The section can be in its notes, which are another page */ -}}
+        {{- range after 1 (split (resources.Get $path).Content "\n<!-- notes -->\n") -}}
+          {{- range findRESubmatch `(?m)^#+ (.+)$` . -}}
+            {{- if eq (anchorize (index . 1)) $u.Fragment -}}
+              {{- $href = printf "/examples/%s/notes/" (path.Base (path.Dir $path)) | relURL -}}
+            {{- end -}}
+          {{- end -}}
+        {{- end -}}
       {{- else -}}
         {{- errorf "%s links to %s, which isn't a page" $.Page.Path $.Destination -}}
       {{- end -}}
+    {{- else if and (hasSuffix $path "/index.html") (resources.Get $path) -}}
+      {{- $href = printf "/%s/demo/" (path.Dir $path) | relURL -}}
     {{- else if resources.Get $path -}}
-      {{- $href = relURL (printf "%s/" (replace $path "index.html" "index-html")) -}}
+      {{- $href = relURL (printf "%s/" $path) -}}
     {{- else -}}
       {{- $href = printf "%s%s" site.Params.source $path -}}
     {{- end -}}

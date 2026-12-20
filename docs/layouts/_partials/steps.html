@@ -1,0 +1,6 @@
+{{- /* Links to the examples before and after this one */ -}}
+{{- $all := .Parent.Sections.ByWeight }}
+<nav class="steps" aria-label="Other examples">
+{{ range where $all "Weight" (sub .Weight 1) }}<a href="{{ .RelPermalink }}">← {{ .Params.name }}</a>{{ end }}
+{{ range where $all "Weight" (add .Weight 1) }}<a class="after" href="{{ .RelPermalink }}">{{ .Params.name }} →</a>{{ end }}
+</nav>
