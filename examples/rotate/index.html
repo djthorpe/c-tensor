@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rotating</title>
+<!-- make web puts these here, from src/web and the library -->
+<link rel="stylesheet" href="../demo.css">
+<script src="../tensor.js"></script>
+<script src="../demo.js"></script>
+</head>
+<body>
+<h1>Rotating</h1>
+<div id="controls">
+  <label>Query at <input id="query" type="range" min="0" max="20" value="5"> <output id="query_is"></output></label>
+  <label>Key at <input id="key" type="range" min="0" max="20" value="3"> <output id="key_is"></output></label>
+  <label>Base <select id="base"><option>10<option selected>100<option>10000</select></label>
+  <button id="both">Move both by one</button>
+  <button id="again">Start again</button>
+</div>
+<p id="status">Loading…</p>
+<p>The query and the key are the same word, with four pairs of numbers. Each pair is a point on a circle, and turns at its own speed. The query is blue, and the key is red. Move both, and the score stays the same.</p>
+<div class="charts">
+  <figure id="dials"><h2>The four pairs, after turning</h2></figure>
+  <figure id="scores"><h2>The score, by how far the key is after the query</h2></figure>
+</div>
+<table id="pairs"><thead><tr><th>Pair<th>Each turn<th>Query<th>Key<th>Apart<th>Score</thead><tbody></tbody></table>
+
+<script>
+demo((t) => {
+  const SIZE = 8, PAIRS = SIZE / 2, LAST = 20;
+  const word = Array.from({ length: SIZE }, (_, i) => 1 - i % 2); // Each pair is at 1, 0
+  const chart = curve_chart($("scores"), { label: "The score for each distance between the query and the key.", from: -LAST, to: LAST });
+
+  // A circle for each pair, with a hand for the query and one for the key
+  const RADIUS = 58, middles = [[80, 72], [240, 72], [80, 222], [240, 222]];
+  $("dials").insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${SIDE} ${SIDE}" role="img" aria-label="The angle of each pair. The numbers are in the table below.">
+    ${middles.map(([x, y], i) => `<circle class="grid" fill="none" cx="${x}" cy="${y}" r="${RADIUS}"/><text x="${x}" y="${y + RADIUS + 16}" text-anchor="middle">pair ${i + 1}</text>`).join("")}<g class="hands"></g></svg>`);
+
+  // The word in n positions, each turned by its own
+  function turned(pool, first, n) {
+    const words = t.tensor_add(pool, t.tensor_mat(pool, n, SIZE, null), t.tensor_vec(pool, SIZE, word));
+    return t.tensor_rotate(pool, words, t.tensor_turns(pool, first, n, SIZE, Number($("base").value)));
+  }
+
+  function draw() {
+    const query = Number($("query").value), key = Number($("key").value), base = Number($("base").value);
+    const pool = t.tensor_pool_create(64 * 1024);
+    const a = turned(pool, query, 1), b = turned(pool, key, 1);
+    const score = t.tensor_item(t.tensor_sum(pool, t.tensor_mul(pool, a, b)));
+    const [from, to] = [a, b].map((it) => [...t.tensor_data(it)]);
+
+    // A query in the middle, with keys on both sides of it
+    const scores = [...t.tensor_data(t.tensor_matmul_t(pool, turned(pool, LAST, 1), turned(pool, 0, 2 * LAST + 1)))];
+    t.tensor_pool_destroy(pool);
+
+    const hand = ([x, y], i, at, colour, size) => {
+      const [across, down] = [x + at[2 * i] * RADIUS, y - at[2 * i + 1] * RADIUS];
+      return `<line x1="${x}" y1="${y}" x2="${across}" y2="${down}" style="stroke:var(--${colour});stroke-width:2"/><circle cx="${across}" cy="${down}" r="${size}" style="fill:var(--${colour})"/>`;
+    };
+    $("dials").querySelector(".hands").innerHTML = middles.map((middle, i) => hand(middle, i, to, "high", 7) + hand(middle, i, from, "low", 4)).join("");
+    chart.draw(scores, scores.map(() => false), [-PAIRS, PAIRS], [key - query, score]);
+
+    // In degrees
+    const degrees = (x) => `${(x * 180 / Math.PI).toFixed(1)}°`;
+    rows($("pairs"), Array.from({ length: PAIRS }, (_, i) => {
+      const speed = base ** (-2 * i / SIZE);
+      return [i + 1, degrees(speed), degrees(query * speed), degrees(key * speed), degrees((key - query) * speed), short(Number((from[2 * i] * to[2 * i] + from[2 * i + 1] * to[2 * i + 1]).toFixed(3)))];
+    }));
+    $("query_is").textContent = query;
+    $("key_is").textContent = key;
+    const apart = key - query;
+    $("status").textContent = `The key is ${apart === 0 ? "in the same place as" : `${Math.abs(apart)} ${apart > 0 ? "after" : "before"}`} the query, and the score is ${score.toFixed(3)}.`;
+    $("both").disabled = Math.max(query, key) === LAST;
+  }
+  $("query").oninput = $("key").oninput = $("base").onchange = draw;
+  $("both").onclick = () => {
+    $("query").value++;
+    $("key").value++;
+    draw();
+  };
+  $("again").onclick = () => {
+    [$("query").value, $("key").value, $("base").value] = [5, 3, 100];
+    draw();
+  };
+  draw();
+});
+</script>
+</body>
+</html>

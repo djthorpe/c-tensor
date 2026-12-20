@@ -318,6 +318,9 @@ target_link_libraries(tools_train tensor)
 add_executable(tools examples/tools/main.c examples/tools/tools.c examples/instruct/instruct.c examples/instruct/dolly.c examples/finetune/facts.c examples/finetune/finetune.c)
 target_link_libraries(tools tensor)
 
+add_executable(rotate examples/rotate/main.c)
+target_link_libraries(rotate tensor)
+
 add_executable(evaluation examples/evaluation/main.c examples/evaluation/test.c examples/evaluation/chat.c examples/evaluation/llama.c examples/tools/tools.c examples/search/squad.c examples/instruct/instruct.c examples/instruct/dolly.c examples/finetune/facts.c examples/finetune/finetune.c)
 target_link_libraries(evaluation tensor)
 
