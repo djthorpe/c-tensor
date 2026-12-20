@@ -5,7 +5,7 @@ title: Introduction
 The purpose of this small tensor library is to demonstrate how to work with **tensors**
 to create neural networks, for training and inference.
 It's not intended to be a full-featured machine learning library, ready for production. The
-[last example](/examples/reference) compares it with two which are: PyTorch and Keras.
+[reference](/examples/reference) compares it with two which are: PyTorch and Keras.
 
 You need git, make, CMake 3.20 or later, and a C compiler (clang or gcc). If you're
 interested in using the library from JavaScript, you will also need Emscripten, and either

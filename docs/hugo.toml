@@ -27,9 +27,6 @@ from = "metal"
 [[params.groups]]
 name = "GPT-2"
 from = "gpt2"
-[[params.groups]]
-name = "Looking things up"
-from = "reference"
 
 [menus]
 main = [

@@ -209,7 +209,7 @@ make rotate # tell where each word is, by turning its numbers
 make CTENSOR_METAL=ON evaluation   # ask a newer network of the same size the same questions (downloads another 270 MB the first time)
 ```
 
-The [examples](examples/README.md) are meant to be read in order. The last of them, [reference](examples/reference/README.md), has no program: it lists every operation and layer, beside the same thing in PyTorch and Keras.
+The [examples](examples/README.md) are meant to be read in order. One of them, [reference](examples/reference/README.md), has no program: it lists every operation and layer, beside the same thing in PyTorch and Keras.
 
 ## Layout
 

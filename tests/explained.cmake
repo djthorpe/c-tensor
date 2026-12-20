@@ -3,7 +3,7 @@
 #
 #   | `tensor_add` | Adds each number to the one in the same place in another tensor |
 #
-# Only the examples which examples/README.md lists are read. The last of them, reference, doesn't
+# Only the examples which examples/README.md lists are read. One of them, reference, doesn't
 # explain anything: it has a row for everything in tensor.h and nn.h, and those for the operations
 # link to the example which does. Run it with:
 #

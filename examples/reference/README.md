@@ -5,7 +5,7 @@ There's no program here. It's a list to look things up in: every operation in th
 - **PyTorch** runs each operation straight away, as this library does. A lot of research is published as PyTorch code.
 - **Keras** is mostly used by its layers. It runs on top of another library, which is often **TensorFlow**.
 
-Each name links to the example which explains it. The last part is about [what's different](#whats-different), as two functions with the same name don't always give the same numbers.
+The operations from the first five examples are here, with many which come later. There's no need to read it all: look for the names you know, and come back when there's a new one. Each name links to the example which explains it. The last part is about [what's different](#whats-different), as two functions with the same name don't always give the same numbers.
 
 In the tables, the names of the arguments are those in `tensor.h` and `nn.h`. The pool, which is always the first one, is left out. `in` means something else in Python, so there it's `in_`. The Python code needs these lines first:
 
@@ -343,3 +343,5 @@ This library is for learning from, and the other two are for getting work done. 
 - **Networks which are ready to use.** Thousands have been published for PyTorch, with their weights.
 
 In exchange, all of this library can be read. To see what any of the operations does, with its gradients, look for its name in `src/tensor/ops.c`.
+
+A list of operations doesn't say how to put them together. [xor](../xor/README.md) does that by hand, with a few of them, and makes a network which learns.
