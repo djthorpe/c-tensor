@@ -273,7 +273,7 @@ function curve_chart(figure, { label, from, to }) {
   figure.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${SIDE} ${SIDE}" role="img" aria-label="${label}">
     <clipPath id="${figure.id}_inside"><rect x="${left}" width="${SIDE - left}" height="${BOTTOM}"/></clipPath>
     <g class="shade"></g><g class="lines"></g>
-    ${whole(from, to).map((x) => `<text x="${across(x)}" y="312" text-anchor="${x === to ? "end" : "middle"}">${x}</text>`).join("")}
+    ${whole(from, to, to - from > 10 ? 5 : 1).map((x) => `<text x="${across(x)}" y="312" text-anchor="${x === to ? "end" : "middle"}">${x}</text>`).join("")}
     <path class="curve" clip-path="url(#${figure.id}_inside)"/><circle class="mark" r="5" visibility="hidden"/></svg>`);
   let values = [];
   hover(figure, (x, y) => {

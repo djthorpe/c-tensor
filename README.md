@@ -205,6 +205,7 @@ make CTENSOR_METAL=ON preference # show it which of two answers is better, so th
 make CTENSOR_METAL=ON search   # find the paragraph which answers a question, by its words and its meaning
 make CTENSOR_METAL=ON grammar  # make it answer in a form which a program can read, such as JSON
 make CTENSOR_METAL=ON tools    # teach it to ask for a sum or a fact, and answer with the result
+make rotate # tell where each word is, by turning its numbers
 make CTENSOR_METAL=ON evaluation   # ask a newer network of the same size the same questions (downloads another 270 MB the first time)
 ```
 

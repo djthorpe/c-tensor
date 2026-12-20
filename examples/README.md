@@ -458,7 +458,19 @@ Teaches the network from `instruct` to ask for a sum to be worked out, or for a 
 - why the questions have to be asked in many ways
 - what a grammar fixes in a call, and what it can't
 
-## 36. [evaluation](evaluation/README.md): how good is a network?
+## 36. [rotate](rotate/README.md): where each word is
+
+```bash
+make rotate
+```
+
+Puts the same word in six places, and tells them apart by turning its numbers. It shows:
+
+- `turns` and `rotate`, which turn pairs of numbers by an angle for each position
+- scores which only depend on how far apart two words are
+- why some of the pairs turn quickly, and others slowly
+
+## 37. [evaluation](evaluation/README.md): how good is a network?
 
 ```bash
 make CTENSOR_METAL=ON evaluation

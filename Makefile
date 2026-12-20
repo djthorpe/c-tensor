@@ -18,7 +18,7 @@ CTENSOR_METAL ?= OFF
 # Where make install puts the library
 PREFIX ?= /usr/local
 
-.PHONY: all config build install test wasm wasm_config wasm_install wasm_test web tensors matmul line activations xor xor_nn softmax iris mnist mnist-data optimisers overfitting filters conv digits digits_train names names_rnn names_gru norm names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling search search_models search_test search_train search-data grammar grammar_models grammar_test tools tools_models tools_train tools_test evaluation evaluation_models evaluation_test evaluation-data clean
+.PHONY: all config build install test wasm wasm_config wasm_install wasm_test web tensors matmul line activations xor xor_nn softmax iris mnist mnist-data optimisers overfitting filters conv digits digits_train names names_rnn names_gru norm names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling search search_models search_test search_train search-data grammar grammar_models grammar_test tools tools_models tools_train tools_test rotate evaluation evaluation_models evaluation_test evaluation-data clean
 
 all: build
 
@@ -265,6 +265,9 @@ tools_train: build gpt2-data instruct-data finetune-data
 tools_test: tools_models
 	@$(BUILD_DIR)/tools -t $(TOOLS_ARGS)
 	@$(BUILD_DIR)/tools -t -n $(TOOLS_ARGS)
+
+rotate: build
+	@$(BUILD_DIR)/rotate
 
 # Asks the network from make instruct and SmolLM2 the same questions. To ask something else:
 # make evaluation PROMPT="Why do cats purr?"
