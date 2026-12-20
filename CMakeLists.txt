@@ -82,8 +82,21 @@ endif()
 
 # Install the library, the headers, and what pkg-config and CMake need to find them:
 # cmake --install build --prefix /usr/local
-file(RELATIVE_PATH PC_PREFIX /${CMAKE_INSTALL_LIBDIR}/pkgconfig /)
-string(REGEX REPLACE "/$" "" PC_PREFIX "${PC_PREFIX}")
+#
+# tensor.pc finds the rest from where it is itself, so the folder can be moved. That can't
+# be done when CMAKE_INSTALL_LIBDIR is a whole path, and not a folder inside the prefix.
+if(IS_ABSOLUTE "${CMAKE_INSTALL_LIBDIR}")
+    set(PC_PREFIX "${CMAKE_INSTALL_PREFIX}")
+else()
+    file(RELATIVE_PATH PC_PREFIX "/${CMAKE_INSTALL_LIBDIR}/pkgconfig" /)
+    string(REGEX REPLACE "/$" "" PC_PREFIX "\${pcfiledir}/${PC_PREFIX}")
+endif()
+foreach(DIR LIBDIR INCLUDEDIR)
+    set(PC_${DIR} "${CMAKE_INSTALL_${DIR}}")
+    if(NOT IS_ABSOLUTE "${PC_${DIR}}")
+        string(PREPEND PC_${DIR} "\${prefix}/")
+    endif()
+endforeach()
 configure_file(cmake/tensor.pc.in tensor.pc @ONLY)
 include(CMakePackageConfigHelpers)
 write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/tensor-config-version.cmake COMPATIBILITY SameMinorVersion)
