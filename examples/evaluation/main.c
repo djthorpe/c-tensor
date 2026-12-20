@@ -11,7 +11,7 @@
 #include <tensor/tensor.h>
 #include "chat.h"
 #include "llama.h"
-#include "modern.h"
+#include "evaluation.h"
 
 #define LONGEST 640 // Most tokens SmolLM2 has to read at once
 #define ANSWER 100 // Most tokens in an answer
@@ -74,7 +74,7 @@ int main(int argc, char **argv)
             fprintf(stderr, "out of memory\n");
             return EXIT_FAILURE;
         }
-        return countries_load(argv[4], &countries) && squad_load(data, argv[5], &squad) && modern_test(models, work, &countries, &squad, print) ? EXIT_SUCCESS : EXIT_FAILURE;
+        return countries_load(argv[4], &countries) && squad_load(data, argv[5], &squad) && evaluation_test(models, work, &countries, &squad, print) ? EXIT_SUCCESS : EXIT_FAILURE;
     }
 
     const char *examples[] = {

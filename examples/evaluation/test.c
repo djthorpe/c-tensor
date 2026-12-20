@@ -4,7 +4,7 @@
 #include <tensor/grammar.h>
 #include <tensor/math.h>
 #include "../tools/tools.h"
-#include "modern.h"
+#include "evaluation.h"
 
 #define ANSWER 60       // Most tokens in an answer, as in the grammar example
 #define ANSWER_READ 40  // ... after reading a paragraph, as in the search example
@@ -198,7 +198,7 @@ static int test_sums(const test_t *t, int digits)
     return right;
 }
 
-bool modern_test(model_t models[MODELS], tensor_pool_t *work, const countries_t *countries, const squad_t *squad, bool print)
+bool evaluation_test(model_t models[MODELS], tensor_pool_t *work, const countries_t *countries, const squad_t *squad, bool print)
 {
     const int questions = (int)((squad->nquestions + ASK_EVERY - 1) / ASK_EVERY);
     const struct

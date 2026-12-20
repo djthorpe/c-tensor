@@ -1,7 +1,7 @@
 // The same questions for two networks, and the same way to mark the answers
 
-#ifndef MODERN_H
-#define MODERN_H
+#ifndef EVALUATION_H
+#define EVALUATION_H
 
 #include <stdbool.h>
 #include <tensor/tensor.h>
@@ -26,6 +26,6 @@ const char *model_ask(model_t *model, tensor_pool_t *work, const char *question,
 
 // Ask both of them everything, and print how many answers are right. With print set, the
 // answers are printed too. Returns false on error.
-bool modern_test(model_t models[MODELS], tensor_pool_t *work, const countries_t *countries, const squad_t *squad, bool print);
+bool evaluation_test(model_t models[MODELS], tensor_pool_t *work, const countries_t *countries, const squad_t *squad, bool print);
 
 #endif

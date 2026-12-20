@@ -122,7 +122,7 @@ The operations here don't do that part. The layers `nn_layernorm` and `nn_rmsnor
 
 ## Which one?
 
-GPT-2 uses layernorm. Most language models since then use rmsnorm, as it's less work, and they learn about as well with it. [modern](../modern/README.md) compares the two kinds of network.
+GPT-2 uses layernorm. Most language models since then use rmsnorm, as it's less work, and they learn about as well with it. [evaluation](../evaluation/README.md) compares the two kinds of network.
 
 Each row is normalised without looking at the others. So what comes out for one of them is the same, whichever others there are.
 

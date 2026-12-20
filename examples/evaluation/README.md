@@ -1,9 +1,9 @@
-# Modern: beyond GPT-2
+# Evaluation: how good is a network?
 
-This asks two networks the same questions. One is GPT-2 from 2019, after the training in the [instruct](../instruct/README.md) example. The other is SmolLM2 from 2024, which has nearly the same number of weights.
+This asks two networks the same questions, to find out how good each of them is. One is GPT-2 from 2019, after the training in the [instruct](../instruct/README.md) example. The other is SmolLM2 from 2024, which has nearly the same number of weights.
 
 ```bash
-make CTENSOR_METAL=ON modern
+make CTENSOR_METAL=ON evaluation
 ```
 
 It downloads SmolLM2 the first time, which is 270 MB. Nothing is trained, once the network from `instruct` is there. These are some of the answers:
@@ -56,7 +56,7 @@ The capital of Wakanda is known as Mpondo.
 
 The dots at the end of an answer mean that it was cut off, after 100 tokens.
 
-To ask something else, use `make modern PROMPT="Why do cats purr?"`.
+To ask something else, use `make evaluation PROMPT="Why do cats purr?"`.
 
 ## Why GPT-2?
 
@@ -111,7 +111,7 @@ It's also narrower and deeper: 30 blocks with a width of 576, where GPT-2 has 12
 
 ## How much better is it?
 
-`make modern_test` asks both of them the same questions, and marks them in the same way. They're from the examples before this one. It takes about 20 minutes on an M4 Max.
+`make evaluation_test` asks both of them the same questions, and marks them in the same way. They're from the examples before this one. It takes about 20 minutes on an M4 Max.
 
 | How many are right | GPT-2 | SmolLM2 |
 | --- | --- | --- |
