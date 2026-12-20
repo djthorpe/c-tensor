@@ -95,7 +95,7 @@ const $ = (id) => document.getElementById(id);
 const canvas = document.querySelector("canvas"), paint = canvas.getContext("2d");
 const dark = matchMedia("(prefers-color-scheme: dark)");
 
-let t, net, losses, running = false;
+let t, net, losses, running = false, next;
 
 // Where things are on the charts
 const across = (x) => left + (x - from) / (to - from) * size;
@@ -114,10 +114,9 @@ for (let i = 0; i < points.length / 2; i++) {
 function again() {
   net?.destroy();
   net = undefined;
-  running = false;
   losses = [];
   net = xor(t, Math.max(1, Math.floor(Number($("seed").value)) || 1), Number($("hidden").value));
-  draw();
+  run(false);
 }
 
 function train(count) {
@@ -127,11 +126,17 @@ function train(count) {
 }
 
 function frame() {
+  train(each);
+  run(losses.length < steps);
+}
+
+// Start or stop. There's never more than one frame waiting.
+function run(on) {
+  running = on;
+  cancelAnimationFrame(next);
+  draw();
   if (running) {
-    train(each);
-    running = losses.length < steps;
-    draw();
-    requestAnimationFrame(frame);
+    next = requestAnimationFrame(frame);
   }
 }
 
@@ -200,15 +205,10 @@ async function main() {
   t = await tensor();
   again();
 
-  $("start").addEventListener("click", () => {
-    running = !running;
-    draw();
-    requestAnimationFrame(frame);
-  });
+  $("start").addEventListener("click", () => run(!running));
   $("one").addEventListener("click", () => {
-    running = false;
     train(1);
-    draw();
+    run(false);
   });
   $("again").addEventListener("click", again);
   $("hidden").addEventListener("change", again);

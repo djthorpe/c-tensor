@@ -24,14 +24,33 @@ async function tensor({ print = console.log } = {}) {
   let problems = [];
   const module = await tensor_module({ print, printErr: (line) => problems.push(line) });
 
-  // How many numbers have to be in an array. The library can't tell when there are too few.
-  const product = (dims) => dims.reduce((n, dim) => n * dim, 1);
-  const needs = {
-    tensor_create: (pool, dims) => product(dims),
-    tensor_create_int32: (pool, dims) => product(dims),
-    tensor_vec: (pool, n) => n,
-    tensor_mat: (pool, rows, cols) => rows * cols,
+  // The numbers for a new tensor: which argument they are, and how many it needs. Without a
+  // shape there's one.
+  const product = (dims) => typeof dims === "number" ? undefined : (dims ?? []).reduce((n, dim) => n * dim, 1);
+  const exactly = {
+    tensor_create: [2, (pool, dims) => product(dims)],
+    tensor_create_int32: [2, (pool, dims) => product(dims)],
+    tensor_vec: [2, (pool, n) => n],
+    tensor_mat: [3, (pool, rows, cols) => rows * cols],
   };
+  // Lists which come with a count. The library can't tell when they're shorter than that.
+  const params = [0, (list, n) => n];
+  const at_least = {
+    tensor_sgd: params,
+    tensor_momentum: params,
+    tensor_adam: params,
+    tensor_weight_decay: params,
+    tensor_clip_grad: params,
+    tensor_pick: [4, (pool, rng, scores, pick, tokens, n) => n],
+    tensor_bpe_train: [1, (pool, text, size) => size],
+    tensor_bpe_encode: [2, (pool, bpe, text, size) => size],
+    tensor_bpe_decode: [2, (pool, bpe, tokens, n) => n],
+    tensor_gguf_set_strings: [2, (gguf, key, strings, count) => count],
+    tensor_gguf_get_strings: [2, () => 1],
+    nn_generate: [3, (pool, net, memory, tokens, n, max) => Math.max(n, max)], // It adds to them
+  };
+  const ranges = { int32_t: [-(2 ** 31), 2 ** 31 - 1], uint32_t: [0, 2 ** 32 - 1], size_t: [0, 2 ** 32 - 1] };
+  const whole = (type, value) => Number.isInteger(value) && value >= ranges[type][0] && value <= ranges[type][1];
   const arrays = { float: Float32Array, int32_t: Int32Array, uint32_t: Uint32Array };
 
   // Where the numbers of a tensor are
@@ -39,7 +58,7 @@ async function tensor({ print = console.log } = {}) {
 
   // Copy into the library's memory, until the call is over
   function copy(made, bytes) {
-    const at = module._malloc(bytes.byteLength || 1);
+    const at = module._malloc(bytes.byteLength || 1) >>> 0; // Addresses past 2 GB are negative
     if (at === 0) {
       throw new Error("out of memory");
     }
@@ -49,11 +68,39 @@ async function tensor({ print = console.log } = {}) {
   }
   const text = (made, string) => copy(made, new TextEncoder().encode(`${string}\0`));
 
+  // Stop before the library reads or writes past the end of a list
+  function check(name, values) {
+    for (const [table, enough] of [[exactly, (has, n) => has === n], [at_least, (has, n) => has >= n]]) {
+      const [index, count] = table[name] ?? [], list = values[index];
+      if (index === undefined || typeof list === "number" || (table === exactly && (list === null || list === undefined))) {
+        continue;
+      }
+      const n = count(...values), has = typeof list === "string" ? new TextEncoder().encode(list).length : list?.length ?? 0;
+      if (n !== undefined && !enough(has, n)) {
+        throw new TypeError(`needs ${n} ${typeof list === "string" ? "bytes" : "values"}, and not ${has}`);
+      }
+    }
+  }
+
+  // An array can be a tensor's own memory, from tensor_data_int32. Making a copy of another
+  // argument can move all of the memory, so use where it is, before that. A shape is always
+  // copied, for the zero at its end.
+  function settle(type, value) {
+    if (!ArrayBuffer.isView(value) || value.buffer !== module.HEAPU8.buffer) {
+      return value;
+    }
+    const [, numbers] = type.match(/^(?:const )?(float|int32_t)\*$/) ?? [];
+    return numbers && value instanceof arrays[numbers] && value.length > 0 ? value.byteOffset : value.slice();
+  }
+
   // Turn an argument into the number which the library needs
   function argument(made, after, type, value) {
     if (!type.endsWith("*")) {
       if (typeof value !== "number" && typeof value !== "boolean" && typeof value !== "bigint") {
         throw new TypeError(`needs a number (${type}), and not ${value}`);
+      }
+      if (type in ranges && !whole(type, Number(value))) {
+        throw new TypeError(`needs a whole number (${type}), and not ${value}`);
       }
       return type === "uint64_t" ? BigInt(value) : Number(value);
     }
@@ -70,14 +117,20 @@ async function tensor({ print = console.log } = {}) {
       return copy(made, Uint32Array.from(value, (string) => text(made, string)));
     }
     if (type === "tensor_t**" && Array.isArray(value)) {
+      if (!value.every((one) => whole("uint32_t", one) && one > 0)) {
+        throw new TypeError("needs a list of tensors");
+      }
       return copy(made, Uint32Array.from(value));
     }
     const [, constant, numbers] = type.match(/^(const )?(float|int32_t|uint32_t)\*$/) ?? [];
     if (constant && (Array.isArray(value) || ArrayBuffer.isView(value))) {
-      // Only shapes are uint32_t, and they end with a zero
+      // Only shapes are uint32_t, and they end with a zero, so there can't be one before that
+      if (numbers === "uint32_t" && !Array.from(value).every((dim) => whole(numbers, dim) && dim > 0)) {
+        throw new TypeError(`needs whole numbers above zero for a shape, and not [${value}]`);
+      }
       return copy(made, arrays[numbers].from(numbers === "uint32_t" ? [...value, 0] : value));
     }
-    if (numbers && value instanceof arrays[numbers]) {
+    if (numbers && value instanceof arrays[numbers] && value.length > 0) {
       // The library writes to this one, so copy the result back
       const at = copy(made, value);
       after.push(() => value.set(view(numbers, at, value.length)));
@@ -86,7 +139,17 @@ async function tensor({ print = console.log } = {}) {
     throw new TypeError(`can't use ${Array.isArray(value) ? "an array" : typeof value} as ${type}`);
   }
 
-  function result(name, type, value, first) {
+  function result(type, value, numbers) {
+    if (type.endsWith("*")) {
+      value >>>= 0;
+    }
+    if (type === "uint64_t") {
+      return BigInt.asUintN(64, value);
+    }
+    if (type === "const char*const*") {
+      // Only tensor_gguf_get_strings, and its last argument is where the count is
+      return value === 0 ? null : Array.from(view("uint32_t", value, view("uint32_t", numbers.at(-1), 1)[0]), (at) => module.UTF8ToString(at));
+    }
     if (type === "bool") {
       return Boolean(value);
     }
@@ -94,7 +157,7 @@ async function tensor({ print = console.log } = {}) {
       return value === 0 ? null : module.UTF8ToString(value);
     }
     if (type === "float*" || type === "int32_t*") {
-      return value === 0 ? null : view(type.slice(0, -1), value, module._tensor_nelems(first));
+      return value === 0 ? null : view(type.slice(0, -1), value, module._tensor_nelems(numbers[0]));
     }
     if (value === 0 && /_t\*$/.test(type)) {
       throw new Error("failed");
@@ -109,12 +172,10 @@ async function tensor({ print = console.log } = {}) {
       if (values.length !== types.length) {
         throw new TypeError(`needs ${types.length} arguments, and not ${values.length}`);
       }
-      const list = values.at(-1), needed = list && typeof list === "object" ? needs[name]?.(...values) : undefined;
-      if (needed !== undefined && list.length !== needed) {
-        throw new TypeError(`needs ${needed} numbers, and not ${list.length}`);
-      }
-      const numbers = types.map((one, i) => argument(made, after, one, values[i]));
-      const value = result(name, type, module[`_${name}`](...numbers), numbers[0]);
+      check(name, values);
+      const settled = types.map((one, i) => settle(one, values[i]));
+      const numbers = types.map((one, i) => argument(made, after, one, settled[i]));
+      const value = result(type, module[`_${name}`](...numbers), numbers);
       after.forEach((back) => back());
       // Something went wrong, but the function has another way to say so
       problems.forEach((line) => console.error(line));
