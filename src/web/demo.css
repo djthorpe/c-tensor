@@ -36,7 +36,7 @@ svg .want { fill: var(--text); font-weight: bold; text-anchor: middle; }
 .shade { fill: var(--middle); }
 .bar { fill: var(--low); }
 .bar.marked { fill: var(--high); }
-svg .inside { fill: var(--paper); }
+svg .inside { fill: light-dark(#000, #191919); }
 .mark { fill: var(--low); stroke: var(--paper); stroke-width: 2; }
 .tip { position: absolute; z-index: 1; padding: .2rem .5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); font-size: .85rem; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
 .key { display: flex; gap: .5rem; align-items: center; margin-top: .4rem; color: var(--quiet); font-size: .85rem; }
