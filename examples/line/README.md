@@ -2,7 +2,7 @@
 
 ## What it does
 
-Learns the line that's closest to some points, with the smallest network there is: one weight and one bias.
+Learns the line that's closest to some points, with one weight and one bias. Something which learns to give answers is called a **model**, and this is about the smallest there is. A network is a larger one.
 
 The points are the height of a plant, measured each week:
 
@@ -30,11 +30,11 @@ In JavaScript, with [Node](https://nodejs.org). The library is compiled to WebAs
 make line_node
 ```
 
-Both print the same numbers. The C program is [main.c](main.c). In JavaScript, the network is in [line.js](line.js), with the same calls to the library, and [main.js](main.js) trains it.
+Both print the same numbers. The C program is [main.c](main.c). In JavaScript, the model is in [line.js](line.js), with the same calls to the library, and [main.js](main.js) trains it.
 
 There's also a page where you can move the points, [index.html](index.html). To build it, run `make web`, then open `build/web/line/index.html`.
 
-## The network
+## The model
 
 ```
 height = week × weight + bias
@@ -62,7 +62,7 @@ step 100  loss 0.0214  weight 0.491  bias 2.036  gradients 0.001 -0.002
 in week 10: 6.95 cm
 ```
 
-- The **loss** is how far the network's answers are from the measurements, as one number. Training makes it smaller.
+- The **loss** is how far the model's answers are from the measurements, as one number. Training makes it smaller.
 - The **gradients** are for the weight, and then the bias. Each says how the loss changes if that number goes up. The first two are below zero, so a larger weight and a larger bias would both make it smaller.
 
 So the plant was about 2 cm tall, and grows about half a centimetre each week. In week 10 it should be about 7 cm, if it goes on like this.
@@ -91,7 +91,7 @@ The gradient is 0 from step 10, so it has finished learning, and it's still wron
 
 ## The loss
 
-For each week there are two heights: the one which was **measured**, and the one which the network **says**, with its weight and bias as they are. The difference between them is the **error**:
+For each week there are two heights: the one which was **measured**, and the one which the model **says**, with its weight and bias as they are. The difference between them is the **error**:
 
 ```
 error = what it says − what was measured
@@ -107,9 +107,9 @@ Here it is for each point, before any training and after 100 steps:
 | 3 | 3.3 | 0.00 | −3.30 | 3.51 | 0.21 |
 | 4 | 4.1 | 0.00 | −4.10 | 4.00 | −0.10 |
 
-The **loss** turns all of the errors into one number, which says how wrong the network is. The closer it is to 0, the closer the answers are to the measurements. Training only has to make that one number smaller.
+The **loss** turns all of the errors into one number, which says how wrong the model is. The closer it is to 0, the closer the answers are to the measurements. Training only has to make that one number smaller.
 
-The errors can't just be added up, as one above zero and one below would cancel out, and the network would seem to be right. So each error is multiplied by itself first, which is never below zero. The loss is the average of those, called the **mean squared error**, and it's what `tensor_mse` works out. At the start:
+The errors can't just be added up, as one above zero and one below would cancel out, and the model would seem to be right. So each error is multiplied by itself first, which is never below zero. The loss is the average of those, called the **mean squared error**, and it's what `tensor_mse` works out. At the start:
 
 ```
 (2.1² + 2.4² + 3.2² + 3.3² + 4.1²) / 5 = 9.622
@@ -117,11 +117,11 @@ The errors can't just be added up, as one above zero and one below would cancel 
 
 After training, it's 0.0214. Squaring also makes large errors matter more: one answer which is off by 2 cm is worse than two which are off by 1 cm.
 
-There are other ways to measure how wrong a network is, for other kinds of answer. What they share is that they compare what it says with what's known to be right.
+There are other ways to measure how wrong a model is, for other kinds of answer. What they share is that they compare what it says with what's known to be right.
 
 ## The gradients
 
-The loss says how wrong the network is, but not what to do about it. For that, ask what would happen to the loss if the weight was a little larger. At the start, with the weight at 0, the loss is 9.6220. With the weight at 0.01, it would be 9.4822:
+The loss says how wrong the model is, but not what to do about it. For that, ask what would happen to the loss if the weight was a little larger. At the start, with the weight at 0, the loss is 9.6220. With the weight at 0.01, it would be 9.4822:
 
 ```
 (9.4822 − 9.6220) / 0.01 = −13.98
@@ -129,7 +129,7 @@ The loss says how wrong the network is, but not what to do about it. For that, a
 
 So the loss falls about 14 times as fast as the weight goes up. That's the gradient: how much the loss changes, for each bit that the weight does. The smaller the change that's tried, the closer this gets to the exact answer, −14.04.
 
-Trying a small change for every weight would work, but it means running the network again for each one. GPT-2 would need 124 million runs for every step. There's a way to get all of the exact answers at once, by following how the weight reaches the loss:
+Trying a small change for every weight would work, but it means running the model again for each one. GPT-2 would need 124 million runs for every step. There's a way to get all of the exact answers at once, by following how the weight reaches the loss:
 
 ```
 weight → what it says → error → error² → loss
@@ -177,7 +177,7 @@ That's too far. The best weight is 0.49, and the gradient in step 1 is above zer
 
 The weight and the bias are learned, but the learning rate isn't. You choose it before the training starts, and the number of steps too. Numbers like these are called **hyperparameters**.
 
-Nothing says what the best one is, as it depends on the network and its data. The usual way is to try a few, and compare the losses. That's where the 0.1 here comes from:
+Nothing says what the best one is, as it depends on the model and its data. The usual way is to try a few, and compare the losses. That's where the 0.1 here comes from:
 
 | Learning rate | Step 10 | Step 100 |
 | ---: | ---: | ---: |
@@ -196,4 +196,4 @@ There's a formula for the best line, with no training at all. Networks with more
 
 It can only draw a straight line. A plant doesn't grow by the same amount every week: it might be moved, or get more sunlight or food, and then it grows faster. The line would have to bend there, and no weight and bias can make it do that.
 
-More of them don't help on their own, as a line added to a line is another line. A network which bends needs something else between its layers, such as a **sigmoid**, which turns a straight line into a curve like an S. [xor](../xor/README.md) is the smallest problem which shows it.
+More of them don't help on their own, as a line added to a line is another line. A network which bends needs something else between its layers, such as a **sigmoid**, which turns a straight line into a curve like an S. See [activations](../activations/README.md).

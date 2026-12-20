@@ -1,4 +1,4 @@
-// The smallest network: one weight and one bias, which learn the line that's closest to some
+// A small model: one weight and one bias, which learn the line that's closest to some
 // points. They're the height of a plant, in centimetres, measured each week:
 //
 //   height = week x weight + bias

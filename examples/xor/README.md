@@ -2,7 +2,7 @@
 
 ## What it does
 
-Trains a two-layer network to compute XOR.
+Trains a two-layer network to compute XOR. It's the first network here: two layers, each with an [activation](../activations/README.md) after it.
 
 | x₁ | x₂ | XOR |
 |----|----|-----|
@@ -46,7 +46,7 @@ flowchart LR
 - The output: `y = sigmoid(w·h + b)`, with weights `W2 [4,1]` and bias `b2 [1]`. Sigmoid keeps it between 0 and 1.
 - That's 17 weights ("parameters") in all.
 
-**Weights** are what the inputs are multiplied by, and a **bias** is added afterwards, as in [line](../line/README.md). A **hidden unit** is a number in between, which is neither an input nor the answer.
+**Weights** are what the inputs are multiplied by, and a **bias** is added afterwards, as in [line](../line/README.md). A **hidden unit** is a number in between, which is neither an input nor the answer. `tanh` and `sigmoid` are [activations](../activations/README.md), which let the network do more than draw straight lines.
 
 ## Training
 

@@ -1,4 +1,4 @@
-// The network from main.c, with the same calls to the library. main.js trains it, and
+// The model from main.c, with the same calls to the library. main.js trains it, and
 // index.html draws it.
 
 const weeks = [0, 1, 2, 3, 4];
