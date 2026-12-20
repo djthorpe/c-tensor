@@ -176,6 +176,7 @@ make line   # learn the line that's closest to some points
 make activations # make a line bend, with what goes between a network's layers
 make xor    # train a two-layer network to compute XOR
 make xor_nn # the same, using the layer API
+make softmax # turn scores into chances, and pick one of them
 make iris   # classify real flowers by species, with cross-entropy
 make mnist  # recognise handwritten digits (downloads 11 MB the first time)
 make optimisers  # compare SGD, momentum and Adam

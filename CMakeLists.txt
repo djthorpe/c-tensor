@@ -222,6 +222,9 @@ endif()
 add_executable(xor_nn examples/xor_nn/main.c)
 target_link_libraries(xor_nn tensor)
 
+add_executable(softmax examples/softmax/main.c)
+target_link_libraries(softmax tensor)
+
 add_executable(iris examples/iris/main.c)
 target_link_libraries(iris tensor)
 

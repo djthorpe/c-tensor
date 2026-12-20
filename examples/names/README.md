@@ -143,7 +143,7 @@ Embeddings are now used wherever things need comparing by meaning:
 
 Back to the 27 characters. The network has looked up its three rows and turned them into 27 logits, one for each character that could come next. Now it has to choose one.
 
-Always picking the likeliest character would give the same name every time. `tensor_sample` picks at random instead, using the network's probabilities.
+Always picking the likeliest character would give the same name every time. `tensor_sample` picks at random instead, using the network's probabilities, as in [softmax](../softmax/README.md).
 
 ### Temperature
 

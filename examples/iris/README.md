@@ -49,7 +49,7 @@ flowchart LR
     z -.-> sm["softmax → probabilities"]
 ```
 
-- The output is three **logits**, one score per species. They can be any size and either sign. The highest wins.
+- The output is three **logits**, one score per species. They can be any size and either sign. The highest wins. See [softmax](../softmax/README.md).
 - **Cross-entropy** trains it. It applies softmax to the logits, takes the probability given to the right species, and the loss is `−log` of that. It's small when the network is confident and right, and large when it's confident and wrong.
 - The gradient of cross-entropy with respect to the logits is `probabilities − onehot(species)`: raise the right species' score, and lower the others' by how much probability they wrongly took.
 - **Softmax** (the dotted line) is used only for the printout, to show probabilities.
