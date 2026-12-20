@@ -8,7 +8,7 @@
 #include <tensor/gguf.h>
 #include <tensor/nn.h>
 #include <tensor/tensor.h>
-#include "../examples/modern/llama.h"
+#include "../examples/evaluation/llama.h"
 
 #define PATH "llama_test.gguf"
 #define TOKENS 14

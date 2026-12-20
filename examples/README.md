@@ -458,10 +458,10 @@ Teaches the network from `instruct` to ask for a sum to be worked out, or for a 
 - why the questions have to be asked in many ways
 - what a grammar fixes in a call, and what it can't
 
-## 36. [modern](modern/README.md): beyond GPT-2
+## 36. [evaluation](evaluation/README.md): how good is a network?
 
 ```bash
-make CTENSOR_METAL=ON modern
+make CTENSOR_METAL=ON evaluation
 ```
 
 Asks GPT-2, after the training in `instruct`, and SmolLM2 the same questions. They're nearly the same size, but SmolLM2 is five years newer. It downloads 270 MB the first time, and trains nothing, once the network from `instruct` is there. It shows:

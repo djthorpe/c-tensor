@@ -110,7 +110,7 @@ In the demo, the flat parts are shaded. A larger weight makes the curve steeper 
 | `tanh` | Small networks, and those with a memory, as it keeps numbers from growing | [names](../names/README.md), [names_rnn](../names_rnn/README.md) |
 | `relu` | Networks with more layers. It's also the quickest | [mnist](../mnist/README.md), [conv](../conv/README.md) |
 | `gelu` | Language models such as GPT-2 | [gpt2](../gpt2/README.md#gelu) |
-| `silu` | Most language models since then | [modern](../modern/README.md) |
+| `silu` | Most language models since then | [evaluation](../evaluation/README.md) |
 
 ## What limits it
 

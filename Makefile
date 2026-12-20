@@ -6,7 +6,7 @@ GPT2_DIR := examples/gpt2/data
 FACTS_DIR := examples/finetune/data
 SEARCH_DIR := examples/search/data
 INSTRUCT_DIR := examples/instruct/data
-MODERN_DIR := examples/modern/data
+EVALUATION_DIR := examples/evaluation/data
 DIGITS_MODEL := $(BUILD_DIR)/digits.gguf
 BOOKS_MODEL := $(BUILD_DIR)/books.gguf
 BOOKS_TOKENS := $(BUILD_DIR)/books_tokens.gguf
@@ -18,7 +18,7 @@ CTENSOR_METAL ?= OFF
 # Where make install puts the library
 PREFIX ?= /usr/local
 
-.PHONY: all config build install test wasm wasm_config wasm_install wasm_test web tensors matmul line activations xor xor_nn softmax iris mnist mnist-data optimisers overfitting filters conv digits digits_train names names_rnn names_gru norm names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling search search_models search_test search_train search-data grammar grammar_models grammar_test tools tools_models tools_train tools_test modern modern_models modern_test modern-data clean
+.PHONY: all config build install test wasm wasm_config wasm_install wasm_test web tensors matmul line activations xor xor_nn softmax iris mnist mnist-data optimisers overfitting filters conv digits digits_train names names_rnn names_gru norm names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling search search_models search_test search_train search-data grammar grammar_models grammar_test tools tools_models tools_train tools_test evaluation evaluation_models evaluation_test evaluation-data clean
 
 all: build
 
@@ -267,17 +267,17 @@ tools_test: tools_models
 	@$(BUILD_DIR)/tools -t -n $(TOOLS_ARGS)
 
 # Asks the network from make instruct and SmolLM2 the same questions. To ask something else:
-# make modern PROMPT="Why do cats purr?"
-MODERN_ARGS := $(GPT2_DIR)/gpt2.f16.gguf $(BUILD_DIR)/gpt2_instruct.gguf $(MODERN_DIR)/SmolLM2-135M-Instruct-f16.gguf $(FACTS_DIR)/countryInfo.txt $(SEARCH_DIR)/dev-v1.1.json
-modern_models: build gpt2-data finetune-data search-data modern-data
+# make evaluation PROMPT="Why do cats purr?"
+EVALUATION_ARGS := $(GPT2_DIR)/gpt2.f16.gguf $(BUILD_DIR)/gpt2_instruct.gguf $(EVALUATION_DIR)/SmolLM2-135M-Instruct-f16.gguf $(FACTS_DIR)/countryInfo.txt $(SEARCH_DIR)/dev-v1.1.json
+evaluation_models: build gpt2-data finetune-data search-data evaluation-data
 	@test -f $(BUILD_DIR)/gpt2_instruct.gguf || $(MAKE) --no-print-directory instruct_train LORA=
 
-modern: modern_models
-	@$(BUILD_DIR)/modern $(MODERN_ARGS) $${PROMPT:+"$$PROMPT"}
+evaluation: evaluation_models
+	@$(BUILD_DIR)/evaluation $(EVALUATION_ARGS) $${PROMPT:+"$$PROMPT"}
 
 # Measures how many answers each of them gets right
-modern_test: modern_models
-	@$(BUILD_DIR)/modern -t $(MODERN_ARGS)
+evaluation_test: evaluation_models
+	@$(BUILD_DIR)/evaluation -t $(EVALUATION_ARGS)
 
 # The network and its tokenizer are only useful together, so train if either is
 # missing. Only training needs the books.
@@ -302,8 +302,8 @@ instruct-data:
 search-data:
 	@examples/search/download.sh $(SEARCH_DIR)
 
-modern-data:
-	@examples/modern/download.sh $(MODERN_DIR)
+evaluation-data:
+	@examples/evaluation/download.sh $(EVALUATION_DIR)
 
 clean:
 	@rm -rf $(BUILD_DIR)
