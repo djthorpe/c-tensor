@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filters</title>
+<!-- make web puts these here, from src/web and the library -->
+<link rel="stylesheet" href="../demo.css">
+<script src="../tensor.js"></script>
+<script src="../demo.js"></script>
+</head>
+<body>
+<h1>Filters</h1>
+<div id="controls">
+  <label>Filter <select id="preset"></select></label>
+  <button id="move">Move the picture</button>
+  <button id="clear">Clear it</button>
+  <button id="again">Start again</button>
+</div>
+<p id="status">Loading…</p>
+<p>Draw on the picture, or change the numbers in the filter. Point at a pixel of what it found to see where it comes from. Red is above zero, and blue is below.</p>
+<div class="charts">
+  <figure id="image"></figure>
+  <figure id="found"></figure>
+  <figure id="filter"></figure>
+  <figure id="smaller"></figure>
+</div>
+<p id="how" aria-live="polite"></p>
+
+<script>
+demo((t) => {
+  const SIDE = 16, SIZE = 3, BLOCK = 2;
+  const presets = {
+    "upright edges": [-1, 0, 1, -1, 0, 1, -1, 0, 1],
+    "flat edges": [-1, -1, -1, 0, 0, 0, 1, 1, 1],
+    "outline": [-1, -1, -1, -1, 8, -1, -1, -1, -1],
+    "blur": [1, 1, 1, 1, 1, 1, 1, 1, 1].map((x) => x / 9),
+    "nothing": [0, 0, 0, 0, 1, 0, 0, 0, 0],
+  };
+  const four = [
+    "................", "................", "...##.....##....", "...##.....##....",
+    "...##.....##....", "...##.....##....", "...##.....##....", "...##########...",
+    "...##########...", "..........##....", "..........##....", "..........##....",
+    "..........##....", "..........##....", "................", "................",
+  ].join("").split("").map((pixel) => pixel === "#" ? 1 : 0);
+
+  let pixels = [...four], responses, pooled;
+  const image = pixel_chart($("image"), { name: "picture", side: SIDE, ink: true, paint(i, ink) {
+    pixels[i] = ink;
+    draw();
+  } });
+  const filter = grid($("filter"), { name: "filter", change() {
+    $("preset").value = "your own";
+    draw();
+  } });
+  const found = pixel_chart($("found"), { name: "what it found", side: SIDE, point: explain });
+  const smaller = pixel_chart($("smaller"), { name: "after relu and max pooling", side: SIDE / BLOCK, point: explain_smaller });
+
+  function draw() {
+    const pool = t.tensor_pool_create(512 * 1024);
+    const x = t.tensor_create(pool, [1, SIDE, SIDE, 1], pixels);
+    const y = t.tensor_conv2d(pool, x, t.tensor_create(pool, [SIZE, SIZE, 1, 1], filter.values));
+    responses = [...t.tensor_data(y)];
+    pooled = [...t.tensor_data(t.tensor_maxpool2d(pool, t.tensor_relu(pool, y), BLOCK))];
+    t.tensor_pool_destroy(pool);
+
+    image.draw(pixels);
+    found.draw(responses);
+    smaller.draw(pooled);
+    $("status").textContent = `${SIDE * SIDE} pixels, and the same ${SIZE * SIZE} weights for each. It found between ${short(Math.min(...responses))} and ${short(Math.max(...responses))}.`;
+    explain(undefined);
+  }
+
+  // Mark the patch which a result comes from, and write out the sum
+  function explain(i) {
+    [image, found, smaller].forEach((one) => one.frame());
+    if (i === undefined) {
+      $("how").textContent = "Point at a pixel of what it found, or of the smaller one.";
+      return;
+    }
+    const row = Math.floor(i / SIDE), col = i % SIDE, terms = [];
+    filter.values.forEach((weight, k) => {
+      const y = row + Math.floor(k / SIZE) - 1, x = col + k % SIZE - 1;
+      if (y >= 0 && y < SIDE && x >= 0 && x < SIDE && pixels[y * SIDE + x] && weight) {
+        terms.push(short(weight));
+      }
+    });
+    image.frame(row - 1, col - 1, SIZE);
+    found.frame(row, col, 1);
+    $("how").textContent = terms.length ? `The weights which are over ink: ${terms.join(" + ").replaceAll("+ -", "− ")} = ${short(responses[i])}` : "None of its weights are over ink, so it's 0.";
+  }
+  function explain_smaller(i) {
+    explain(undefined);
+    if (i !== undefined) {
+      const side = SIDE / BLOCK, row = Math.floor(i / side) * BLOCK, col = i % side * BLOCK;
+      const block = [0, 1, SIDE, SIDE + 1].map((k) => short(responses[row * SIDE + col + k]));
+      found.frame(row, col, BLOCK);
+      smaller.frame(row / BLOCK, col / BLOCK, 1);
+      $("how").textContent = `The largest of ${block.join(", ")} and 0 is ${short(pooled[i])}`;
+    }
+  }
+
+  $("preset").append(...[...Object.keys(presets), "your own"].map((name) => new Option(name)));
+  $("preset").onchange = () => {
+    filter.show([SIZE, SIZE], presets[$("preset").value] ?? filter.values);
+    draw();
+  };
+
+  // One pixel to the right, and what goes off the edge comes back on the left
+  $("move").onclick = () => {
+    pixels = pixels.map((_, i) => pixels[i - i % SIDE + (i % SIDE + SIDE - 1) % SIDE]);
+    draw();
+  };
+  $("clear").onclick = () => {
+    pixels.fill(0);
+    draw();
+  };
+  $("again").onclick = () => {
+    pixels = [...four];
+    $("preset").selectedIndex = 0;
+    $("preset").onchange();
+  };
+  $("again").onclick();
+});
+</script>
+</body>
+</html>

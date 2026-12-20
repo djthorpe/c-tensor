@@ -181,6 +181,7 @@ make iris   # classify real flowers by species, with cross-entropy
 make mnist  # recognise handwritten digits (downloads 11 MB the first time)
 make optimisers  # compare SGD, momentum and Adam
 make overfitting # hold back overfitting with weight decay and dropout
+make filters # find the edges in a picture with small filters
 make conv        # recognise digits with a convolutional network (about a minute)
 make digits      # train a network once and save it, then load it and use it
 make names       # learn from real names, then make up new ones

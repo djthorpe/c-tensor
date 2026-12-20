@@ -56,6 +56,13 @@ th, td { padding: .25rem .8rem; border-bottom: 1px solid var(--line); text-align
 .tensor td:focus-visible { outline: 2px solid var(--low); outline-offset: -2px; }
 #how { min-height: 1.5em; font-variant-numeric: tabular-nums; }
 
+/* Pixels, with a thin gap between them */
+.pixels { max-width: 20rem; outline: none; }
+.pixels rect { stroke: var(--paper); stroke-width: .06; }
+.pixels .frame { fill: none; stroke: var(--text); stroke-width: .2; }
+.pixels:focus-visible { outline: 2px solid var(--low); outline-offset: 2px; }
+.paint { cursor: crosshair; touch-action: none; }
+
 /* Points which can be moved */
 .points g[role=slider] { cursor: ns-resize; touch-action: none; outline: none; }
 .points g:focus-visible .mark { stroke: var(--text); }
