@@ -3,9 +3,9 @@ name: Site
 on:
   push:
     branches: [ "main" ]
-    paths: [ "docs/**", "examples/**", "README.md", ".github/workflows/site.yml" ]
+    paths: [ "docs/**", "examples/**", "include/**", "src/**", "CMakeLists.txt", "Makefile", "README.md", ".github/workflows/site.yml" ]
   pull_request:
-    paths: [ "docs/**", "examples/**", "README.md", ".github/workflows/site.yml" ]
+    paths: [ "docs/**", "examples/**", "include/**", "src/**", "CMakeLists.txt", "Makefile", "README.md", ".github/workflows/site.yml" ]
   workflow_dispatch:
 
 permissions:
@@ -14,6 +14,7 @@ permissions:
 env:
   HUGO: 0.171.2
   HUGO_SHA256: 00e1b0726d687284446337c5308d53a83e64758825a43248086a121124cf13a1
+  EMSCRIPTEN: 7.0.5
 
 jobs:
   # Stops if a README links to another which isn't a page
@@ -28,6 +29,14 @@ jobs:
         mkdir -p "$RUNNER_TEMP/hugo"
         tar -xzf hugo.tar.gz -C "$RUNNER_TEMP/hugo" hugo
         echo "$RUNNER_TEMP/hugo" >> "$GITHUB_PATH"
+    - name: install emscripten
+      run: |
+        git clone --quiet --depth 1 --branch "$EMSCRIPTEN" https://github.com/emscripten-core/emsdk "$RUNNER_TEMP/emsdk"
+        "$RUNNER_TEMP/emsdk/emsdk" install "$EMSCRIPTEN"
+        "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSCRIPTEN"
+        echo "$RUNNER_TEMP/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
+    - name: make web
+      run: make web
     - name: build
       run: hugo --source docs --minify --panicOnWarning
     - uses: actions/upload-pages-artifact@v5

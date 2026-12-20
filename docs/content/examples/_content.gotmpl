@@ -20,14 +20,15 @@
   ) -}}
 
   {{- /* Its code, with the program first. "main.c" would be read as a page called main in a
-         language called c, so the path has a dash, and the address is given. */ -}}
+         language called c, so the path has a dash, and the address is given. index.html is also
+         what a server sends for the example itself, so its address has the dash too. */ -}}
   {{- range resources.Match (printf "examples/%s/*" $name) -}}
     {{- $file := path.Base .Name -}}
     {{- if ne $file "README.md" -}}
       {{- $.AddPage (dict
         "type" "code"
         "path" (printf "%s/%s" $name (replace $file "." "-"))
-        "url" (printf "/examples/%s/%s/" $name $file)
+        "url" (printf "/examples/%s/%s/" $name (replace $file "index.html" "index-html"))
         "title" $file
         "weight" (cond (eq $file "main.c") 1 2)
         "params" (dict "file" (strings.TrimPrefix "/" .Name))

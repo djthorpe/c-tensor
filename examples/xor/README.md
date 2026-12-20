@@ -40,6 +40,29 @@ Inference after training:
 1 xor 1 = 0.011  (want 0)
 ```
 
+## In a web browser
+
+The same network can also learn in a web page, with the library compiled to WebAssembly. This needs [Emscripten](../../README.md#webassembly):
+
+```bash
+make web
+```
+
+Then open `build/web/xor/index.html`. The square shows what the network says for every point, and not only the four that it learns from. Blue is 0, red is 1, and the pale or dark band between them is where it's unsure.
+
+It begins with the same weights as `make xor`, so it gets the same numbers. Change the number of hidden units, or the seed, which picks the random weights to start with. With 100 different seeds, and 5,000 steps for each:
+
+| Hidden units | Learned all four answers |
+| ---: | ---: |
+| 1 | 0 of 100 |
+| 2 | 64 of 100 |
+| 4 | 99 of 100 |
+| 8 | 100 of 100 |
+
+One hidden unit can't do it, as it only draws one straight line. Two are enough, but from some starting weights they get stuck. More units make that less likely. With four, seed 6 is the one that fails.
+
+The network is in [xor.js](xor.js), with the same calls to the library as [main.c](main.c). [index.html](index.html) draws it.
+
 ## The network
 
 The example here writes out the tensor network by hand, showing the connections between inputs, hidden units, and the output: Two inputs, four hidden units, one output. Every input connects to every hidden unit, and every hidden unit to the output.

@@ -18,7 +18,7 @@ CTENSOR_METAL ?= OFF
 # Where make install puts the library
 PREFIX ?= /usr/local
 
-.PHONY: all config build install test wasm wasm_config wasm_install wasm_test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling search search_models search_test search_train search-data grammar grammar_models grammar_test tools tools_models tools_train tools_test modern modern_models modern_test modern-data clean
+.PHONY: all config build install test wasm wasm_config wasm_install wasm_test web xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling search search_models search_test search_train search-data grammar grammar_models grammar_test tools tools_models tools_train tools_test modern modern_models modern_test modern-data clean
 
 all: build
 
@@ -45,7 +45,7 @@ wasm_config:
 	@emcmake $(CMAKE) -B $(WASM_DIR) -D CMAKE_BUILD_TYPE=$(BUILD_TYPE) -D CMAKE_INSTALL_LIBDIR=lib/wasm32-emscripten
 
 wasm: wasm_config
-	@$(CMAKE) --build $(WASM_DIR) --target tensor
+	@$(CMAKE) --build $(WASM_DIR) --target tensor tensor_js
 
 wasm_install: wasm
 	@$(CMAKE) --install $(WASM_DIR) --prefix "$(abspath $(PREFIX))"
@@ -54,6 +54,15 @@ wasm_install: wasm
 wasm_test: wasm_config
 	@$(CMAKE) --build $(WASM_DIR)
 	@cd $(WASM_DIR) && ctest --output-on-failure
+
+# The examples which have a page for a web browser, with the library next to them
+WEB_DIR := $(BUILD_DIR)/web
+web: wasm
+	@mkdir -p $(WEB_DIR) && cp $(WASM_DIR)/tensor.js $(WEB_DIR)
+	@for page in examples/*/index.html; do \
+		dir=$$(dirname $$page); web=$(WEB_DIR)/$$(basename $$dir); \
+		mkdir -p $$web && cp $$dir/*.html $$dir/*.js $$web && echo "Open $$web/index.html" || exit 1; \
+	done
 
 xor: build
 	@$(BUILD_DIR)/xor

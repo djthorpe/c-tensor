@@ -147,6 +147,24 @@ node main.js
 
 A program starts with 16 MB of memory, which is too little for most networks. The last two options let it have more, up to 4 GB.
 
+### JavaScript
+
+`make wasm_install` also installs `tensor.js`, next to the library. It's the whole library in one file, for JavaScript in a web page or in Node. It has the same functions as the headers, with the same names:
+
+```html
+<script src="tensor.js"></script>
+<script>
+tensor().then((t) => {
+  const pool = t.tensor_pool_create(64 * 1024);
+  const a = t.tensor_mat(pool, 2, 2, [1, 2, 3, 4]);
+  console.log(t.tensor_data(t.tensor_matmul(pool, a, a))); // 7, 10, 15, 22
+  t.tensor_pool_destroy(pool);
+});
+</script>
+```
+
+The few differences from C are at the top of [src/wasm/tensor.js](src/wasm/tensor.js). To see a network learn in a web page, run `make web`, then open `build/web/xor/index.html`. Its code is in [examples/xor](examples/xor/README.md).
+
 ## Testing and Running the Examples
 
 ```bash
@@ -196,6 +214,7 @@ The [examples](examples/README.md) are meant to be read in order.
 - `src/kernel/` — the arithmetic, on plain float buffers, with a folder for each kind of hardware:
   - `src/kernel/cpu/` — everything, in plain C.
   - `src/kernel/metal/` — most of the operations, for a Mac's GPU: the kernels, and the code which runs them.
+- `src/wasm/` — calls the library from JavaScript.
 - `cmake/` — what `pkg-config` needs to find the library.
 - `tests/` — the tests, including a comparison of backprop with finite differences.
 - `examples/` — contains various example projects demonstrating the use of the library for different tasks.

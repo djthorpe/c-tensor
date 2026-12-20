@@ -1,5 +1,24 @@
 {{ define "main" }}
 <h1>{{ .Title }}</h1>
+{{- /* The example itself, if it runs in a browser, as tall as what's in it */}}
+{{- if resources.Get (printf "%s/index.html" .Params.dir) }}
+{{- if resources.Get (printf "run/%s/index.html" .Params.name) }}
+<iframe class="run" src="{{ printf "run/%s/index.html" .Params.name | relURL }}" title="{{ .Title }}, running in this page"></iframe>
+<script>
+{
+  const run = document.querySelector(".run");
+  const fit = () => {
+    const body = run.contentDocument.body;
+    new ResizeObserver(() => { run.style.height = `${Math.ceil(body.getBoundingClientRect().height)}px`; }).observe(body);
+  };
+  run.addEventListener("load", fit);
+  if (run.contentDocument?.readyState === "complete" && run.contentWindow.location.href !== "about:blank") fit();
+}
+</script>
+{{- else }}
+{{- warnf "%s runs in a browser, but it isn't built: run make web first" .Params.name }}
+{{- end }}
+{{- end }}
 {{ .Content }}
 <h2>The code</h2>
 <ul>{{ range .RegularPages.ByWeight }}
