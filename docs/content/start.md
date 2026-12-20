@@ -10,8 +10,10 @@ cd c-tensor
 make test
 ```
 
-Then run the first example, which trains a network to compute [XOR](/examples/xor):
+Then train a network, to compute [XOR](/examples/xor):
 
 ```bash
 make xor
 ```
+
+If tensors are new to you, start with the [first example](/examples/tensors), which explains them.

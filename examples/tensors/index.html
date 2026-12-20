@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tensors</title>
+<!-- make web puts these here, from src/web and the library -->
+<link rel="stylesheet" href="../demo.css">
+<script src="../tensor.js"></script>
+<script src="../demo.js"></script>
+</head>
+<body>
+<h1>Tensors</h1>
+<div id="controls">
+  <label>Operation <select id="operation">
+    <option value="add">add<option value="sub">sub<option value="mul">mul
+    <option value="sum">sum<option value="mean">mean
+    <option value="slice">slice<option value="reshape">reshape
+  </select></label>
+  <label id="shape">Shape of b <select><option value="2,3">[2, 3]<option value="3">[3]</select></label>
+</div>
+<p id="status">Loading…</p>
+<div class="sum">
+  <figure id="a"></figure>
+  <span id="sign"></span>
+  <figure id="b"></figure>
+  <span>=</span>
+  <figure id="result"></figure>
+</div>
+<p id="how" aria-live="polite"></p>
+<p>Change any number in a or b. Point at a number in the result to see where it comes from.</p>
+
+<script>
+demo((t) => {
+  const SIGNS = { add: "+", sub: "−", mul: "×" };
+  const ask = "Point at a number in the result.";
+
+  const a = grid($("a"), { name: "a", change: draw });
+  const b = grid($("b"), { name: "b", change: draw });
+  const result = grid($("result"), { name: "result", point: explain });
+  const shape = $("shape").querySelector("select"), shapes = { "2,3": [1, 0, 2, 2, 1, 0], 3: [3, 4, 1] };
+
+  // What each operation calls, as it's written in C, and then here
+  const calls = {
+    add: ["tensor_add(pool, a, b)", (pool, a, b) => t.tensor_add(pool, a, b)],
+    sub: ["tensor_sub(pool, a, b)", (pool, a, b) => t.tensor_sub(pool, a, b)],
+    mul: ["tensor_mul(pool, a, b)", (pool, a, b) => t.tensor_mul(pool, a, b)],
+    sum: ["tensor_sum(pool, a)", (pool, a) => t.tensor_sum(pool, a)],
+    mean: ["tensor_mean(pool, a)", (pool, a) => t.tensor_mean(pool, a)],
+    slice: ["tensor_slice(pool, a, 1, 1)", (pool, a) => t.tensor_slice(pool, a, 1, 1)],
+    reshape: ["tensor_reshape(pool, a, (uint32_t[]){3, 2, 0})", (pool, a) => t.tensor_reshape(pool, a, [3, 2])],
+  };
+
+  function draw() {
+    const name = $("operation").value, pool = t.tensor_pool_create(64 * 1024);
+    const answer = calls[name][1](pool, t.tensor_create(pool, a.dims, a.values), t.tensor_create(pool, b.dims, b.values));
+    result.show(Array.from({ length: t.tensor_ndims(answer) }, (_, i) => t.tensor_dim(answer, i)), t.tensor_data(answer));
+    t.tensor_pool_destroy(pool);
+    $("status").textContent = `In C: ${calls[name][0]}`;
+    $("sign").textContent = SIGNS[name] ?? "";
+    $("sign").hidden = $("b").hidden = $("shape").hidden = !(name in SIGNS);
+    explain(undefined);
+  }
+
+  // Mark the numbers which one in the result comes from, and write out the sum
+  function explain(i) {
+    const name = $("operation").value, all = a.values.map(short).join(" + ");
+    const from = i === undefined ? [] : name in SIGNS || name === "reshape" ? [i] : name === "slice" ? [i + a.dims[1]] : a.values.map((_, j) => j);
+    const other = i % b.values.length; // A shorter b is used again for each row
+    a.light(from);
+    b.light(i !== undefined && name in SIGNS ? [other] : []);
+    $("how").textContent = i === undefined ? ask
+      : name in SIGNS ? `${short(a.values[i])} ${SIGNS[name]} ${short(b.values[other])} = ${short(result.values[i])}`
+      : name === "sum" ? `${all} = ${short(result.values[i])}`
+      : name === "mean" ? `(${all}) / ${a.values.length} = ${short(result.values[i])}`
+      : `It's the same number, ${short(result.values[i])}, in the same place in memory.`;
+  }
+
+  shape.onchange = () => {
+    b.show(shape.value.split(",").map(Number), shapes[shape.value]);
+    draw();
+  };
+  $("operation").onchange = draw;
+  a.show([2, 3], [5, 2, 8, 3, 4, 6]);
+  shape.onchange();
+});
+</script>
+</body>
+</html>

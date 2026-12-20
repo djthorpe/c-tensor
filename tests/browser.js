@@ -1,9 +1,10 @@
 // Checks the library from JavaScript, in Node, as a page in a web browser uses it:
 //
-//   node browser.js <tensor.js> <xor example, compiled for WebAssembly>
+//   node browser.js <tensor.js, in a folder with the examples, compiled for WebAssembly>
 
 const { execFileSync } = require("node:child_process");
-const { resolve } = require("node:path");
+const { existsSync, readdirSync } = require("node:fs");
+const { dirname, join, resolve } = require("node:path");
 const tensor = require(resolve(process.argv[2]));
 const { xor, inputs, targets } = require("../examples/xor/xor.js");
 
@@ -98,7 +99,8 @@ const same = (a, b) => a.length === b.length && Array.from(a).every((x, i) => x 
 
   // The XOR example prints the same as main.c
   const run = (...args) => execFileSync(process.execPath, args, { encoding: "utf8" });
-  check("XOR: the same as main.c", run(resolve(__dirname, "../examples/xor/main.js"), process.argv[2]) === run(process.argv[3]));
+  const examples = resolve(__dirname, "../examples"), both = readdirSync(examples).filter((name) => existsSync(join(examples, name, "main.js")));
+  both.forEach((name) => check(`${name}: the same as main.c`, run(join(examples, name, "main.js"), process.argv[2]) === run(join(dirname(process.argv[2]), `${name}.js`))));
 
   const net4 = xor(t, 1, 4);
   for (let i = 0; i < 5000; i++) {

@@ -1,7 +1,8 @@
 // What the demo pages share. Each is an index.html next to its example, which loads
 // tensor.js, then this. See examples/xor/index.html.
 //
-// A page has a line with the id "status", and buttons with the ids "start" and "one".
+// A page has a line with the id "status". For trainer, it has buttons with the ids "start"
+// and "one".
 
 const $ = (id) => document.getElementById(id);
 
@@ -67,6 +68,68 @@ function rows(table, list) {
     row.append(...cells.map((cell) => Object.assign(document.createElement("td"), { textContent: cell })));
     return row;
   }));
+}
+
+// A number as short as it can be, as float32 turns 0.1 into 0.10000000149
+const short = (x) => String(Number(x.toFixed(4)));
+
+// A tensor, as a table of its numbers: [2, 3] is two rows of three. With change, they can be
+// edited, and it's called after each edit. With point, it's called with the place of the
+// number which is pointed at, or undefined.
+function grid(figure, { name, change, point }) {
+  const title = figure.appendChild(document.createElement("h2")), table = figure.appendChild(document.createElement("table"));
+  table.className = "tensor";
+  const cells = () => [...table.querySelectorAll("td")];
+  if (point) {
+    const at = (event) => {
+      const i = cells().indexOf(event.target.closest("td"));
+      point(i < 0 ? undefined : i);
+    };
+    ["pointerover", "focusin"].forEach((type) => table.addEventListener(type, at));
+    ["pointerleave", "focusout"].forEach((type) => table.addEventListener(type, () => point(undefined)));
+  }
+  const it = {
+    dims: [],
+    values: [],
+    show(dims, values) {
+      const cols = dims.at(-1) ?? 1;
+      if (String(dims) !== String(it.dims) || cells().length === 0) {
+        table.replaceChildren(...Array.from({ length: values.length / cols }, (_, row) => {
+          const line = document.createElement("tr");
+          line.append(...Array.from({ length: cols }, (_, col) => {
+            const cell = document.createElement("td"), i = row * cols + col;
+            if (change) {
+              const input = cell.appendChild(Object.assign(document.createElement("input"), { type: "number", step: "any" }));
+              input.setAttribute("aria-label", `${name}, row ${row + 1}, column ${col + 1}`);
+              input.oninput = () => {
+                it.values[i] = Number(input.value);
+                change();
+              };
+            } else if (point) {
+              cell.tabIndex = 0;
+            }
+            return cell;
+          }));
+          return line;
+        }));
+      }
+      it.dims = dims;
+      it.values = [...values];
+      title.textContent = `${name} [${dims.join(", ")}]`;
+      cells().forEach((cell, i) => {
+        if (!change) {
+          cell.textContent = short(values[i]);
+        } else if (cell.firstChild !== document.activeElement) {
+          cell.firstChild.value = short(values[i]);
+        }
+      });
+    },
+    // Mark the numbers in these places
+    light(places) {
+      cells().forEach((cell, i) => cell.classList.toggle("lit", places.includes(i)));
+    },
+  };
+  return it;
 }
 
 // A square, with a colour between 0 and 1 for every point. Both axes go between two numbers.
