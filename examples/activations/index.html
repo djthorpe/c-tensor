@@ -17,7 +17,7 @@
   <label>Bias <input id="bias" type="range" min="-5" max="5" step="0.1" value="0"> <output id="bias_is"></output></label>
 </div>
 <p id="status">Loading…</p>
-<p>Move the weight and the bias. Where the curve is shaded it's nearly flat, so hardly any gradient gets back, and the network can't learn much from those inputs.</p>
+<p>Move the weight and the bias. Where the curve is shaded it's nearly flat, so hardly any gradient gets back through it, and the layers before this one can't learn much from those inputs.</p>
 <div class="charts">
   <figure id="curve"><h2>The output for each x</h2></figure>
   <figure id="slope"><h2>The slope: how fast it changes</h2></figure>
@@ -49,7 +49,7 @@ demo((t) => {
     t.tensor_pool_destroy(pool);
 
     const flat = slopes.map((one) => Math.abs(one) < FLAT), small = name === "sigmoid" || name === "tanh";
-    curve.draw(outputs, flat, small ? [-1.5, 1.5] : [-1, 5]);
+    curve.draw(outputs, flat, small ? [-1.5, 1.5] : [Math.min(-1, ...outputs), Math.max(5, ...outputs)]);
     slope.draw(slopes, flat, [-2.5, 2.5]);
     $("weight_is").textContent = weight.toFixed(1);
     $("bias_is").textContent = bias.toFixed(1);

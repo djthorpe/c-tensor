@@ -268,7 +268,7 @@ function points_chart(figure, { label, across, up, names, moved }) {
 // A curve, from a list of its heights at even steps between from and to
 function curve_chart(figure, { label, from, to }) {
   const left = 24, across = (x) => left + (x - from) / (to - from) * (SIDE - left);
-  const whole = (low, high) => Array.from({ length: Math.floor(high) - Math.ceil(low) + 1 }, (_, i) => Math.ceil(low) + i);
+  const whole = (low, high, step = 1) => Array.from({ length: Math.floor(high / step) - Math.ceil(low / step) + 1 }, (_, i) => (Math.ceil(low / step) + i) * step);
   figure.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${SIDE} ${SIDE}" role="img" aria-label="${label}">
     <clipPath id="${figure.id}_inside"><rect x="${left}" width="${SIDE - left}" height="${BOTTOM}"/></clipPath>
     <g class="shade"></g><g class="lines"></g>
@@ -287,7 +287,7 @@ function curve_chart(figure, { label, from, to }) {
       values = list;
       const place = (i) => across(from + i / (values.length - 1) * (to - from)), width = (SIDE - left) / (values.length - 1);
       const down = (y) => (high - y) / (high - low) * BOTTOM;
-      figure.querySelector(".lines").innerHTML = whole(low, high).map((y) => `<line class="${y === 0 ? "cross" : "grid"}" x1="${left}" x2="${SIDE}" y1="${down(y)}" y2="${down(y)}"/><text x="${left - 8}" y="${down(y) + 4}" text-anchor="end">${y}</text>`).join("");
+      figure.querySelector(".lines").innerHTML = whole(low, high, high - low > 10 ? 5 : 1).map((y) => `<line class="${y === 0 ? "cross" : "grid"}" x1="${left}" x2="${SIDE}" y1="${down(y)}" y2="${down(y)}"/><text x="${left - 8}" y="${down(y) + 4}" text-anchor="end">${y}</text>`).join("");
       // One block for each run of shaded steps
       const edges = shaded.flatMap((is, i) => is !== (shaded[i - 1] ?? false) ? [i] : []).concat(shaded.at(-1) ? [shaded.length] : []);
       const at = (i) => Math.min(Math.max(place(i) - width / 2, left), SIDE);
