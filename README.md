@@ -174,6 +174,7 @@ make tensors # what a tensor is, and sums with them
 make matmul # multiply matrices, which is most of the work in a network
 make line   # learn the line that's closest to some points
 make activations # make a line bend, with what goes between a network's layers
+make norm   # keep the numbers in a network at a sensible size
 make xor    # train a two-layer network to compute XOR
 make xor_nn # the same, using the layer API
 make softmax # turn scores into chances, and pick one of them

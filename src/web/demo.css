@@ -16,13 +16,14 @@ h2 { margin: 0 0 .3rem; font-size: 1rem; }
 /* Buttons and settings, and the line below them */
 button, select, input { padding: .3rem .7rem; font: inherit; }
 input[type=number] { width: 4.5rem; box-sizing: border-box; }
-#controls { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; }
+#controls, .controls { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; }
 #start { min-width: 5.5rem; }
 #status { margin: .6rem 0 1rem; font-variant-numeric: tabular-nums; }
 
 /* Charts, side by side if there's room */
-.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.5rem; margin-bottom: 1.2rem; }
+.charts { align-items: start; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.5rem; margin-bottom: 1.2rem; }
 figure { position: relative; margin: 0; min-width: 0; }
+figure + .charts { margin-top: 1rem; }
 .plot { position: relative; }
 /* Under the axes: 24 of the 320 across are for the numbers */
 canvas { position: absolute; top: 0; left: 7.5%; width: 92.5%; height: 92.5%; }
@@ -77,4 +78,5 @@ output { display: inline-block; min-width: 2.2rem; text-align: right; font-varia
   table { font-size: .9rem; }
   th, td { padding: .25rem .2rem; }
   input[type=range] { width: 4rem; }
+  .tensor input { width: 3.7rem; }
 }

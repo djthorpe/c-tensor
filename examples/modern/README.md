@@ -103,7 +103,7 @@ It's still a transformer which guesses the next token. It's built like Llama, as
 | | GPT-2 | SmolLM2 | Why |
 | --- | --- | --- | --- |
 | Position | a learned row of numbers for each place, up to 1,024 | [rotary positions](https://arxiv.org/abs/2104.09864): turn the queries and keys by an angle which depends on the place | the score depends on how far apart two tokens are |
-| Normalisation | layernorm | [RMSNorm](https://arxiv.org/abs/1910.07467), which doesn't subtract the mean | less work, and about as good |
+| Normalisation | layernorm | [RMSNorm](https://arxiv.org/abs/1910.07467), which doesn't subtract the mean: see [norm](../norm/README.md) | less work, and about as good |
 | Thinking | two linear layers, with GELU | a third one, [which is multiplied in](https://arxiv.org/abs/2002.05202) as a gate, as in a [GRU](../names_gru/README.md) | better results for the same size |
 | Attention | every head has its own keys and values | [three heads share them](https://arxiv.org/abs/2305.13245) | less to [remember](../faster_writing/README.md) while writing |
 

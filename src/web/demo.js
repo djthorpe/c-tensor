@@ -175,12 +175,13 @@ function square(figure, { label, between: [from, to], names, points, ask }) {
 }
 
 // A line of the loss after each step. Each line of the grid is ten times less than the one
-// above it, for this many powers of ten. It starts at 1, or with above, that power of ten.
-function loss_chart(figure, { label, steps, powers, above = 0 }) {
-  const left = 52;
+// above it, for this many powers of ten. It starts at 1, or with above, that power of ten. each
+// is what a step is called.
+function loss_chart(figure, { label, steps, powers, above = 0, each = "Step" }) {
+  const grid = Array.from({ length: powers + 1 }, (_, i) => [i / powers * BOTTOM, (10 ** (above - i)).toFixed(Math.max(i - above, 0))]);
+  const left = Math.max(52, 12 + 7 * Math.max(...grid.map(([, text]) => text.length))); // Room for the longest
   const across = (step) => left + step / steps * (SIDE - left);
   const down = (loss) => BOTTOM * Math.min(Math.max((above - Math.log10(loss)) / powers, 0), 1);
-  const grid = Array.from({ length: powers + 1 }, (_, i) => [i / powers * BOTTOM, (10 ** (above - i)).toFixed(Math.max(i - above, 0))]);
   figure.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${SIDE} ${SIDE}" role="img" aria-label="${label}">
     ${grid.map(([y, text]) => `<line class="grid" x1="${left}" x2="${SIDE}" y1="${y}" y2="${y}"/><text x="${left - 6}" y="${y + 4}" text-anchor="end">${text}</text>`).join("")}
     ${[0, 1, 2, 3, 4, 5].map((i) => `<text x="${across(i * steps / 5)}" y="312" text-anchor="${["start", "middle", "middle", "middle", "middle", "end"][i]}">${i * steps / 5}</text>`).join("")}
@@ -197,7 +198,7 @@ function loss_chart(figure, { label, steps, powers, above = 0 }) {
     point.setAttribute("transform", `translate(${across(step)} 0)`);
     point.querySelector(".mark").setAttribute("cy", down(losses[step]));
     point.setAttribute("visibility", "visible");
-    return `Step ${step}: ${losses[step].toFixed(6)}`;
+    return `${each} ${step}: ${losses[step].toFixed(6)}`;
   }, () => point.setAttribute("visibility", "hidden"));
 
   return {
@@ -217,7 +218,7 @@ function points_chart(figure, { label, across, up, names, moved }) {
   const numbers = (n) => [...Array(n + 1).keys()];
   figure.insertAdjacentHTML("beforeend", `<svg class="points" viewBox="0 0 ${SIDE} ${SIDE}" role="group" aria-label="${label}">
     <clipPath id="inside"><rect x="${left}" width="${SIDE - left}" height="${BOTTOM}"/></clipPath>
-    ${numbers(up).map((y) => `<line class="grid" x1="${left}" x2="${SIDE}" y1="${height(y)}" y2="${height(y)}"/><text x="${left - 8}" y="${height(y) + 4}" text-anchor="end">${y === up ? names[1] : y}</text>`).join("")}
+    ${numbers(up).map((y) => `<line class="grid" x1="${left}" x2="${SIDE}" y1="${height(y)}" y2="${height(y)}"/><text x="${left - (y === up ? 4 : 8)}" y="${height(y) + 4}" text-anchor="end">${y === up ? names[1] : y}</text>`).join("")}
     ${numbers(across).map((x) => `<text x="${place(x)}" y="312" text-anchor="${x === across ? "end" : "middle"}">${x === across ? names[0] : x}</text>`).join("")}
     <g clip-path="url(#inside)"><g class="gaps"></g><path class="curve"/></g><g class="handles"></g></svg>`);
   const svg = figure.querySelector("svg"), handles = figure.querySelector(".handles");
@@ -316,6 +317,25 @@ function bar_chart(figure, { label, names }) {
         // The number is above the bar, or inside it if there's no room
         const middle = left + (i + 0.5) * each, inside = y > 0.9;
         return `<rect class="bar${i === marked ? " marked" : ""}" x="${middle - each * 0.3}" width="${each * 0.6}" y="${down(y)}" height="${y * BOTTOM}"/><text class="${inside ? "inside" : ""}" x="${middle}" y="${down(y) + (inside ? 18 : -6)}" text-anchor="middle">${(y * 100).toFixed(1)}%</text>`;
+      }).join("");
+    },
+  };
+}
+
+// A bar for each of count numbers, up from zero or down from it, as far as most
+function signed_chart(figure, { label, count, most }) {
+  const left = 24, each = (SIDE - left) / count, down = (y) => (most - y) / (2 * most) * BOTTOM, top = Math.floor(most);
+  figure.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${SIDE} ${SIDE}" role="img" aria-label="${label}">
+    ${Array.from({ length: 2 * top + 1 }, (_, i) => i - top).map((y) => `<line class="${y === 0 ? "cross" : "grid"}" x1="${left}" x2="${SIDE}" y1="${down(y)}" y2="${down(y)}"/><text x="${left - 8}" y="${down(y) + 4}" text-anchor="end">${y}</text>`).join("")}
+    <g class="bars"></g></svg>`);
+  return {
+    draw(values) {
+      // The label has the numbers too, for those who can't see the bars
+      figure.querySelector("svg").setAttribute("aria-label", `${label} ${values.map((value) => short(Number(value.toFixed(3)))).join(", ")}`);
+      figure.querySelector(".bars").innerHTML = values.map((value, i) => {
+        // The number is at the end of the bar
+        const y = Math.min(Math.max(value, -most), most), middle = left + (i + 0.5) * each;
+        return `<rect class="bar${y < 0 ? "" : " marked"}" x="${middle - each * 0.3}" width="${each * 0.6}" y="${down(Math.max(y, 0))}" height="${Math.abs(y) / (2 * most) * BOTTOM}"/><text x="${middle}" y="${down(y) + (y < 0 ? 14 : -6)}" text-anchor="middle">${short(Number(value.toFixed(3)))}</text>`;
       }).join("");
     },
   };
