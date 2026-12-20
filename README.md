@@ -98,6 +98,55 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+## Using the Library
+
+To use it in a program of your own, install it. This copies the library and its headers to `/usr/local`:
+
+```bash
+make
+sudo make install
+```
+
+Set `PREFIX` to put it somewhere else, which may not need `sudo`. On a Mac, `CTENSOR_METAL` adds the GPU:
+
+```bash
+make CTENSOR_METAL=ON PREFIX=$HOME/.local install
+```
+
+Then `pkg-config` knows how to compile with it. If it isn't in `/usr/local`, say where it is first:
+
+```bash
+export PKG_CONFIG_PATH=$HOME/.local/lib/pkgconfig
+cc main.c $(pkg-config --cflags --libs tensor) -o main
+```
+
+With CMake, use `find_package(tensor REQUIRED)`, and link with `tensor::tensor`.
+
+### WebAssembly
+
+The library can run in a web browser, or in [Node](https://nodejs.org), on the CPU. This needs [Emscripten](https://emscripten.org), a C compiler for WebAssembly. On macOS:
+
+```bash
+brew install emscripten
+```
+
+On Linux, follow [its own instructions](https://emscripten.org/docs/getting_started/downloads.html). Then run the tests in Node, and install it:
+
+```bash
+make wasm_test
+make PREFIX=$HOME/.local wasm_install
+```
+
+The headers are the same ones. The library goes in `lib/wasm32-emscripten`, so it can be next to the one for your computer. To compile a program with it, and run that in Node:
+
+```bash
+export PKG_CONFIG_PATH=$HOME/.local/lib/wasm32-emscripten/pkgconfig
+emcc -O2 main.c $(pkg-config --cflags --libs tensor) -sALLOW_MEMORY_GROWTH -sMAXIMUM_MEMORY=4GB -o main.js
+node main.js
+```
+
+A program starts with 16 MB of memory, which is too little for most networks. The last two options let it have more, up to 4 GB.
+
 ## Testing and Running the Examples
 
 ```bash
@@ -147,5 +196,6 @@ The [examples](examples/README.md) are meant to be read in order.
 - `src/kernel/` — the arithmetic, on plain float buffers, with a folder for each kind of hardware:
   - `src/kernel/cpu/` — everything, in plain C.
   - `src/kernel/metal/` — most of the operations, for a Mac's GPU: the kernels, and the code which runs them.
+- `cmake/` — what `pkg-config` needs to find the library.
 - `tests/` — the tests, including a comparison of backprop with finite differences.
 - `examples/` — contains various example projects demonstrating the use of the library for different tasks.

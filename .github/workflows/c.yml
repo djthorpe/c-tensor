@@ -15,3 +15,22 @@ jobs:
     - uses: actions/checkout@v5
     - name: make test
       run: make test
+    - name: make install
+      run: |
+        make PREFIX="$RUNNER_TEMP/tensor" install
+        cc examples/xor_nn/main.c -I"$RUNNER_TEMP/tensor/include" -L"$RUNNER_TEMP/tensor/lib" -ltensor -lm -o "$RUNNER_TEMP/xor_nn"
+        "$RUNNER_TEMP/xor_nn"
+
+  wasm:
+    runs-on: macos-latest
+    steps:
+    - uses: actions/checkout@v5
+    - name: install emscripten
+      run: brew install emscripten
+    - name: make wasm_test
+      run: make wasm_test
+    - name: make wasm_install
+      run: |
+        make PREFIX="$RUNNER_TEMP/tensor" wasm_install
+        emcc examples/xor_nn/main.c -I"$RUNNER_TEMP/tensor/include" -L"$RUNNER_TEMP/tensor/lib/wasm32-emscripten" -ltensor -o "$RUNNER_TEMP/xor_nn.js"
+        node "$RUNNER_TEMP/xor_nn.js"

@@ -1,0 +1,10 @@
+prefix=@PC_PREFIX@
+includedir=@PC_INCLUDEDIR@
+libdir=@PC_LIBDIR@
+
+Name: tensor
+Description: Tensors, gradients and neural networks in C
+URL: https://github.com/djthorpe/c-tensor
+Version: @PROJECT_VERSION@
+Cflags: -I${includedir}
+Libs: -L${libdir} -ltensor @PC_LIBS@

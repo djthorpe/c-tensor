@@ -288,7 +288,7 @@ int main(void)
     check("nothing to join", tensor_bpe_train(pool, "abc", 3, 300) == NULL);
     check("nothing to encode", tensor_bpe_encode(pool, bpe, "", 0) == NULL);
     check("a token there isn't", tensor_bpe_decode(pool, bpe, (int32_t[]){1, 262}, 2) == NULL && tensor_bpe_decode(pool, bpe, (int32_t[]){-1}, 1) == NULL);
-    tensor_pool_t *tiny = tensor_pool_create(4096);
+    tensor_pool_t *tiny = tensor_pool_create(2048);
     check("pool is full", tensor_bpe_train(tiny, text, strlen(text), 300) == NULL);
     tensor_pool_destroy(tiny);
 

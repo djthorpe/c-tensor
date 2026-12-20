@@ -15,7 +15,10 @@ CMAKE := $(shell which cmake)
 # Set to ON to use the GPU of a Mac: make CTENSOR_METAL=ON test
 CTENSOR_METAL ?= OFF
 
-.PHONY: all config build test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling search search_models search_test search_train search-data grammar grammar_models grammar_test tools tools_models tools_train tools_test modern modern_models modern_test modern-data clean
+# Where make install puts the library
+PREFIX ?= /usr/local
+
+.PHONY: all config build install test wasm wasm_config wasm_install wasm_test xor xor_nn iris mnist mnist-data optimisers overfitting conv digits digits_train names names_rnn names_gru names_attention names_gpt metal tokens books books_gpt books_gpt_train books_model turns faster_writing lazy quantisation gpt2 gpt2-data finetune finetune_books finetune_lora finetune_facts finetune_unsure finetune-data instruct instruct_train instruct-data preference sampling search search_models search_test search_train search-data grammar grammar_models grammar_test tools tools_models tools_train tools_test modern modern_models modern_test modern-data clean
 
 all: build
 
@@ -26,8 +29,31 @@ config:
 build: config
 	@$(CMAKE) --build $(BUILD_DIR)
 
+# Only builds the library, and not the tests and examples
+install: config
+	@$(CMAKE) --build $(BUILD_DIR) --target tensor
+	@$(CMAKE) --install $(BUILD_DIR) --prefix "$(abspath $(PREFIX))"
+
 test: build
 	@cd $(BUILD_DIR) && ctest --output-on-failure
+
+# The same for WebAssembly, with Emscripten. It's installed next to the library for this
+# computer, with the same headers.
+WASM_DIR := $(BUILD_DIR)/wasm
+wasm_config:
+	@command -v emcmake >/dev/null || (echo "Missing emcmake: install Emscripten first" && exit 1)
+	@emcmake $(CMAKE) -B $(WASM_DIR) -D CMAKE_BUILD_TYPE=$(BUILD_TYPE) -D CMAKE_INSTALL_LIBDIR=lib/wasm32-emscripten
+
+wasm: wasm_config
+	@$(CMAKE) --build $(WASM_DIR) --target tensor
+
+wasm_install: wasm
+	@$(CMAKE) --install $(WASM_DIR) --prefix "$(abspath $(PREFIX))"
+
+# Runs the tests in Node
+wasm_test: wasm_config
+	@$(CMAKE) --build $(WASM_DIR)
+	@cd $(WASM_DIR) && ctest --output-on-failure
 
 xor: build
 	@$(BUILD_DIR)/xor
