@@ -106,7 +106,7 @@ If all the numbers in a row are the same, the standard deviation is 0, and it is
 
 Each number which comes out of a layer is a sum of 16, each multiplied by a random weight. Some are above zero and some below, so they partly cancel out, and the sum is about √16 = 4 times as large as one of them, and not 16 times. With weights of 0.4, that's 4 × 0.4 = 1.6 for each layer, and with 0.15 it's 0.6.
 
-Weights of 0.25 would keep the size the same. Choosing the size of the random weights like this is a good start, but training changes them, and then nothing keeps the size at 1.
+Weights of 0.25, which is 1/√16, would keep the size the same. The layers in `nn.h` start like that, with 1/√in for `in` inputs: [optimisers](../optimisers/README.md#how-large-should-the-weights-be-at-the-start) compares it with other sizes. Choosing the size of the random weights like this is a good start, but training changes them, and then nothing keeps the size at 1.
 
 ## Why does the size matter?
 

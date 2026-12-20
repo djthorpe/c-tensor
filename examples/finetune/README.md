@@ -27,7 +27,7 @@ You'll want a Mac with a GPU and 16 GB of memory for the training. Without the G
 
 [books_gpt](../books_gpt/README.md) did, so it had to learn what a word is before it could learn what Dickens sounds like. GPT-2 already knows English. It only has to learn what's different about the books.
 
-To see how much that's worth, all of them read the last tenth of each book, which none was trained on. They have different tokens, so the loss for each token can't be compared. Instead, this is the number of bits needed for each letter: the better the network guesses, the fewer it needs.
+To see how much that's worth, all of them read the last tenth of each book, which none was trained on. They have different tokens, so the loss for each token can't be compared. A token is a different amount of text for each of them. Instead, this is the number of bits needed for each letter: the better the network guesses, the fewer it needs. [books_gpt](../books_gpt/README.md#bits-for-each-letter) shows how to get there from the loss.
 
 | | Bits per letter |
 | --- | --- |

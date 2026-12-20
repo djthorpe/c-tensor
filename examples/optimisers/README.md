@@ -81,6 +81,27 @@ A sigmoid's slope is never more than ¼, so each one a gradient passes back thro
 
 The first layer's gradients are about 440 times smaller than the last's. This is called **vanishing gradients**. SGD uses one learning rate for them all, so the early layers hardly move. Adam evens the sizes out.
 
+## How large should the weights be at the start?
+
+They start as random numbers, and their size matters. Each number which comes out of a layer adds up one product for every input, so with more inputs it gets larger: √in times as large, for `in` inputs. [norm](../norm/README.md#why-16) shows how quickly that grows over many layers.
+
+So the layers here make up for it: their weights start with a typical size of 1/√in. For the first layer, with 784 inputs, that's 0.036. This is the same network with other sizes, trained by Adam, with one run of each:
+
+| Weights start at | Last layer's gradients, compared with the first's | Test after 1 epoch | After 3 |
+| --- | --- | --- | --- |
+| 1 | 33 times as large | 89.37% | 93.30% |
+| **1/√in** (used here) | 440 times | 94.82% | 96.47% |
+| 0.1/√in | 270,000 times | 90.58% | 95.70% |
+| 0 | none reach the first | 21.56% | 28.72% |
+
+- **Too large:** more of the gradient gets back, but it isn't much use. The numbers going into the sigmoids are so large that about half of them are on the flat part, where the slope is less than a tenth of what it can be. The scores are large too: before any training, the network gives its answer a chance of 68% on average, and only 8% of them are right.
+- **Too small:** the gradients are multiplied by the weights on their way back, so almost nothing is left of them. Adam still copes, but takes longer.
+- **Zero:** every unit in a layer gets the same gradient, so they all stay the same as each other, and 64 of them can do no more than one. Random numbers are what makes them different.
+
+Biases can start at zero, as the weights have already made the units different.
+
+You'll see names for this in other libraries. **Xavier** or **Glorot** looks at the outputs of the layer as well as its inputs. **He** makes the weights √2 times as large, for relu, which turns about half of the numbers into 0.
+
 ## Adam isn't always better
 
 The learning rates here were the best of several tried for each optimiser. That matters: any optimiser looks bad with the wrong one. With the simpler network from the [mnist](../mnist/README.md) example (one hidden layer, relu), tuned the same way, all three come out about level after five epochs:
