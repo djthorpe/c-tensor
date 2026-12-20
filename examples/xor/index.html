@@ -18,9 +18,10 @@
   <button id="again">Start again</button>
   <label>Hidden units <select id="hidden"><option>1<option>2<option selected>4<option>8</select></label>
   <label>Seed <input id="seed" type="number" min="1" max="9999" value="1"></label>
+  <label><input id="biases" type="checkbox" checked> Biases</label>
 </div>
 <p id="status">Loading…</p>
-<p>The square shows what the network says for every point, and not only the four that it learns from. Between the two colours is where it's unsure. Try fewer hidden units, or another seed, which picks the weights it starts with.</p>
+<p>The square shows what the network says for every point, and not only the four that it learns from. Between the two colours is where it's unsure. Try fewer hidden units, no biases, or another seed, which picks the weights it starts with.</p>
 <div class="charts">
   <figure id="map"><h2>What it says for every point</h2></figure>
   <figure id="loss"><h2>The loss after each step</h2></figure>
@@ -65,11 +66,11 @@ demo((t) => {
   // A new network, with different weights for each seed
   function again() {
     net?.destroy();
-    net = xor(t, Math.max(1, Math.floor($("seed").value)), Number($("hidden").value));
+    net = xor(t, Math.max(1, Math.floor($("seed").value)), Number($("hidden").value), $("biases").checked);
     losses = [];
     training.reset();
   }
-  $("again").onclick = $("hidden").onchange = $("seed").onchange = again;
+  $("again").onclick = $("hidden").onchange = $("seed").onchange = $("biases").onchange = again;
   again();
 });
 </script>

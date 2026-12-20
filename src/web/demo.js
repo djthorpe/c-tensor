@@ -175,12 +175,12 @@ function square(figure, { label, between: [from, to], names, points, ask }) {
 }
 
 // A line of the loss after each step. Each line of the grid is ten times less than the one
-// above it, from 1 down to 10 to the power of -powers.
-function loss_chart(figure, { label, steps, powers }) {
+// above it, for this many powers of ten. It starts at 1, or with above, that power of ten.
+function loss_chart(figure, { label, steps, powers, above = 0 }) {
   const left = 52;
   const across = (step) => left + step / steps * (SIDE - left);
-  const down = (loss) => BOTTOM * Math.min(Math.max(-Math.log10(loss) / powers, 0), 1);
-  const grid = Array.from({ length: powers + 1 }, (_, i) => [i / powers * BOTTOM, (10 ** -i).toFixed(i)]);
+  const down = (loss) => BOTTOM * Math.min(Math.max((above - Math.log10(loss)) / powers, 0), 1);
+  const grid = Array.from({ length: powers + 1 }, (_, i) => [i / powers * BOTTOM, (10 ** (above - i)).toFixed(Math.max(i - above, 0))]);
   figure.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${SIDE} ${SIDE}" role="img" aria-label="${label}">
     ${grid.map(([y, text]) => `<line class="grid" x1="${left}" x2="${SIDE}" y1="${y}" y2="${y}"/><text x="${left - 6}" y="${y + 4}" text-anchor="end">${text}</text>`).join("")}
     ${[0, 1, 2, 3, 4, 5].map((i) => `<text x="${across(i * steps / 5)}" y="312" text-anchor="${["start", "middle", "middle", "middle", "middle", "end"][i]}">${i * steps / 5}</text>`).join("")}
@@ -206,6 +206,61 @@ function loss_chart(figure, { label, steps, powers }) {
       const every = Math.ceil(steps / 500); // There isn't room to show more
       const line = losses.map((loss, i) => `${across(i).toFixed(1)},${down(loss).toFixed(1)}`);
       figure.querySelector(".curve").setAttribute("d", `M${line.filter((_, i) => i % every === 0 || i === line.length - 1).join("L")}`);
+    },
+  };
+}
+
+// Points which can be moved up and down, and a line: y = x * weight + bias. Both axes start at
+// zero, and end at across and up. moved is called with which point it is, and its new y.
+function points_chart(figure, { label, across, up, names, moved }) {
+  const left = 24, place = (x) => left + x / across * (SIDE - left), height = (y) => BOTTOM - y / up * BOTTOM;
+  const numbers = (n) => [...Array(n + 1).keys()];
+  figure.insertAdjacentHTML("beforeend", `<svg class="points" viewBox="0 0 ${SIDE} ${SIDE}" role="group" aria-label="${label}">
+    <clipPath id="inside"><rect x="${left}" width="${SIDE - left}" height="${BOTTOM}"/></clipPath>
+    ${numbers(up).map((y) => `<line class="grid" x1="${left}" x2="${SIDE}" y1="${height(y)}" y2="${height(y)}"/><text x="${left - 8}" y="${height(y) + 4}" text-anchor="end">${y === up ? names[1] : y}</text>`).join("")}
+    ${numbers(across).map((x) => `<text x="${place(x)}" y="312" text-anchor="${x === across ? "end" : "middle"}">${x === across ? names[0] : x}</text>`).join("")}
+    <g clip-path="url(#inside)"><g class="gaps"></g><path class="curve"/></g><g class="handles"></g></svg>`);
+  const svg = figure.querySelector("svg"), handles = figure.querySelector(".handles");
+  let points = [];
+
+  const move = (i, y) => moved(i, Math.round(Math.min(Math.max(y, 0), up) * 10) / 10);
+  function add(i) {
+    // The larger circle can't be seen, and makes it easier to pick up
+    const handle = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    handle.innerHTML = `<circle r="16" fill="transparent"/><circle class="mark" r="6"/>`;
+    Object.entries({ tabindex: 0, role: "slider", "aria-orientation": "vertical", "aria-valuemin": 0, "aria-valuemax": up }).forEach(([name, value]) => handle.setAttribute(name, value));
+    handle.onpointerdown = (event) => handle.setPointerCapture(event.pointerId);
+    handle.onpointermove = (event) => {
+      if (handle.hasPointerCapture(event.pointerId)) {
+        const box = svg.getBoundingClientRect();
+        move(i, (BOTTOM - (event.clientY - box.top) / box.height * SIDE) / BOTTOM * up);
+      }
+    };
+    handle.onkeydown = (event) => {
+      const by = { ArrowUp: 0.1, ArrowDown: -0.1 }[event.key];
+      if (by) {
+        event.preventDefault();
+        move(i, points[i][1] + by);
+      }
+    };
+    handles.append(handle);
+  }
+
+  return {
+    draw(list, weight, bias) {
+      points = list;
+      while (handles.children.length < points.length) {
+        add(handles.children.length);
+      }
+      points.forEach(([x, y], i) => {
+        handles.children[i].setAttribute("transform", `translate(${place(x)} ${height(y)})`);
+        handles.children[i].setAttribute("aria-valuenow", y);
+        handles.children[i].setAttribute("aria-label", `${names[1]} in ${names[0]} ${x}`);
+      });
+      // Far outside the chart, a drawing can't hold the numbers
+      const at = (x) => height(Math.min(Math.max(x * weight + bias, -100 * up), 100 * up));
+      figure.querySelector(".gaps").innerHTML = points.map(([x, y]) => `<line class="gap" x1="${place(x)}" x2="${place(x)}" y1="${height(y)}" y2="${at(x)}"/>`).join("");
+      figure.querySelector(".curve").setAttribute("d", `M${place(0)},${at(0)}L${place(across)},${at(across)}`);
     },
   };
 }

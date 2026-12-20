@@ -14,7 +14,7 @@ name = "Tensors"
 from = "tensors"
 [[params.groups]]
 name = "First networks"
-from = "xor"
+from = "line"
 [[params.groups]]
 name = "Training better"
 from = "optimisers"

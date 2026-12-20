@@ -46,6 +46,8 @@ flowchart LR
 - The output: `y = sigmoid(w·h + b)`, with weights `W2 [4,1]` and bias `b2 [1]`. Sigmoid keeps it between 0 and 1.
 - That's 17 weights ("parameters") in all.
 
+**Weights** are what the inputs are multiplied by, and a **bias** is added afterwards, as in [line](../line/README.md). A **hidden unit** is a number in between, which is neither an input nor the answer.
+
 ## Training
 
 The network starts with random weights, and takes 5,000 steps. The loss is how wrong the answers are, so it should fall:
@@ -83,6 +85,19 @@ The random weights come from a seed, and how many hidden units there are matters
 | 8 | 100 of 100 |
 
 One hidden unit can't do it, as it only draws one straight line. Two are enough, but from some starting weights they get stuck. More units make that less likely. With four, seed 6 is the one that fails.
+
+### Without the biases
+
+For the inputs 0 and 0, every weight is multiplied by zero, whatever it is. Without biases, the hidden units are all 0 too, and so is the number that goes into the sigmoid. That makes it say 0.5, however long it trains. These are the answers with the same seed, and no biases:
+
+| x₁ | x₂ | It should say | It says |
+| --- | --- | ---: | ---: |
+| 0 | 0 | 0 | 0.500 |
+| 0 | 1 | 1 | 0.987 |
+| 1 | 0 | 1 | 0.986 |
+| 1 | 1 | 0 | 0.014 |
+
+It was the same for all 100 seeds: exactly 0.5 for the first, and the other three learned. There's a box in the demo to turn the biases off.
 
 <!-- notes -->
 
