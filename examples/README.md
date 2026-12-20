@@ -54,7 +54,19 @@ Shows what goes between the layers of a network: `sigmoid`, `tanh`, `relu`, `gel
 - two straight lines joined by `relu`, to make one which bends
 - why a network can't learn where the curve is flat
 
-## 5. [xor](xor/README.md): a network written out by hand
+## 5. [norm](norm/README.md): keeping numbers at a sensible size
+
+```bash
+make norm
+```
+
+Puts the same temperatures on two scales, and then makes them the same again. It shows:
+
+- `layernorm`, which shifts and scales each row of numbers
+- `rmsnorm`, which only scales it, and is less work
+- what happens to the numbers in a network with 20 layers, with and without them
+
+## 6. [xor](xor/README.md): a network written out by hand
 
 ```bash
 make xor
@@ -67,7 +79,7 @@ A two-layer network learns XOR, the simplest problem one layer can't solve. Ever
 - one training step: forward, `tensor_backward`, then `tensor_sgd`
 - how gradients pass back through each operation (the README has a table)
 
-## 6. [xor_nn](xor_nn/README.md): the same network, built from layers
+## 7. [xor_nn](xor_nn/README.md): the same network, built from layers
 
 ```bash
 make xor_nn
@@ -79,7 +91,7 @@ The same network and problem, using the layer API in `tensor/nn.h`. It shows:
 - the network keeping its own parameters, so `nn_sgd` updates them all
 - `tensor_mse` as one loss operation in place of three
 
-## 7. [softmax](softmax/README.md): turning scores into chances
+## 8. [softmax](softmax/README.md): turning scores into chances
 
 ```bash
 make softmax
@@ -92,7 +104,7 @@ Turns a score for each kind of weather into the chance of it. It shows:
 - `cross_entropy`, the loss when the answer is one of several kinds
 - chances learned from ten days of weather
 
-## 8. [iris](iris/README.md): classifying real data
+## 9. [iris](iris/README.md): classifying real data
 
 ```bash
 make iris
@@ -106,7 +118,7 @@ Tells three species of iris apart from four measurements, using 150 real flowers
 - a training set and a test set, and accuracy on each
 - overfitting: test accuracy peaking and then dropping while training accuracy keeps rising
 
-## 9. [mnist](mnist/README.md): recognising handwritten digits
+## 10. [mnist](mnist/README.md): recognising handwritten digits
 
 ```bash
 make mnist
@@ -119,7 +131,7 @@ Recognises digits from 28×28 pixel images, using 60,000 of them for training. I
 - views: `tensor_slice` and `tensor_reshape` make a batch without copying it
 - how much the loop order matters in matrix multiplication
 
-## 10. [optimisers](optimisers/README.md): SGD, momentum and Adam
+## 11. [optimisers](optimisers/README.md): SGD, momentum and Adam
 
 ```bash
 make optimisers
@@ -132,7 +144,7 @@ Trains three copies of a network on the same digits, each with a different way o
 - vanishing gradients: why stacked sigmoid layers are slow to train
 - how much the learning rate matters, and that Adam isn't always better
 
-## 11. [overfitting](overfitting/README.md): weight decay and dropout
+## 12. [overfitting](overfitting/README.md): weight decay and dropout
 
 ```bash
 make overfitting
@@ -145,7 +157,7 @@ Trains on 1,000 digits, 200 of them with the wrong label, and watches a network 
 - dropout: switching off random units, only while training
 - choosing settings with a validation set, not the test set
 
-## 12. [filters](filters/README.md): finding edges in a picture
+## 13. [filters](filters/README.md): finding edges in a picture
 
 ```bash
 make filters
@@ -158,7 +170,7 @@ Slides small filters over a picture of a 4. Nothing is trained until the end. It
 - `maxpool2d`, which makes the result smaller
 - a filter which is learned, and turns out the same as the one written by hand
 
-## 13. [conv](conv/README.md): convolutional networks
+## 14. [conv](conv/README.md): convolutional networks
 
 ```bash
 make conv
@@ -171,7 +183,7 @@ Trains a convolutional network and a dense one on the same digits, then tests bo
 - `conv2d` as a matrix multiply, after copying out the patch of image at each position
 - better accuracy with far fewer parameters
 
-## 14. [digits](digits/README.md): train once, use it later
+## 15. [digits](digits/README.md): train once, use it later
 
 ```bash
 make digits
@@ -183,7 +195,7 @@ One program trains a network and saves it. Another loads it and recognises digit
 - what's in a GGUF file, the format llama.cpp uses
 - using a network without any training code
 
-## 15. [names](names/README.md): making up names, a character at a time
+## 16. [names](names/README.md): making up names, a character at a time
 
 ```bash
 make names
@@ -196,7 +208,7 @@ Learns from 7,200 real names, then makes up new ones. It's the first step toward
 - sampling from the probabilities, with a temperature
 - a loss which can't reach zero, and what to compare it with
 
-## 16. [names_rnn](names_rnn/README.md): a network with a memory
+## 17. [names_rnn](names_rnn/README.md): a network with a memory
 
 ```bash
 make names_rnn
@@ -209,7 +221,7 @@ Learns from the same names with a recurrent network (RNN), which reads one chara
 - batches of names with different lengths, using padding
 - vanishing gradients again: why it's hard to learn to remember
 
-## 17. [names_gru](names_gru/README.md): choosing what to remember
+## 18. [names_gru](names_gru/README.md): choosing what to remember
 
 ```bash
 make names_gru
@@ -221,18 +233,6 @@ Trains a gated recurrent unit (GRU) on the same names, next to the RNN. It shows
 - more of the gradient getting back to the early letters
 - recurrent networks built from layers, with `nn_rnn`, `nn_gru` and `nn_forward_step`
 - comparing networks fairly: as many weights in each, and more than one run
-
-## 18. [norm](norm/README.md): keeping numbers at a sensible size
-
-```bash
-make norm
-```
-
-Puts the same temperatures on two scales, and then makes them the same again. It shows:
-
-- `layernorm`, which shifts and scales each row of numbers
-- `rmsnorm`, which only scales it, and is less work
-- what happens to the numbers in a network with 20 layers, with and without them
 
 ## 19. [names_attention](names_attention/README.md): a tiny transformer
 

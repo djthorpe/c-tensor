@@ -114,4 +114,4 @@ In the demo, the flat parts are shaded. A larger weight makes the curve steeper 
 
 ## What limits it
 
-An activation has nothing to learn. It only gives the weights and biases around it something to work with, and here those were chosen by hand, by looking at the plant. That works for one bend. For a problem with more inputs, or one where nobody can see where the bends should be, the network has to find them by itself. [xor](../xor/README.md) is the smallest problem where it does.
+An activation has nothing to learn. It only gives the weights and biases around it something to work with, and here those were chosen by hand, by looking at the plant. That works for one bend. For a problem with more inputs, or one where nobody can see where the bends should be, the network has to find them by itself. [xor](../xor/README.md) is the smallest problem where it does. Before that, [norm](../norm/README.md) shows how to keep the numbers out of the flat parts of these curves, however many layers they go through.

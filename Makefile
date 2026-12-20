@@ -80,6 +80,9 @@ line: build
 activations: build
 	@$(BUILD_DIR)/activations
 
+norm: build
+	@$(BUILD_DIR)/norm
+
 xor: build
 	@$(BUILD_DIR)/xor
 
@@ -125,9 +128,6 @@ names_rnn: build
 
 names_gru: build
 	@$(BUILD_DIR)/names_gru examples/names/names.txt
-
-norm: build
-	@$(BUILD_DIR)/norm
 
 names_attention: build
 	@$(BUILD_DIR)/names_attention examples/names/names.txt

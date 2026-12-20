@@ -174,6 +174,7 @@ make tensors # what a tensor is, and sums with them
 make matmul # multiply matrices, which is most of the work in a network
 make line   # learn the line that's closest to some points
 make activations # make a line bend, with what goes between a network's layers
+make norm   # keep the numbers in a network at a sensible size
 make xor    # train a two-layer network to compute XOR
 make xor_nn # the same, using the layer API
 make softmax # turn scores into chances, and pick one of them
@@ -187,7 +188,6 @@ make digits      # train a network once and save it, then load it and use it
 make names       # learn from real names, then make up new ones
 make names_rnn   # the same, with a recurrent network
 make names_gru   # compare that with a GRU, which chooses what to remember
-make norm   # keep the numbers in a network at a sensible size
 make names_attention # look back at every letter, with a tiny transformer
 make names_gpt   # the same, as a small GPT built from layers
 make CTENSOR_METAL=ON metal # compare the CPU with a Mac's GPU

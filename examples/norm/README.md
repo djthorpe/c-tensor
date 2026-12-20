@@ -112,7 +112,7 @@ Weights of 0.25 would keep the size the same. Choosing the size of the random we
 
 - **Activations:** [sigmoid and tanh](../activations/README.md) are flat for large numbers, so hardly any gradient gets back through them.
 - **Gradients:** they're multiplied by the same weights on their way back, so they grow or shrink from layer to layer too. With a learning rate that's right for one layer, another would jump around, or not learn at all.
-- **Softmax:** with very large scores, [it's certain of one answer](../softmax/README.md), whether that's right or not.
+- **Answers:** a network often ends by [turning scores into chances](../softmax/README.md). With very large scores, it's certain of one answer, whether that's right or not.
 
 ## A scale and a shift to learn
 
@@ -124,10 +124,12 @@ The operations here don't do that part. The layers `nn_layernorm` and `nn_rmsnor
 
 GPT-2 uses layernorm. Most language models since then use rmsnorm, as it's less work, and they learn about as well with it. [modern](../modern/README.md) compares the two kinds of network.
 
-Each row is normalised without looking at the others. So the answer for one sentence is the same whichever others are in the batch with it.
+Each row is normalised without looking at the others. So what comes out for one of them is the same, whichever others there are.
 
 ## What limits it
 
 Normalising throws something away. After layernorm, nobody can tell a cold week from a hot one, only which of its days were warmer than the others. If that matters, the network has to get it from somewhere else.
 
 That's one reason why it's often only used on a copy. The copy is normalised and goes through a layer, and the result is added to the original numbers, which are still all there. [names_attention](../names_attention/README.md) is built like that.
+
+And a sensible size is only a good place to start from. The weights here are random, and nothing is learned. [xor](../xor/README.md) is the first network which learns its own.
