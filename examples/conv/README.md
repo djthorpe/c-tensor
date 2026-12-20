@@ -48,7 +48,7 @@ In the dense network every pixel has its own weight to every hidden unit. If it 
 
 ## Filters
 
-A convolution uses one small set of weights, a **filter**, at every position. Here a filter is 3×3 pixels. Multiply it by the patch of image under it, add up the result, and that's one output value. Then slide along by one pixel and repeat.
+A convolution uses one small set of weights, a **filter**, at every position. Here a filter is 3×3 pixels. Multiply it by the patch of image under it, add up the result, and that's one output value. Then slide along by one pixel and repeat. [filters](../filters/README.md) goes through it step by step.
 
 A filter like this responds strongly wherever there's a vertical edge:
 

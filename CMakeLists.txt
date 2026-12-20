@@ -237,6 +237,9 @@ target_link_libraries(optimisers tensor)
 add_executable(overfitting examples/overfitting/main.c examples/mnist/mnist.c)
 target_link_libraries(overfitting tensor)
 
+add_executable(filters examples/filters/main.c)
+target_link_libraries(filters tensor)
+
 add_executable(conv examples/conv/main.c examples/mnist/mnist.c)
 target_link_libraries(conv tensor)
 

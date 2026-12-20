@@ -321,6 +321,86 @@ function bar_chart(figure, { label, names }) {
   };
 }
 
+// A square of pixels, side by side. With ink, they go from paper to ink, and without, from
+// below zero to above it, in two colours. With paint, they can be drawn on: it's called with
+// the place of a pixel, and 1 for ink or 0 to rub it out. With point, it's called with the
+// place which is pointed at, or undefined.
+function pixel_chart(figure, { name, side, ink, paint, point }) {
+  figure.insertAdjacentHTML("beforeend", `<h2>${name} [${side}, ${side}]</h2><svg class="pixels" viewBox="0 0 ${side} ${side}" tabindex="0" role="${paint ? "application" : "img"}" aria-label="${name}. The arrow keys move${paint ? ", and space draws" : ""}.">
+    ${Array.from({ length: side * side }, (_, i) => `<rect x="${i % side}" y="${Math.floor(i / side)}" width="1" height="1"/>`).join("")}<path class="frame"/></svg><p class="said" aria-live="polite"></p>`);
+  const svg = figure.querySelector("svg"), cells = [...svg.querySelectorAll("rect")], frame = svg.querySelector(".frame");
+  let values = [], at = 0, drawing;
+
+  // Where it is, for those who can't see it
+  function say() {
+    const value = ink ? (values[at] ? "ink" : "paper") : short(values[at]);
+    figure.querySelector(".said").textContent = `Row ${Math.floor(at / side) + 1}, column ${at % side + 1}: ${value}`;
+  }
+  const show = (row, col, size) => frame.setAttribute("d", size ? `M${col},${row}h${size}v${size}h${-size}z` : "");
+  function place(event) {
+    const box = svg.getBoundingClientRect(), x = Math.floor((event.clientX - box.left) / box.width * side), y = Math.floor((event.clientY - box.top) / box.height * side);
+    return x >= 0 && x < side && y >= 0 && y < side ? y * side + x : undefined;
+  }
+  svg.onpointermove = (event) => {
+    const i = place(event);
+    if (point) {
+      point(i);
+    } else if (event.buttons && drawing !== undefined && i !== undefined && values[i] !== drawing) {
+      paint(i, drawing);
+    }
+  };
+  if (paint) {
+    svg.classList.add("paint");
+    svg.onpointerdown = (event) => {
+      const i = place(event);
+      if (i !== undefined) {
+        svg.setPointerCapture(event.pointerId);
+        at = i;
+        drawing = values[i] ? 0 : 1;
+        paint(i, drawing);
+      }
+    };
+    svg.onpointerup = svg.onpointercancel = () => { drawing = undefined; };
+  } else {
+    svg.onpointerdown = svg.onpointermove;
+    svg.onpointerleave = () => point(undefined);
+  }
+  function arrive() {
+    if (paint) {
+      show(Math.floor(at / side), at % side, 1);
+    } else {
+      point(at);
+    }
+    say();
+  }
+  svg.addEventListener("focus", () => svg.matches(":focus-visible") && arrive());
+  svg.addEventListener("blur", () => point ? point(undefined) : show());
+  svg.onkeydown = (event) => {
+    const row = Math.floor(at / side), col = at % side;
+    const next = { ArrowUp: [row - 1, col], ArrowDown: [row + 1, col], ArrowLeft: [row, col - 1], ArrowRight: [row, col + 1], " ": [row, col] }[event.key];
+    if (!next) {
+      return;
+    }
+    event.preventDefault();
+    const [y, x] = next.map((one) => Math.min(Math.max(one, 0), side - 1));
+    at = y * side + x;
+    if (paint && event.key === " ") {
+      paint(at, values[at] ? 0 : 1);
+    }
+    arrive();
+  };
+
+  return {
+    draw(list) {
+      values = list;
+      const most = Math.max(...values.map(Math.abs)) || 1;
+      values.forEach((x, i) => { cells[i].style.fill = `color-mix(in srgb, var(--${ink ? "text" : x < 0 ? "low" : "high"}) ${(Math.abs(x) / most * 100).toFixed(1)}%, var(--middle))`; });
+    },
+    // Draw a line around a block of pixels, or with nothing, take it away
+    frame: show,
+  };
+}
+
 // Shows text next to the pointer. what says which, from a place on the chart, and gone is
 // called when there's none.
 function hover(figure, what, gone = () => {}) {
