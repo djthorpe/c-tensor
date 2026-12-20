@@ -1,0 +1,171 @@
+// What the demo pages share. Each is an index.html next to its example, which loads
+// tensor.js, then this. See examples/xor/index.html.
+//
+// A page has a line with the id "status", and buttons with the ids "start" and "one".
+
+const $ = (id) => document.getElementById(id);
+
+// Charts are 320 across and 320 down, with the axes inside that
+const SIDE = 320, BOTTOM = 296;
+
+// Load the library, and give it to the page. If anything goes wrong, say so.
+async function demo(main) {
+  document.body.classList.toggle("alone", window === window.parent);
+  try {
+    if (typeof tensor === "undefined") {
+      throw new Error("The library isn't here. Run make web, then open the page in build/web.");
+    }
+    await main(await tensor());
+  } catch (error) {
+    $("status").textContent = error.message;
+    throw error;
+  }
+}
+
+// Training, a little for each frame, with a button to start and pause, and one for a single
+// step. train takes one step, and draw shows how things are. Call reset for a new network.
+function trainer({ steps, each, train, draw }) {
+  let step = 0, next;
+
+  // Start or stop. There's never more than one frame waiting.
+  function run(on) {
+    const running = on && step < steps;
+    cancelAnimationFrame(next);
+    $("start").textContent = running ? "Pause" : "Start";
+    $("start").disabled = $("one").disabled = step === steps;
+    $("start").onclick = () => run(!running);
+    draw(step);
+    if (running) {
+      next = requestAnimationFrame(() => {
+        go(each);
+        run(true);
+      });
+    }
+  }
+  function go(count) {
+    for (let i = 0; i < count && step < steps; i++, step++) {
+      train();
+    }
+  }
+  $("one").onclick = () => {
+    go(1);
+    run(false);
+  };
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => draw(step));
+  return {
+    reset() {
+      step = 0;
+      run(false);
+    },
+  };
+}
+
+// Fill a table with rows, each a list of what's in it
+function rows(table, list) {
+  table.tBodies[0].replaceChildren(...list.map((cells) => {
+    const row = document.createElement("tr");
+    row.append(...cells.map((cell) => Object.assign(document.createElement("td"), { textContent: cell })));
+    return row;
+  }));
+}
+
+// A square, with a colour between 0 and 1 for every point. Both axes go between two numbers.
+//
+//   ask     gives the answers for a list of points: x and y, then the next x and y
+//   names   of the axes
+//   points  to mark, each [x, y, text]
+function square(figure, { label, between: [from, to], names, points, ask }) {
+  const left = 24, pixels = 74;
+  const across = (x) => left + (x - from) / (to - from) * (SIDE - left);
+  const up = (y) => BOTTOM - (y - from) / (to - from) * BOTTOM;
+  const middle = (from + to) / 2;
+  figure.insertAdjacentHTML("beforeend", `<div class="plot"><canvas width="${pixels}" height="${pixels}"></canvas>
+    <svg viewBox="0 0 ${SIDE} ${SIDE}" role="img" aria-label="${label}">
+    ${points.map(([x, y, text]) => `<circle class="dot" cx="${across(x)}" cy="${up(y)}" r="11"/><text class="want" x="${across(x)}" y="${up(y) + 4}">${text}</text>`).join("")}
+    ${[[0, 0, 0], [1, 1, 1], [middle, ...names]].map(([at, x, y]) => `<text x="${across(at)}" y="312" text-anchor="middle">${x}</text><text x="16" y="${up(at) + 4}" text-anchor="end">${y}</text>`).join("")}
+    </svg></div><div class="key"><span>0</span><i></i><span>1</span></div>`);
+
+  // The point in the middle of each pixel
+  const all = new Float32Array(pixels * pixels * 2);
+  for (let i = 0; i < pixels * pixels; i++) {
+    all[2 * i] = from + (i % pixels + 0.5) / pixels * (to - from);
+    all[2 * i + 1] = to - (Math.floor(i / pixels) + 0.5) / pixels * (to - from);
+  }
+  hover(figure, (x, y) => {
+    const a = from + (x - left) / (SIDE - left) * (to - from), b = to - y / BOTTOM * (to - from);
+    return x < left || y > BOTTOM ? undefined : `${a.toFixed(2)}, ${b.toFixed(2)}: says ${ask([a, b])[0].toFixed(3)}`;
+  });
+
+  return {
+    draw() {
+      // The three colours of the key, which are others in dark mode
+      const key = getComputedStyle(figure.querySelector(".key i")).backgroundImage;
+      const [low, half, high] = key.match(/rgb\([^)]*\)/g).map((one) => one.match(/[\d.]+/g).map(Number));
+      const paint = figure.querySelector("canvas").getContext("2d"), image = paint.createImageData(pixels, pixels);
+      ask(all).forEach((answer, i) => {
+        const [a, b, much] = answer < 0.5 ? [low, half, answer * 2] : [half, high, answer * 2 - 1];
+        image.data.set([...a.map((one, j) => one + (b[j] - one) * much), 255], 4 * i);
+      });
+      paint.putImageData(image, 0, 0);
+    },
+  };
+}
+
+// A line of the loss after each step. Each line of the grid is ten times less than the one
+// above it, from 1 down to 10 to the power of -powers.
+function loss_chart(figure, { label, steps, powers }) {
+  const left = 52;
+  const across = (step) => left + step / steps * (SIDE - left);
+  const down = (loss) => BOTTOM * Math.min(Math.max(-Math.log10(loss) / powers, 0), 1);
+  const grid = Array.from({ length: powers + 1 }, (_, i) => [i / powers * BOTTOM, (10 ** -i).toFixed(i)]);
+  figure.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${SIDE} ${SIDE}" role="img" aria-label="${label}">
+    ${grid.map(([y, text]) => `<line class="grid" x1="${left}" x2="${SIDE}" y1="${y}" y2="${y}"/><text x="${left - 6}" y="${y + 4}" text-anchor="end">${text}</text>`).join("")}
+    ${[0, 1, 2, 3, 4, 5].map((i) => `<text x="${across(i * steps / 5)}" y="312" text-anchor="${["start", "middle", "middle", "middle", "middle", "end"][i]}">${i * steps / 5}</text>`).join("")}
+    <path class="curve"/>
+    <g class="point" visibility="hidden"><line class="cross" y1="0" y2="${BOTTOM}"/><circle class="mark" r="5"/></g></svg>`);
+
+  let losses = [];
+  const point = figure.querySelector(".point");
+  hover(figure, (x) => {
+    const step = Math.min(Math.round((x - left) / (SIDE - left) * steps), losses.length - 1);
+    if (x < left || losses.length < 2) {
+      return undefined;
+    }
+    point.setAttribute("transform", `translate(${across(step)} 0)`);
+    point.querySelector(".mark").setAttribute("cy", down(losses[step]));
+    point.setAttribute("visibility", "visible");
+    return `Step ${step}: ${losses[step].toFixed(6)}`;
+  }, () => point.setAttribute("visibility", "hidden"));
+
+  return {
+    draw(list) {
+      losses = list;
+      const every = Math.ceil(steps / 500); // There isn't room to show more
+      const line = losses.map((loss, i) => `${across(i).toFixed(1)},${down(loss).toFixed(1)}`);
+      figure.querySelector(".curve").setAttribute("d", `M${line.filter((_, i) => i % every === 0 || i === line.length - 1).join("L")}`);
+    },
+  };
+}
+
+// Shows text next to the pointer. what says which, from a place on the chart, and gone is
+// called when there's none.
+function hover(figure, what, gone = () => {}) {
+  const svg = figure.querySelector("svg"), tip = Object.assign(document.createElement("div"), { className: "tip", hidden: true });
+  figure.append(tip);
+  const leave = () => {
+    tip.hidden = true;
+    gone();
+  };
+  svg.addEventListener("pointerleave", leave);
+  svg.addEventListener("pointermove", (event) => {
+    const box = svg.getBoundingClientRect(), x = event.clientX - box.left, y = event.clientY - box.top;
+    const text = what(x / box.width * SIDE, y / box.height * SIDE);
+    if (text === undefined) {
+      return leave();
+    }
+    tip.textContent = text;
+    tip.hidden = false;
+    tip.style.left = `${x + 14 + tip.offsetWidth > box.width ? Math.max(0, x - 14 - tip.offsetWidth) : x + 14}px`;
+    tip.style.top = `${event.clientY - figure.getBoundingClientRect().top - 34}px`;
+  });
+}

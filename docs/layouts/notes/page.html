@@ -1,0 +1,5 @@
+{{ define "main" }}
+{{ partial "tabs.html" . }}
+{{ .Content }}
+{{ partial "steps.html" .Parent }}
+{{ end }}

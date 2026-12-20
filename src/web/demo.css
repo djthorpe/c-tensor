@@ -1,0 +1,42 @@
+/* How the demo pages look. The site shows each of them inside one of its own pages, where
+   the body doesn't have the class "alone". */
+
+:root {
+  color-scheme: light dark;
+  --text: light-dark(#191919, #efefef); --quiet: light-dark(#666, #9c9c9c); --line: light-dark(#ddd, #444);
+  --low: light-dark(#257de0, #338ced); --middle: light-dark(#efefef, #383838); --high: light-dark(#ec4647, #eb6263);
+  --paper: light-dark(#fff, #191919);
+}
+body { margin: 0; color: var(--text); font: 1rem/1.5 system-ui, sans-serif; }
+.alone { max-width: 46rem; margin: 0 auto; padding: 1rem; background: var(--paper); }
+body:not(.alone) h1 { display: none; }
+h2 { margin: 0 0 .3rem; font-size: 1rem; }
+[hidden] { display: none; }
+
+/* Buttons and settings, and the line below them */
+button, select, input { padding: .3rem .7rem; font: inherit; }
+input[type=number] { width: 4.5rem; box-sizing: border-box; }
+#controls { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; }
+#start { min-width: 5.5rem; }
+#status { margin: .6rem 0 1rem; font-variant-numeric: tabular-nums; }
+
+/* Charts, side by side if there's room */
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.5rem; margin-bottom: 1.2rem; }
+figure { position: relative; margin: 0; min-width: 0; }
+.plot { position: relative; }
+/* Under the axes: 24 of the 320 across are for the numbers */
+canvas { position: absolute; top: 0; left: 7.5%; width: 92.5%; height: 92.5%; }
+svg { position: relative; display: block; width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--quiet); font-size: 12px; font-variant-numeric: tabular-nums; }
+.dot { fill: var(--paper); }
+svg .want { fill: var(--text); font-weight: bold; text-anchor: middle; }
+.grid { stroke: var(--line); }
+.curve { fill: none; stroke: var(--low); stroke-width: 2; stroke-linejoin: round; }
+.cross { stroke: var(--quiet); }
+.mark { fill: var(--low); stroke: var(--paper); stroke-width: 2; }
+.tip { position: absolute; z-index: 1; padding: .2rem .5rem; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); font-size: .85rem; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
+.key { display: flex; gap: .5rem; align-items: center; margin-top: .4rem; color: var(--quiet); font-size: .85rem; }
+.key i { flex: 1; height: .6rem; border-radius: 3px; background: linear-gradient(to right, var(--low), var(--middle), var(--high)); }
+
+table { margin-bottom: 1.2rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: .25rem .8rem; border-bottom: 1px solid var(--line); text-align: right; }

@@ -215,6 +215,7 @@ The [examples](examples/README.md) are meant to be read in order.
   - `src/kernel/cpu/` — everything, in plain C.
   - `src/kernel/metal/` — most of the operations, for a Mac's GPU: the kernels, and the code which runs them.
 - `src/wasm/` — calls the library from JavaScript.
+- `src/web/` — the buttons, charts and style which the demo pages share.
 - `cmake/` — what `pkg-config` needs to find the library.
 - `tests/` — the tests, including a comparison of backprop with finite differences.
 - `examples/` — contains various example projects demonstrating the use of the library for different tasks.

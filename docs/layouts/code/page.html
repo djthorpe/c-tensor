@@ -1,7 +1,19 @@
 {{ define "main" }}
+{{- $page := . }}
+{{- if .Parent.Params.tabs }}
+{{ partial "tabs.html" . }}
+<div class="file">
+<details class="files"><summary><code>{{ .Title }}</code></summary>
+<ul>{{ range where .Parent.RegularPages.ByWeight "Type" "code" }}
+<li><a href="{{ .RelPermalink }}"{{ if eq . $page }} aria-current="page"{{ end }}><code>{{ .Title }}</code></a></li>{{ end }}
+</ul></details>
+<a href="{{ site.Params.source }}{{ .Params.file }}">On GitHub</a>
+</div>
+{{- else }}
 <p><a href="{{ .Parent.RelPermalink }}">{{ .Parent.Title }}</a></p>
 <h1><code>{{ .Title }}</code></h1>
 <p><a href="{{ site.Params.source }}{{ .Params.file }}">On GitHub</a></p>
-{{- $language := index (dict ".c" "c" ".h" "c" ".sh" "bash" ".js" "js" ".html" "html") (path.Ext .Title) | default "text" }}
+{{- end }}
+{{- $language := index (dict ".c" "c" ".h" "c" ".sh" "bash" ".js" "js") (path.Ext .Title) | default "text" }}
 {{ highlight (resources.Get .Params.file).Content $language "linenos=inline, anchorlinenos=true, lineanchors=L" }}
 {{ end }}

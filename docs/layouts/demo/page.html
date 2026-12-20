@@ -1,0 +1,23 @@
+{{ define "main" }}
+{{ partial "tabs.html" . }}
+{{- $demo := printf "run/%s/index.html" .Parent.Params.name }}
+{{- if resources.Get $demo }}
+{{- /* As tall as what's in it */}}
+<iframe class="run" src="{{ relURL $demo }}" title="{{ .Parent.Title }}, running in this page"></iframe>
+<script>
+{
+  const run = document.querySelector(".run");
+  const fit = () => {
+    const body = run.contentDocument.body;
+    new ResizeObserver(() => { run.style.height = `${Math.ceil(body.getBoundingClientRect().height)}px`; }).observe(body);
+  };
+  run.addEventListener("load", fit);
+  if (run.contentDocument?.readyState === "complete" && run.contentWindow.location.href !== "about:blank") fit();
+}
+</script>
+{{- else }}
+{{- warnf "%s has a demo, but it isn't built: run make web first" .Parent.Params.name }}
+<p>The demo isn't built. Run <code>make web</code> first.</p>
+{{- end }}
+{{ partial "steps.html" .Parent }}
+{{ end }}
