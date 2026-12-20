@@ -330,6 +330,8 @@ function signed_chart(figure, { label, count, most }) {
     <g class="bars"></g></svg>`);
   return {
     draw(values) {
+      // The label has the numbers too, for those who can't see the bars
+      figure.querySelector("svg").setAttribute("aria-label", `${label} ${values.map((value) => short(Number(value.toFixed(3)))).join(", ")}`);
       figure.querySelector(".bars").innerHTML = values.map((value, i) => {
         // The number is at the end of the bar
         const y = Math.min(Math.max(value, -most), most), middle = left + (i + 0.5) * each;
