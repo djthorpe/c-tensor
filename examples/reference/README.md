@@ -16,6 +16,7 @@ import torch.nn.functional as F
 
 import keras
 from keras import ops, layers
+import keras_hub  # a separate package, only for the rows which name it
 ```
 
 TensorFlow has most of the operations too, under names such as `tf.matmul`, `tf.nn.softmax` and `tf.nn.conv2d`.
@@ -25,7 +26,7 @@ TensorFlow has most of the operations too, under names such as `tf.matmul`, `tf.
 | c-tensor | What it does | PyTorch | Keras |
 | --- | --- | --- | --- |
 | `tensor_create` | Makes a tensor from a list of numbers and a shape | `torch.tensor(data).reshape(dims)` | `ops.reshape(data, dims)` |
-| `tensor_create_int32` | The same, for whole numbers | `torch.tensor(data, dtype=torch.int32)` | `ops.convert_to_tensor(data, dtype="int32")` |
+| `tensor_create_int32` | The same, for whole numbers | `torch.tensor(data, dtype=torch.int32).reshape(dims)` | `ops.reshape(ops.convert_to_tensor(data, dtype="int32"), dims)` |
 | `tensor_scalar` | Makes a tensor of one number | `torch.tensor(value)` | `ops.convert_to_tensor(value)` |
 | `tensor_vec` | Makes a row of `n` numbers | `torch.tensor(data)` | `ops.convert_to_tensor(data)` |
 | `tensor_mat` | Makes a matrix | `torch.tensor(data).reshape(rows, cols)` | `ops.reshape(data, (rows, cols))` |
@@ -81,14 +82,14 @@ Keras keeps its pictures and filters in the same order as this library. PyTorch 
 | c-tensor | What it does | PyTorch | Keras |
 | --- | --- | --- | --- |
 | [`tensor_layernorm`](../norm/README.md) | Shifts and scales each row, to a mean of 0 and a variance of 1 | `F.layer_norm(a, a.shape[-1:])` | `layers.LayerNormalization(epsilon=1e-5, center=False, scale=False)(a)` |
-| [`tensor_rmsnorm`](../norm/README.md) | Only scales each row | `F.rms_norm(a, a.shape[-1:], eps=epsilon)` | `layers.RMSNormalization(epsilon=epsilon)(a)` |
+| [`tensor_rmsnorm`](../norm/README.md) | Only scales each row | `F.rms_norm(a, a.shape[-1:], eps=epsilon)` | `ops.rms_normalization(a, epsilon=epsilon)` |
 | [`tensor_dropout`](../overfitting/README.md) | Sets some of the numbers to zero, at random | `F.dropout(a, p)` | `keras.random.dropout(a, p)` |
 
 ## Positions
 
 | c-tensor | What it does | PyTorch | Keras |
 | --- | --- | --- | --- |
-| [`tensor_turns`](../rotate/README.md) | Works out the angles for a number of positions | `torch.polar(ones, angles)` | Part of the one below |
+| [`tensor_turns`](../rotate/README.md) | Works out the angles for a number of positions | `torch.polar(torch.ones_like(angles), angles)` | Part of the one below |
 | [`tensor_rotate`](../rotate/README.md) | Turns each row by the angles for its position | `torch.view_as_complex(pairs) * turns` | `keras_hub.layers.RotaryEmbedding(max_wavelength=base)(a)` |
 
 PyTorch has no single function for either of these, so networks written with it bring their own. The code above is one way to do it, with each pair of numbers as a complex number. **KerasHub** is a separate package, with the parts of language networks. It pairs the first half of each row with the second half, and not each number with the one next to it. So weights trained with one need putting in another order for the other.
@@ -100,8 +101,8 @@ PyTorch has no single function for either of these, so networks written with it 
 | [`tensor_softmax`](../softmax/README.md) | Turns each row of scores into chances | `F.softmax(logits, dim=-1)` | `ops.softmax(logits)` |
 | [`tensor_argmax`](../softmax/README.md) | Says which score in each row is the highest | `a.argmax(dim=-1)` | `ops.argmax(a, axis=-1)` |
 | [`tensor_mse`](../line/README.md) | The loss for numbers: the mean of the squares of the errors | `F.mse_loss(y, target)` | `keras.losses.MeanSquaredError()(target, y)` |
-| [`tensor_cross_entropy`](../softmax/README.md) | The loss for choosing one of several classes | `F.cross_entropy(logits, labels, ignore_index=-1)` | `keras.losses.SparseCategoricalCrossentropy(from_logits=True, ignore_class=-1)(labels, logits)` |
-| [`tensor_log_chance`](../preference/README.md) | Says how likely a whole answer is | `-F.cross_entropy(logits, labels, reduction="sum")` | `-ops.sum(ops.sparse_categorical_crossentropy(labels, logits, from_logits=True))` |
+| [`tensor_cross_entropy`](../softmax/README.md) | The loss for choosing one of several classes | `F.cross_entropy(logits, labels.long(), ignore_index=-1)` | `keras.losses.SparseCategoricalCrossentropy(from_logits=True, ignore_class=-1)(labels, logits)` |
+| [`tensor_log_chance`](../preference/README.md) | Says how likely a whole answer is | `-F.cross_entropy(logits, labels.long(), ignore_index=-1, reduction="sum")` | `-keras.losses.SparseCategoricalCrossentropy(from_logits=True, ignore_class=-1, reduction="sum")(labels, logits)` |
 | [`tensor_prefer`](../preference/README.md) | The loss for the better of two answers | `-F.logsigmoid(beta * (better - worse - before))` | `-ops.log_sigmoid(beta * (better - worse - before))` |
 
 The losses in Keras take the right answer first, and the network's answer second.
@@ -110,7 +111,7 @@ The losses in Keras take the right answer first, and the network's answer second
 
 | c-tensor | What it does | PyTorch | Keras |
 | --- | --- | --- | --- |
-| [`tensor_sample`](../softmax/README.md) | Picks one from each row, by its chance | `torch.multinomial(F.softmax(logits / temperature, dim=-1), 1)` | `keras.random.categorical(logits / temperature, 1)` |
+| [`tensor_sample`](../softmax/README.md) | Picks one from each row, by its chance | `torch.multinomial(F.softmax(logits / temperature, dim=-1), 1).squeeze(-1)` | `ops.squeeze(keras.random.categorical(logits / temperature, 1), -1)` |
 | [`tensor_pick`](../sampling/README.md) | The same, after leaving some out or making them less likely | In another package, Transformers: the `top_k`, `top_p` and `repetition_penalty` of `generate` | In KerasHub: `keras_hub.samplers.TopKSampler` and `TopPSampler` |
 
 ## Training
@@ -330,7 +331,7 @@ Its reset gate can forget some of the memory before it's multiplied by the weigh
 
 ### Labels are int32
 
-The right answers for `tensor_cross_entropy` are int32 here. PyTorch wants them as int64, so `labels.long()`. A label of −1 is ignored here. In PyTorch it's −100, and in Keras there isn't one, unless it's given.
+The right answers for `tensor_cross_entropy` are int32 here. PyTorch wants them as int64, which is what `labels.long()` is for. A label of −1 is ignored here. In PyTorch it's −100, and in Keras there isn't one, unless it's given.
 
 ## What limits it
 
