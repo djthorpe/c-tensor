@@ -40,3 +40,14 @@ svg .want { fill: var(--text); font-weight: bold; text-anchor: middle; }
 
 table { margin-bottom: 1.2rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: .25rem .8rem; border-bottom: 1px solid var(--line); text-align: right; }
+
+/* Tensors, and the sums between them */
+.sum { display: flex; flex-wrap: wrap; gap: .8rem 1rem; align-items: center; margin-bottom: 1rem; }
+.sum > span { padding-top: 1.6rem; font-size: 1.3rem; }
+.tensor { margin: 0; border-left: 2px solid var(--quiet); border-right: 2px solid var(--quiet); border-radius: 6px; }
+.tensor td { min-width: 3.2rem; padding: .35rem .5rem; box-sizing: border-box; border: 0; }
+.tensor td:has(input) { padding: .2rem; }
+.tensor input { width: 4.2rem; text-align: right; }
+.tensor .lit, .tensor .lit input { background: color-mix(in srgb, var(--low) 30%, transparent); }
+.tensor td:focus-visible { outline: 2px solid var(--low); outline-offset: -2px; }
+#how { min-height: 1.5em; font-variant-numeric: tabular-nums; }

@@ -10,6 +10,9 @@ source = "https://github.com/djthorpe/c-tensor/blob/main/"
 # The list on the left is split into these. Each starts at an example, and goes on to the
 # next one here.
 [[params.groups]]
+name = "Tensors"
+from = "tensors"
+[[params.groups]]
 name = "First networks"
 from = "xor"
 [[params.groups]]

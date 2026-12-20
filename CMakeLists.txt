@@ -201,10 +201,13 @@ if(CTENSOR_METAL)
 endif()
 
 # Examples
+add_executable(tensors examples/tensors/main.c)
+target_link_libraries(tensors tensor)
+
 add_executable(xor examples/xor/main.c)
 target_link_libraries(xor tensor)
 if(EMSCRIPTEN)
-    add_test(NAME browser COMMAND ${NODE} ${CMAKE_CURRENT_LIST_DIR}/tests/browser.js $<TARGET_FILE:tensor_js> $<TARGET_FILE:xor>)
+    add_test(NAME browser COMMAND ${NODE} ${CMAKE_CURRENT_LIST_DIR}/tests/browser.js $<TARGET_FILE:tensor_js>)
 endif()
 
 add_executable(xor_nn examples/xor_nn/main.c)

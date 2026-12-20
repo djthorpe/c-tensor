@@ -1,4 +1,4 @@
-# Tensors and Machine Learning in C
+# Tensors and Machine Learning in C and JavaScript
 
 A small tensor library in C, for training neural networks and running them. It comes with examples to learn from, which all run on your own computer.
 
@@ -22,8 +22,9 @@ and other materials for learning are published on [ctensor.mutablelogic.com](htt
 
 ## What's a tensor?
 
-A *tensor* is an array of numbers with any number of dimensions. The sizes of those dimensions are its *shape*.
-There's a defined set of operations for manipulating tensors. They aren't specific to machine learning, but are the fundamental building blocks
+A *tensor* is an array of numbers with any number of dimensions. The sizes of those dimensions are its *shape*. In mathematics, a **scalar** is a 0-dimensional tensor, a **vector** is a 1-dimensional tensor, a **matrix** is a 2-dimensional tensor.
+
+Tensor libraries provide a defined set of **operations** for manipulating tensors. They aren't specific to machine learning, but are the fundamental building blocks
 for implementation.
 
 *Machine Learning* uses tensors to represent data, model parameters, and intermediate computations. There
@@ -43,7 +44,7 @@ There are many examples (in some sort of order) that demonstrate how to use the 
 
 Later, using this basis for predicting the next element in a sequence or the next value in a dataset becomes possible, demonstrating the power and flexibility of neural networks built on top of the tensor library.
 
-The first example is basically a "hello, world" of Neural Networks: given four "states" (two binary inputs), how can
+The [first example](examples/tensors/README.md) has no network, and only shows what can be done with tensors. The second is basically a "hello, world" of Neural Networks: given four "states" (two binary inputs), how can
 you predict the output which corresponds to the XOR binary operation? One layer can't do it, because no straight line
 separates the 1s from the 0s. A "hidden layer" in between, with a function which isn't a straight line, can.
 
@@ -169,6 +170,7 @@ The few differences from C are at the top of [src/wasm/tensor.js](src/wasm/tenso
 
 ```bash
 make test   # build, and check the gradients and optimisers
+make tensors # what a tensor is, and sums with them
 make xor    # train a two-layer network to compute XOR
 make xor_nn # the same, using the layer API
 make iris   # classify real flowers by species, with cross-entropy
